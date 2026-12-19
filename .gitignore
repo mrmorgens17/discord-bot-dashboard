@@ -1,0 +1,16 @@
+# Sensible Konfiguration (enthält den geheimen Bot-Token)
+config.json
+
+# Laufzeit-Statusdateien (werden automatisch vom Bot erzeugt)
+twitch_state.json
+social_state.json
+
+# Umgebungsvariablen
+.env
+
+# Python Cache & virtuelle Umgebungen
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/

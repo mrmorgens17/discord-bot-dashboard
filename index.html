@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="dashboard-version" content="2.1.0">
   <title>Discord Bot Control Panel</title>
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
     :root {
       --bg-dark: #0f1117;
@@ -35,7 +36,7 @@
     }
 
     .sidebar {
-      width: 260px;
+      width: 285px;
       background: #12141c;
       border-right: 1px solid var(--border-color);
       display: flex;
@@ -79,6 +80,135 @@
 
     .nav-item:hover, .nav-item.active { background-color: var(--bg-card-hover); color: var(--text-main); }
     .nav-item.active { background-color: rgba(88, 101, 242, 0.15); color: var(--primary); font-weight: 600; }
+
+    .nav-group {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .nav-group-header {
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      color: var(--text-main);
+      text-transform: uppercase;
+      border-radius: 6px;
+      transition: background 0.2s ease;
+    }
+
+    .nav-group-header:hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    .nav-group-header i {
+      color: var(--text-muted);
+      transition: transform 0.2s ease;
+    }
+
+    .nav-group.collapsed .nav-group-header i {
+      transform: rotate(180deg);
+    }
+
+    .nav-group.collapsed .nav-group-list {
+      display: none;
+    }
+
+    .nav-group-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: 4px;
+    }
+
+    .social-nav-item {
+      padding: 9px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .social-nav-item:hover, .social-nav-item.active {
+      background-color: var(--bg-card-hover);
+      color: var(--text-main);
+    }
+
+    .social-nav-item.active {
+      background-color: rgba(88, 101, 242, 0.15);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .social-nav-item .platform-icon {
+      width: 20px;
+      text-align: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: #6b7280;
+      flex-shrink: 0;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-dot.active {
+      background-color: var(--success);
+      box-shadow: 0 0 6px rgba(35, 165, 90, 0.75);
+    }
+
+    .kick-icon-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      border-radius: 4px;
+      background: currentColor;
+      color: #12141c;
+      font-weight: 900;
+      font-size: 0.7rem;
+      line-height: 1;
+      font-family: 'Segoe UI Black', 'Arial Black', sans-serif;
+    }
+
+    .social-nav-label {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .alert-count-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: rgba(35, 165, 90, 0.2);
+      color: var(--success);
+      display: none;
+    }
+
+    .alert-count-pill.visible {
+      display: inline-block;
+    }
 
     .sidebar-footer {
       padding: 16px;
@@ -289,6 +419,60 @@
 
     .tag { background: #2b3044; padding: 4px 10px; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; gap: 6px; }
     .tag i { cursor: pointer; color: var(--danger); }
+
+    /* Automatisches Update-Popup */
+    .update-toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 9999;
+      background: #1b1f2e;
+      border: 1px solid var(--success);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 18px rgba(35, 165, 90, 0.25);
+      display: none;
+      align-items: center;
+      gap: 14px;
+      max-width: 420px;
+      animation: updateToastSlideIn 0.3s ease-out;
+    }
+
+    .update-toast.visible {
+      display: flex;
+    }
+
+    @keyframes updateToastSlideIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .update-toast-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(35, 165, 90, 0.18);
+      color: var(--success);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    .update-toast-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 4px;
+      align-self: flex-start;
+    }
+
+    .update-toast-close:hover {
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -320,11 +504,84 @@
       <li class="nav-item" id="btn-tab-tickets" onclick="switchTab('tickets')">
         <i class="fa-solid fa-ticket-simple"></i> Ticketsystem
       </li>
-      <li class="nav-item" id="btn-tab-twitch" onclick="switchTab('twitch')">
-        <i class="fa-brands fa-twitch"></i> Twitch Alerts
-      </li>
       <li class="nav-item" id="btn-tab-automod" onclick="switchTab('automod')">
         <i class="fa-solid fa-shield-halved"></i> Auto-Moderation
+      </li>
+
+      <!-- SOCIAL ALERTS GRUPPE -->
+      <li class="nav-group" id="socialAlertsGroup">
+        <div class="nav-group-header" onclick="toggleSocialAlertsGroup()">
+          <span>SOCIAL ALERTS</span>
+          <i class="fa-solid fa-chevron-up"></i>
+        </div>
+        <ul class="nav-group-list">
+          <li class="social-nav-item" id="btn-tab-twitch" onclick="switchTab('twitch')">
+            <span class="status-dot" id="dot-twitch"></span>
+            <i class="fa-brands fa-twitch platform-icon"></i>
+            <span class="social-nav-label">Twitch-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-twitch"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-tiktok" onclick="openSocialTab('tiktok')">
+            <span class="status-dot" id="dot-tiktok"></span>
+            <i class="fa-brands fa-tiktok platform-icon"></i>
+            <span class="social-nav-label">TikTok-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-tiktok"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-x" onclick="openSocialTab('x')">
+            <span class="status-dot" id="dot-x"></span>
+            <i class="fa-brands fa-x-twitter platform-icon"></i>
+            <span class="social-nav-label">X-Warnungen</span>
+            <span class="alert-count-pill" id="count-x"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-bluesky" onclick="openSocialTab('bluesky')">
+            <span class="status-dot" id="dot-bluesky"></span>
+            <i class="fa-brands fa-bluesky platform-icon"></i>
+            <span class="social-nav-label">Bluesky Alerts</span>
+            <span class="alert-count-pill" id="count-bluesky"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-youtube" onclick="openSocialTab('youtube')">
+            <span class="status-dot" id="dot-youtube"></span>
+            <i class="fa-brands fa-youtube platform-icon"></i>
+            <span class="social-nav-label">YouTube-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-youtube"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-reddit" onclick="openSocialTab('reddit')">
+            <span class="status-dot" id="dot-reddit"></span>
+            <i class="fa-brands fa-reddit-alien platform-icon"></i>
+            <span class="social-nav-label">Reddit-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-reddit"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-instagram" onclick="openSocialTab('instagram')">
+            <span class="status-dot" id="dot-instagram"></span>
+            <i class="fa-brands fa-instagram platform-icon"></i>
+            <span class="social-nav-label">Instagram-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-instagram"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-rss" onclick="openSocialTab('rss')">
+            <span class="status-dot" id="dot-rss"></span>
+            <i class="fa-solid fa-rss platform-icon"></i>
+            <span class="social-nav-label">RSS-Feeds</span>
+            <span class="alert-count-pill" id="count-rss"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-kick" onclick="openSocialTab('kick')">
+            <span class="status-dot" id="dot-kick"></span>
+            <span class="platform-icon"><span class="kick-icon-badge">K</span></span>
+            <span class="social-nav-label">Kick-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-kick"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-podcast" onclick="openSocialTab('podcast')">
+            <span class="status-dot" id="dot-podcast"></span>
+            <i class="fa-solid fa-podcast platform-icon"></i>
+            <span class="social-nav-label">Podcast-Benachrichtigungen</span>
+            <span class="alert-count-pill" id="count-podcast"></span>
+          </li>
+          <li class="social-nav-item" id="btn-social-game_updates" onclick="openSocialTab('game_updates')">
+            <span class="status-dot" id="dot-game_updates"></span>
+            <i class="fa-solid fa-gamepad platform-icon"></i>
+            <span class="social-nav-label">Spiel-Updates</span>
+            <span class="alert-count-pill" id="count-game_updates"></span>
+          </li>
+        </ul>
       </li>
     </ul>
 
@@ -354,17 +611,40 @@
       </div>
 
       <div style="display: flex; gap: 10px;">
-        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> config.json Exportieren</button>
+        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> Server-Backup exportieren</button>
       </div>
     </header>
 
     <div class="content-area">
+
+      <!-- BANNER: BOT NOCH NICHT AUF DEM SERVER -->
+      <div id="botNotInGuildBanner" class="card" style="display: none; border-color: var(--warning); background: rgba(240, 178, 50, 0.08);">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+          <div>
+            <div style="font-weight: 700; color: var(--warning); margin-bottom: 4px;">
+              <i class="fa-solid fa-triangle-exclamation"></i> Der Bot ist noch nicht auf diesem Server
+            </div>
+            <div style="font-size: 0.9rem; color: var(--text-muted);">
+              Lade den Bot zuerst auf deinen ausgewählten Server ein und klicke danach auf „Erneut prüfen“.
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <a id="bannerInviteBotBtn" href="#" target="_blank" class="btn btn-primary">
+              <i class="fa-solid fa-plus"></i> Bot auf diesen Server einladen
+            </a>
+            <button class="btn btn-discord" onclick="onServerChange()">
+              <i class="fa-solid fa-rotate"></i> Erneut prüfen
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- DISCORD TAB -->
       <div id="tab-discord" class="tab-pane">
         <div class="card">
           <div class="card-title">
             <span><i class="fa-brands fa-discord" style="color: var(--primary);"></i> Discord Account & Serververwaltung</span>
+            <span class="status-badge disconnected" id="botGlobalStatusBadge">Bot-Status wird geprüft...</span>
           </div>
 
           <div class="status-box">
@@ -382,17 +662,43 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Bot API Host-Adresse / URL (bot-hosting.net)</label>
-            <input type="text" id="botApiHost" placeholder="z. B. http://fi17.bot-hosting.cloud:25184" value="http://fi17.bot-hosting.cloud:25184" oninput="saveApiHost()">
-            <small style="color: var(--text-muted);">Lädt alle Rollen und Textkanäle direkt über deinen Bot.</small>
+          <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 18px;">
+            <div style="font-weight: 600; font-size: 0.95rem;"><i class="fa-solid fa-rocket" style="color: var(--primary);"></i> So richtest du den Bot auf deinem Server ein:</div>
+            <div style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.55;">
+              1. Klicke auf <strong>„Mit Discord verbinden“</strong> (nur Server mit <em>Administrator</em>- oder <em>Server verwalten</em>-Rechten werden angezeigt).<br>
+              2. Wähle oben links deinen Discord-Server aus.<br>
+              3. Falls der Bot noch nicht auf dem Server ist, klicke auf <strong>„Bot zu Server hinzufügen“</strong> – danach sind alle Einstellungen direkt für deinen Server isoliert gespeichert.
+            </div>
           </div>
 
-          <div class="form-group">
-            <label>Discord Client-ID (Bot Application ID)</label>
-            <input type="text" id="discordClientId" value="1563209540726431846" oninput="saveClientId(); updateInviteLink();">
-            <small style="color: var(--text-muted);">Dauerhaft hinterlegt und gespeichert.</small>
-          </div>
+          <small id="mixedContentWarning" style="color: var(--warning); display: none; margin-bottom: 14px;">
+            ⚠️ Hinweis: Dieses Dashboard läuft über HTTPS, die Bot-API aber über HTTP. Moderne Browser blockieren solche Anfragen meist (Mixed Content) – nutze dafür idealerweise eine HTTPS-URL (z. B. über Cloudflare Tunnel oder Reverse Proxy).
+          </small>
+
+          <details style="border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; background: #12141c;">
+            <summary style="cursor: pointer; font-weight: 600; color: var(--text-muted); user-select: none;">
+              <i class="fa-solid fa-gear"></i> Erweiterte Bot-Host-Einstellungen (für Bot-Betreiber)
+            </summary>
+            <div style="margin-top: 16px;">
+              <div class="form-group">
+                <label>Bot API Host-Adresse / URL (bot-hosting.net)</label>
+                <input type="text" id="botApiHost" placeholder="z. B. https://dein-bot.beispiel.de" value="http://fi17.bot-hosting.cloud:25184" oninput="saveApiHost(); checkMixedContent(); loadBotInfo();">
+                <small style="color: var(--text-muted);">Lädt alle Rollen, Textkanäle und Server-Einstellungen direkt über den Bot.</small>
+              </div>
+
+              <div class="form-group">
+                <label>Admin API-Schlüssel (Optional, nur für Bot-Betreiber)</label>
+                <input type="password" id="botApiKey" placeholder="Für normale Nutzer leer lassen (Login erfolgt per Discord)" oninput="saveApiKey()">
+                <small style="color: var(--text-muted);">Normale Server-Admins werden automatisch über ihren Discord-Login verifiziert.</small>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Discord Client-ID (Bot Application ID)</label>
+                <input type="text" id="discordClientId" value="1563209540726431846" oninput="saveClientId(); updateInviteLink();">
+                <small style="color: var(--text-muted);">Dauerhaft hinterlegt und gespeichert.</small>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -757,9 +1063,17 @@
               <input type="color" id="ticketEmbedColor" value="#23a55a" style="height: 44px; padding: 2px;">
             </div>
 
-            <button class="btn btn-primary" style="width: 100%; margin-top: 15px;" onclick="sendTicketPanelViaBot()">
-              <i class="fa-solid fa-ticket"></i> Ticket-Panel in Discord posten
-            </button>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <button class="btn btn-primary" onclick="saveTicketSettings()">
+                  💾 Ticket-Einstellungen speichern
+                </button>
+                <span id="ticketSaveStatus" style="font-size: 0.9rem;"></span>
+              </div>
+              <button class="btn btn-primary" style="width: 100%;" onclick="sendTicketPanelViaBot()">
+                <i class="fa-solid fa-ticket"></i> Ticket-Panel in Discord posten
+              </button>
+            </div>
           </div>
 
           <div class="card">
@@ -873,6 +1187,109 @@
         </div>
       </div>
 
+      <!-- SOCIAL ALERTS TAB (YOUTUBE, BLUESKY, REDDIT, RSS, KICK, PODCAST, SPIEL-UPDATES, TIKTOK, X, INSTAGRAM) -->
+      <div id="tab-social" class="tab-pane" style="display: none;">
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-title">
+              <span id="socialTabTitle"><i class="fa-solid fa-bell"></i> Social Alerts verwalten</span>
+            </div>
+
+            <p id="socialTabDesc" style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; line-height: 1.5;"></p>
+
+            <div class="form-group" id="socialGamePresetGroup" style="display: none;">
+              <label>Beliebtes Spiel auswählen (Optional – füllt Steam App-ID automatisch)</label>
+              <select id="socialGamePresetSelect" onchange="applyGamePreset(this.value)">
+                <option value="">-- Eigenes Spiel / Steam App-ID oder RSS-URL eingeben --</option>
+                <option value="730|Counter-Strike 2">🎯 Counter-Strike 2 (Steam)</option>
+                <option value="244210|Assetto Corsa">🏎️ Assetto Corsa (Steam)</option>
+                <option value="805550|Assetto Corsa Competizione">🏁 Assetto Corsa Competizione (Steam)</option>
+                <option value="271590|Grand Theft Auto V">🚗 GTA V (Steam)</option>
+                <option value="252490|Rust">🛠️ Rust (Steam)</option>
+                <option value="553850|Helldivers 2">🚀 Helldivers 2 (Steam)</option>
+                <option value="1172470|Apex Legends">⚡ Apex Legends (Steam)</option>
+                <option value="570|Dota 2">⚔️ Dota 2 (Steam)</option>
+                <option value="1623730|Palworld">🐾 Palworld (Steam)</option>
+                <option value="1245620|Elden Ring">🛡️ Elden Ring (Steam)</option>
+                <option value="1091500|Cyberpunk 2077">🌆 Cyberpunk 2077 (Steam)</option>
+                <option value="https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs.rss|Minecraft">⛏️ Minecraft Release-Changelogs (RSS)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label id="socialTargetLabel">Kanal / Feed-URL</label>
+              <input type="text" id="socialTargetInput" placeholder="" oninput="updateSocialPreview()">
+              <small id="socialTargetHint" style="color: var(--text-muted);"></small>
+            </div>
+
+            <div class="form-group">
+              <label>Anzeigename (Optional)</label>
+              <input type="text" id="socialLabelInput" placeholder="z. B. Mein Lieblingskanal" oninput="updateSocialPreview()">
+            </div>
+
+            <div class="form-group">
+              <label>Discord Alert-Kanal auswählen</label>
+              <select id="socialChannelSelect">
+                <option value="">Erst Server oben auswählen...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Benachrichtigungstext (Platzhalter: {target}, {title}, {url}, {author})</label>
+              <input type="text" id="socialMessageInput" value="" oninput="updateSocialPreview()">
+            </div>
+
+            <div class="form-group">
+              <label>Embed-Balkenfarbe</label>
+              <input type="color" id="socialColorInput" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updateSocialPreview()">
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
+              <button class="btn btn-primary" onclick="saveSocialAlert()">
+                <i class="fa-solid fa-plus"></i> Überwachung hinzufügen & speichern
+              </button>
+              <span id="socialSaveStatus" style="font-size: 0.9rem;"></span>
+            </div>
+
+            <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+            <label id="socialActiveListLabel">Aktive Überwachungen</label>
+            <div id="socialAlertsList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-eye"></i> Live Discord Vorschau</span>
+            </div>
+
+            <div class="discord-chat-container">
+              <div class="chat-message">
+                <div class="bot-avatar"><i class="fa-solid fa-robot" style="color: white;"></i></div>
+                <div class="message-content">
+                  <div class="user-info">
+                    <strong>Morgens-Bot</strong>
+                    <span class="bot-tag">BOT</span>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
+                  </div>
+
+                  <div id="previewSocialText" style="margin-bottom: 6px; white-space: pre-wrap;"></div>
+
+                  <div class="discord-embed" id="previewSocialEmbed">
+                    <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;" id="previewSocialAuthor"></div>
+                    <div class="embed-title" id="previewSocialTitle"></div>
+                    <div style="font-size: 0.88rem; color: var(--text-muted); white-space: pre-wrap;" id="previewSocialSummary"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" style="width: 100%; margin-top: 15px;" onclick="simulateSocialAlert()">
+              <i class="fa-solid fa-paper-plane"></i> Test-Alert jetzt in Discord senden
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- AUTO-MOD TAB -->
       <div id="tab-automod" class="tab-pane" style="display: none;">
         <div class="card">
@@ -901,11 +1318,31 @@
     </div>
   </main>
 
+  <!-- Automatisches Update-Popup (ploppt bei Bot- oder Dashboard-Updates auf) -->
+  <div id="updateAvailableToast" class="update-toast" role="status" aria-live="polite">
+    <div class="update-toast-icon">
+      <i class="fa-solid fa-arrows-rotate"></i>
+    </div>
+    <div style="flex: 1;">
+      <div style="font-weight: 700; font-size: 0.95rem; color: #fff; margin-bottom: 3px;">Neues Update verfügbar!</div>
+      <div id="updateToastText" style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 10px;">
+        Es wurden neue Funktionen im Bot hinzugefügt.
+      </div>
+      <button class="btn" style="background: var(--success); color: #fff; padding: 7px 14px; font-size: 0.85rem;" onclick="applyDashboardUpdate()">
+        <i class="fa-solid fa-rotate"></i> Jetzt aktualisieren
+      </button>
+    </div>
+    <button class="update-toast-close" onclick="dismissUpdateToast()" title="Schließen">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
   <script>
     let currentConfig = {
       bot_token: "DEIN_BOT_TOKEN",
       selected_guild_id: "",
       twitch_monitors: [],
+      social_alerts: [],
       colors: { 
         embed_twitch: "#9146FF", 
         embed_primary: "#5865F2", 
@@ -931,10 +1368,149 @@
     };
 
     let userGuilds = [];
+    let activeSocialPlatform = 'youtube';
+
+    const SOCIAL_PLATFORMS = {
+      tiktok: {
+        name: "TikTok-Benachrichtigungen",
+        short: "TikTok",
+        iconHtml: '<i class="fa-brands fa-tiktok" style="color: #FE2C55;"></i>',
+        color: "#FE2C55",
+        desc: "Postet automatisch neue TikTok-Videos in deinen Discord-Kanal. Da TikTok direkte Server-Abfragen blockiert, nutze einfach eine kostenlose RSS-Feed-URL (z. B. über rss.app oder RSSHub).",
+        targetLabel: "TikTok RSS-Feed-URL (https://...)",
+        placeholder: "z. B. https://rss.app/feeds/DEIN_TIKTOK_FEED.xml",
+        hint: "Erstelle kostenlos einen RSS-Feed für das gewünschte TikTok-Profil und füge den Link hier ein.",
+        defaultMsg: "🎵 Neues TikTok-Video von **{target}**! Schau es dir an: {url}",
+        sampleTitle: "Neues TikTok Video 🔥",
+        sampleSummary: "Neuer Clip gerade hochgeladen – klick auf den Link!"
+      },
+      x: {
+        name: "X-Warnungen",
+        short: "X (Twitter)",
+        iconHtml: '<i class="fa-brands fa-x-twitter" style="color: #1DA1F2;"></i>',
+        color: "#1DA1F2",
+        desc: "Benachrichtigt deinen Server über neue Posts von X (Twitter). Da die offizielle X-API kostenpflichtig ist, läuft die Überwachung stabil und kostenlos über eine RSS-Feed-URL (z. B. rss.app, Nitter oder RSSHub).",
+        targetLabel: "X / Twitter RSS-Feed-URL (https://...)",
+        placeholder: "z. B. https://rss.app/feeds/DEIN_X_FEED.xml",
+        hint: "Füge eine RSS/Atom-Feed-URL für den gewünschten X-Account ein.",
+        defaultMsg: "𝕏 Neuer Post von **{target}**: {url}",
+        sampleTitle: "Neuer Post auf X",
+        sampleSummary: "Gerade eben auf X veröffentlicht – hier sind die Neuigkeiten!"
+      },
+      bluesky: {
+        name: "Bluesky Alerts",
+        short: "Bluesky",
+        iconHtml: '<i class="fa-brands fa-bluesky" style="color: #0085FF;"></i>',
+        color: "#0085FF",
+        desc: "Überwacht Bluesky-Profile direkt über die offizielle, kostenlose Bluesky-API – ganz ohne API-Key!",
+        targetLabel: "Bluesky-Handle",
+        placeholder: "z. B. name.bsky.social",
+        hint: "Einfach den Handle eingeben (ohne @; '.bsky.social' wird automatisch ergänzt, falls kein Punkt enthalten ist).",
+        defaultMsg: "🦋 Neuer Bluesky-Post von **{target}**!",
+        sampleTitle: "Neuer Bluesky-Post",
+        sampleSummary: "Hallo Bluesky! Gerade ein neues Update geteilt."
+      },
+      youtube: {
+        name: "YouTube-Benachrichtigungen",
+        short: "YouTube",
+        iconHtml: '<i class="fa-brands fa-youtube" style="color: #FF0000;"></i>',
+        color: "#FF0000",
+        desc: "Meldet neue YouTube-Videos & Shorts automatisch über den offiziellen YouTube-Feed – kostenlos und ohne API-Key!",
+        targetLabel: "YouTube @Handle, Kanal-URL oder Channel-ID (UC...)",
+        placeholder: "z. B. @Mr_Morgens oder UCxxxxxxxxxxxxxxxxxxxxxx",
+        hint: "Der Bot löst @Handles automatisch in die offizielle YouTube-Feed-URL auf.",
+        defaultMsg: "▶️ **{target}** hat ein neues YouTube-Video hochgeladen: {url}",
+        sampleTitle: "Neues Video: Best of Moments!",
+        sampleSummary: "Schau dir jetzt das brandneue Video auf YouTube an."
+      },
+      reddit: {
+        name: "Reddit-Benachrichtigungen",
+        short: "Reddit",
+        iconHtml: '<i class="fa-brands fa-reddit-alien" style="color: #FF4500;"></i>',
+        color: "#FF4500",
+        desc: "Postet neue Beiträge aus einem beliebigen Subreddit direkt über den offiziellen Reddit-Feed in Discord.",
+        targetLabel: "Subreddit-Name",
+        placeholder: "z. B. gaming oder r/simracing",
+        hint: "Gib einfach den Namen des Subreddits ein (mit oder ohne r/).",
+        defaultMsg: "👽 Neuer Beitrag in **r/{target}**!",
+        sampleTitle: "Neuer Community-Beitrag auf Reddit",
+        sampleSummary: "Diskutiere mit der Community über das neueste Thema!"
+      },
+      instagram: {
+        name: "Instagram-Benachrichtigungen",
+        short: "Instagram",
+        iconHtml: '<i class="fa-brands fa-instagram" style="color: #E1306C;"></i>',
+        color: "#E1306C",
+        desc: "Informiert deinen Server über neue Instagram-Beiträge & Reels. Nutze dafür eine kostenlose RSS-Feed-URL (z. B. über rss.app oder RSSHub), da Instagram direkte Server-Zugriffe sperrt.",
+        targetLabel: "Instagram RSS-Feed-URL (https://...)",
+        placeholder: "z. B. https://rss.app/feeds/DEIN_INSTAGRAM_FEED.xml",
+        hint: "Füge eine RSS/Atom-Feed-URL für das gewünschte Instagram-Profil ein.",
+        defaultMsg: "📸 Neuer Instagram-Post von **{target}**!",
+        sampleTitle: "Neuer Beitrag auf Instagram",
+        sampleSummary: "Schau dir das neue Foto / Reel direkt auf Instagram an!"
+      },
+      rss: {
+        name: "RSS-Feeds",
+        short: "RSS-Feed",
+        iconHtml: '<i class="fa-solid fa-rss" style="color: #F26522;"></i>',
+        color: "#F26522",
+        desc: "Überwacht beliebige News-Seiten, Blogs, Foren oder Status-Seiten per RSS 2.0 oder Atom-Feed.",
+        targetLabel: "RSS- / Atom-Feed-URL (https://...)",
+        placeholder: "z. B. https://www.heise.de/rss/heise-atom.xml",
+        hint: "Unterstützt alle gängigen RSS 2.0 und Atom XML Feeds.",
+        defaultMsg: "📰 Neuer Artikel von **{target}**!",
+        sampleTitle: "Neue News-Meldung erschienen",
+        sampleSummary: "Kurze Zusammenfassung des neuesten Artikels aus dem RSS-Feed."
+      },
+      kick: {
+        name: "Kick-Benachrichtigungen",
+        short: "Kick",
+        iconHtml: '<span class="kick-icon-badge" style="color: #53FC18; width: 20px; height: 20px; font-size: 0.8rem;">K</span>',
+        color: "#53FC18",
+        desc: "Prüft Kick-Kanäle auf Live-Status und sendet genau 1 Benachrichtigung pro neuem Stream-Start.",
+        targetLabel: "Kick-Kanalname",
+        placeholder: "z. B. dein_kick_name",
+        hint: "Nur den Kick-Benutzernamen eingeben (Hinweis: Manche Hosting-IPs werden gelegentlich von Kick/Cloudflare begrenzt).",
+        defaultMsg: "🟢 Hey @everyone! **{target}** ist jetzt live auf Kick!",
+        sampleTitle: "Live Stream auf Kick!",
+        sampleSummary: "Kategorie: Just Chatting / Gaming – schau jetzt vorbei!"
+      },
+      podcast: {
+        name: "Podcast-Benachrichtigungen",
+        short: "Podcast",
+        iconHtml: '<i class="fa-solid fa-podcast" style="color: #8E44AD;"></i>',
+        color: "#8E44AD",
+        desc: "Sendet automatisch eine Benachrichtigung in Discord, sobald eine neue Folge deines Lieblings-Podcasts erscheint.",
+        targetLabel: "Podcast RSS-Feed-URL (https://...)",
+        placeholder: "z. B. https://feeds.megaphone.fm/beispiel-podcast",
+        hint: "Jeder Podcast bietet eine öffentliche RSS-Feed-URL (z. B. auf Podigee, Spotify for Podcasters oder Apple Podcasts).",
+        defaultMsg: "🎙️ Neue Podcast-Folge von **{target}** ist online!",
+        sampleTitle: "Folge #42 – Spannendes Thema",
+        sampleSummary: "Hör jetzt direkt rein in die brandneue Episode!"
+      },
+      game_updates: {
+        name: "Spiel-Updates",
+        short: "Spiel-Updates",
+        iconHtml: '<i class="fa-solid fa-gamepad" style="color: #23A55A;"></i>',
+        color: "#23A55A",
+        desc: "Postet automatisch Patch-Notes und offizielle Spiel-Updates über die Steam News API oder beliebige Changelog-RSS-Feeds!",
+        targetLabel: "Steam App-ID (z. B. 730) oder Patch-Notes RSS-URL",
+        placeholder: "z. B. 730 für Counter-Strike 2 oder https://.../changelog.rss",
+        hint: "Wähle oben einfach ein Spiel aus der Liste oder gib eine beliebige Steam App-ID (aus der Steam-Shop-URL) ein.",
+        defaultMsg: "🎮 Neues Update für **{target}** verfügbar!",
+        sampleTitle: "Release Notes / Patch Update",
+        sampleSummary: "Neue Features, Bugfixes und Balance-Änderungen sind jetzt live!"
+      }
+    };
+
+    function toggleSocialAlertsGroup() {
+      const grp = document.getElementById('socialAlertsGroup');
+      if (grp) grp.classList.toggle('collapsed');
+    }
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
-      document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+      document.querySelectorAll('.nav-item, .social-nav-item').forEach(i => i.classList.remove('active'));
       
       const targetPane = document.getElementById(`tab-${tabId}`);
       const targetBtn = document.getElementById(`btn-tab-${tabId}`);
@@ -943,13 +1519,482 @@
       if (targetBtn) targetBtn.classList.add('active');
     }
 
+    function openSocialTab(platform) {
+      if (!SOCIAL_PLATFORMS[platform]) return;
+      activeSocialPlatform = platform;
+      const meta = SOCIAL_PLATFORMS[platform];
+
+      document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+      document.querySelectorAll('.nav-item, .social-nav-item').forEach(i => i.classList.remove('active'));
+
+      const pane = document.getElementById('tab-social');
+      const btn = document.getElementById(`btn-social-${platform}`);
+      if (pane) pane.style.display = 'block';
+      if (btn) btn.classList.add('active');
+
+      document.getElementById('socialTabTitle').innerHTML = `${meta.iconHtml} ${meta.name}`;
+      document.getElementById('socialTabDesc').innerText = meta.desc;
+      document.getElementById('socialTargetLabel').innerText = meta.targetLabel;
+      document.getElementById('socialTargetInput').placeholder = meta.placeholder;
+      document.getElementById('socialTargetInput').value = "";
+      document.getElementById('socialLabelInput').value = "";
+      document.getElementById('socialTargetHint').innerText = meta.hint;
+      document.getElementById('socialMessageInput').value = meta.defaultMsg;
+      document.getElementById('socialColorInput').value = meta.color;
+      document.getElementById('socialActiveListLabel').innerText = `Aktive ${meta.name}`;
+
+      const presetGroup = document.getElementById('socialGamePresetGroup');
+      const presetSelect = document.getElementById('socialGamePresetSelect');
+      if (presetGroup) presetGroup.style.display = (platform === 'game_updates') ? 'flex' : 'none';
+      if (presetSelect) presetSelect.value = "";
+
+      const statusSpan = document.getElementById('socialSaveStatus');
+      if (statusSpan) statusSpan.innerText = "";
+
+      renderSocialAlerts();
+      updateSocialPreview();
+    }
+
+    function applyGamePreset(val) {
+      if (!val) return;
+      const parts = val.split('|');
+      document.getElementById('socialTargetInput').value = parts[0] || "";
+      document.getElementById('socialLabelInput').value = parts[1] || "";
+      updateSocialPreview();
+    }
+
+    function updateSocialSidebarDots() {
+      const twitchCount = (currentConfig.twitch_monitors || []).length;
+      const tDot = document.getElementById('dot-twitch');
+      const tPill = document.getElementById('count-twitch');
+      if (tDot) tDot.classList.toggle('active', twitchCount > 0);
+      if (tPill) {
+        tPill.innerText = twitchCount > 0 ? String(twitchCount) : "";
+        tPill.classList.toggle('visible', twitchCount > 0);
+      }
+
+      const allSocial = currentConfig.social_alerts || [];
+      Object.keys(SOCIAL_PLATFORMS).forEach(plat => {
+        const cnt = allSocial.filter(a => a.platform === plat).length;
+        const dot = document.getElementById(`dot-${plat}`);
+        const pill = document.getElementById(`count-${plat}`);
+        if (dot) dot.classList.toggle('active', cnt > 0);
+        if (pill) {
+          pill.innerText = cnt > 0 ? String(cnt) : "";
+          pill.classList.toggle('visible', cnt > 0);
+        }
+      });
+    }
+
+    function updateSocialPreview() {
+      const meta = SOCIAL_PLATFORMS[activeSocialPlatform];
+      if (!meta) return;
+      const targetVal = document.getElementById('socialLabelInput')?.value.trim()
+        || document.getElementById('socialTargetInput')?.value.trim()
+        || meta.short;
+      const msgTpl = document.getElementById('socialMessageInput')?.value || meta.defaultMsg;
+      const color = document.getElementById('socialColorInput')?.value || meta.color;
+
+      const renderedMsg = msgTpl
+        .replace(/{target}/g, targetVal)
+        .replace(/{title}/g, meta.sampleTitle)
+        .replace(/{url}/g, "https://beispiel.link/update")
+        .replace(/{author}/g, targetVal);
+
+      const textEl = document.getElementById('previewSocialText');
+      const embedEl = document.getElementById('previewSocialEmbed');
+      const authorEl = document.getElementById('previewSocialAuthor');
+      const titleEl = document.getElementById('previewSocialTitle');
+      const sumEl = document.getElementById('previewSocialSummary');
+
+      if (textEl) textEl.innerText = renderedMsg;
+      if (embedEl) embedEl.style.borderLeftColor = color;
+      if (authorEl) authorEl.innerText = `${meta.short} • ${targetVal}`;
+      if (titleEl) titleEl.innerText = meta.sampleTitle;
+      if (sumEl) sumEl.innerText = meta.sampleSummary;
+    }
+
+    function renderSocialAlerts() {
+      const container = document.getElementById('socialAlertsList');
+      if (!container) return;
+      container.innerHTML = "";
+
+      const meta = SOCIAL_PLATFORMS[activeSocialPlatform];
+      const filtered = (currentConfig.social_alerts || []).filter(a => a.platform === activeSocialPlatform);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine ${meta ? meta.name : 'Überwachungen'} hinterlegt.</span>`;
+        updateSocialSidebarDots();
+        return;
+      }
+
+      filtered.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        const displayName = item.label || item.target;
+        const safeId = String(item.id || "").replace(/'/g, "");
+        div.innerHTML = `
+          <div style="overflow: hidden; text-overflow: ellipsis;">
+            <strong>Quelle:</strong> <span style="color: ${item.color || '#fff'}; font-weight: 600;"></span> |
+            <strong>Discord-Ziel:</strong> <span style="color: var(--primary); font-weight: 600;"></span>
+          </div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeSocialAlert('${safeId}')">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+        const spans = div.querySelectorAll('span');
+        if (spans[0]) spans[0].innerText = displayName;
+        if (spans[1]) spans[1].innerText = `#${item.channel_name || item.alert_channel_id}`;
+        container.appendChild(div);
+      });
+
+      updateSocialSidebarDots();
+    }
+
+    async function saveSocialAlert() {
+      const guildId = document.getElementById('serverSelect').value;
+      const targetInput = document.getElementById('socialTargetInput');
+      const labelInput = document.getElementById('socialLabelInput');
+      const channelSel = document.getElementById('socialChannelSelect');
+      const statusSpan = document.getElementById('socialSaveStatus');
+
+      const target = targetInput.value.trim();
+      const label = labelInput.value.trim() || target;
+      const alertChannelId = channelSel.value;
+      const channelName = channelSel.options[channelSel.selectedIndex]?.text.replace("# ", "") || alertChannelId;
+
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!target) return alert("Bitte gib eine Quelle / URL / ID ein.");
+      if (!alertChannelId) return alert("Bitte wähle einen Discord-Zielkanal aus.");
+
+      statusSpan.innerText = "Speichere & prüfe...";
+      statusSpan.style.color = "#aaa";
+
+      const nextAlerts = Array.isArray(currentConfig.social_alerts) ? currentConfig.social_alerts.slice() : [];
+      const newEntry = {
+        id: `${activeSocialPlatform}_${Date.now()}`,
+        platform: activeSocialPlatform,
+        target: target,
+        label: label,
+        alert_channel_id: alertChannelId,
+        channel_name: channelName,
+        message: document.getElementById('socialMessageInput').value,
+        color: document.getElementById('socialColorInput').value
+      };
+      nextAlerts.push(newEntry);
+
+      try {
+        const resp = await apiFetch('/api/social-alerts/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            social_alerts: nextAlerts
+          })
+        });
+
+        if (resp.ok) {
+          const data = await resp.json();
+          currentConfig.social_alerts = Array.isArray(data.social_alerts) ? data.social_alerts : nextAlerts;
+          renderSocialAlerts();
+          targetInput.value = "";
+          labelInput.value = "";
+          const presetSel = document.getElementById('socialGamePresetSelect');
+          if (presetSel) presetSel.value = "";
+          statusSpan.innerText = "✅ Erfolgreich gespeichert!";
+          statusSpan.style.color = "#4ade80";
+          setTimeout(() => { statusSpan.innerText = ""; }, 4000);
+        } else {
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
+        }
+      } catch (e) {
+        statusSpan.innerText = `❌ ${e.message || "Fehler beim Speichern"}`;
+        statusSpan.style.color = "#f87171";
+      }
+    }
+
+    async function removeSocialAlert(alertId) {
+      const guildId = document.getElementById('serverSelect').value;
+      const statusSpan = document.getElementById('socialSaveStatus');
+      if (!guildId) return;
+
+      const nextAlerts = (currentConfig.social_alerts || []).filter(a => String(a.id) !== String(alertId));
+      if (statusSpan) {
+        statusSpan.innerText = "Entferne...";
+        statusSpan.style.color = "#aaa";
+      }
+
+      try {
+        const resp = await apiFetch('/api/social-alerts/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            social_alerts: nextAlerts
+          })
+        });
+
+        if (resp.ok) {
+          const data = await resp.json();
+          currentConfig.social_alerts = Array.isArray(data.social_alerts) ? data.social_alerts : nextAlerts;
+          renderSocialAlerts();
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Überwachung entfernt!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 3000);
+          }
+        } else {
+          const msg = await extractApiError(resp, "Fehler beim Entfernen");
+          throw new Error(msg);
+        }
+      } catch (e) {
+        if (statusSpan) {
+          statusSpan.innerText = `❌ ${e.message || "Fehler beim Entfernen"}`;
+          statusSpan.style.color = "#f87171";
+        }
+      }
+    }
+
+    async function simulateSocialAlert() {
+      const guildId = document.getElementById('serverSelect').value;
+      const channelId = document.getElementById('socialChannelSelect').value;
+      const meta = SOCIAL_PLATFORMS[activeSocialPlatform];
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
+      if (!channelId) return alert("Bitte wähle zuerst einen Discord Alert-Kanal aus!");
+
+      const targetVal = document.getElementById('socialLabelInput').value.trim()
+        || document.getElementById('socialTargetInput').value.trim()
+        || meta.short;
+      const msgTpl = document.getElementById('socialMessageInput').value.trim() || meta.defaultMsg;
+      const contentText = msgTpl
+        .replace(/{target}/g, targetVal)
+        .replace(/{title}/g, meta.sampleTitle)
+        .replace(/{url}/g, "https://beispiel.link/update")
+        .replace(/{author}/g, targetVal);
+      const colorInt = parseInt(document.getElementById('socialColorInput').value.replace("#", ""), 16);
+
+      try {
+        const resp = await apiFetch('/api/send-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            channel_id: channelId,
+            content: contentText,
+            title: `${meta.short} Test-Alert: ${targetVal}`,
+            body: meta.sampleSummary,
+            color: colorInt
+          })
+        });
+        if (resp.ok) alert(`✅ ${meta.short} Test-Alert erfolgreich gesendet!`);
+        else {
+          const msg = await extractApiError(resp, "Fehler beim Senden");
+          alert("Fehler beim Senden des Test-Alerts: " + msg);
+        }
+      } catch (e) {
+        alert("Netzwerkfehler: " + e);
+      }
+    }
+
     function getApiBase() {
       const host = document.getElementById('botApiHost')?.value.trim() || localStorage.getItem("bot_api_host") || "http://fi17.bot-hosting.cloud:25184";
       return host.replace(/\/$/, "");
     }
 
+    function getApiKey() {
+      return document.getElementById('botApiKey')?.value.trim() || localStorage.getItem("bot_api_key") || "";
+    }
+
     function saveApiHost() {
       localStorage.setItem("bot_api_host", document.getElementById('botApiHost').value.trim());
+    }
+
+    function saveApiKey() {
+      localStorage.setItem("bot_api_key", document.getElementById('botApiKey').value.trim());
+    }
+
+    function checkMixedContent() {
+      const warnEl = document.getElementById('mixedContentWarning');
+      if (!warnEl) return;
+      const apiBase = getApiBase().toLowerCase();
+      const isHttpsPage = window.location.protocol === 'https:';
+      warnEl.style.display = (isHttpsPage && apiBase.startsWith('http://')) ? 'block' : 'none';
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = Object.assign({}, options.headers || {});
+      const discordToken = sessionStorage.getItem("discord_token");
+      if (discordToken) {
+        headers["Authorization"] = `Bearer ${discordToken}`;
+      }
+      const apiKey = getApiKey();
+      if (apiKey) {
+        headers["X-API-Key"] = apiKey;
+      }
+      return fetch(`${getApiBase()}${path}`, Object.assign({}, options, { headers }));
+    }
+
+    async function extractApiError(resp, fallback = "Unbekannter Fehler") {
+      try {
+        const data = await resp.json();
+        if (data && data.error) return data.error;
+      } catch (_) {}
+      if (resp.status === 401) return "Sitzung abgelaufen – bitte neu mit Discord verbinden";
+      if (resp.status === 403) return "Keine Berechtigung für diesen Server";
+      return `${fallback} (HTTP ${resp.status})`;
+    }
+
+    let initialBotBootId = null;
+    let initialBotVersion = null;
+    let initialFrontendSignature = null;
+    let dismissedUpdateKey = null;
+
+    function computeSimpleHash(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) - hash) + str.charCodeAt(i);
+        hash |= 0;
+      }
+      return String(hash);
+    }
+
+    function showUpdateToast(reasonText, updateKey) {
+      if (dismissedUpdateKey && dismissedUpdateKey === updateKey) return;
+      const toast = document.getElementById('updateAvailableToast');
+      const textEl = document.getElementById('updateToastText');
+      if (textEl && reasonText) textEl.innerText = reasonText;
+      if (toast) {
+        toast.dataset.updateKey = updateKey;
+        toast.classList.add('visible');
+      }
+    }
+
+    function dismissUpdateToast() {
+      const toast = document.getElementById('updateAvailableToast');
+      if (toast) {
+        dismissedUpdateKey = toast.dataset.updateKey || "dismissed";
+        toast.classList.remove('visible');
+      }
+    }
+
+    function applyDashboardUpdate() {
+      const currentGuild = document.getElementById('serverSelect')?.value;
+      if (currentGuild) {
+        sessionStorage.setItem("last_selected_guild_id", currentGuild);
+      }
+      // Cache-sicher neu laden
+      const url = new URL(window.location.href);
+      url.searchParams.set("updated", String(Date.now()));
+      window.location.replace(url.toString());
+    }
+
+    async function fetchFrontendSignature() {
+      if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+        return null;
+      }
+      try {
+        const checkUrl = `${window.location.origin}${window.location.pathname}?_vcheck=${Date.now()}`;
+        const resp = await fetch(checkUrl, { cache: 'no-store' });
+        if (!resp.ok) return null;
+        const htmlText = await resp.text();
+        const verMatch = htmlText.match(/<meta\s+name=["']dashboard-version["']\s+content=["']([^"']+)["']/i);
+        const ver = verMatch ? verMatch[1] : "";
+        return `${ver}:${htmlText.length}:${computeSimpleHash(htmlText)}`;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function checkForBotUpdates() {
+      if (document.hidden) return;
+
+      // 1) Prüfen, ob das Bot-Backend (main.py) neu gestartet oder aktualisiert wurde
+      try {
+        const resp = await fetch(`${getApiBase()}/api/bot-info`, { cache: 'no-store' });
+        if (resp.ok) {
+          const info = await resp.json();
+          const newBootId = info.boot_id ? String(info.boot_id) : null;
+          const newVer = info.bot_version ? String(info.bot_version) : null;
+
+          if (initialBotBootId === null && newBootId) {
+            initialBotBootId = newBootId;
+            initialBotVersion = newVer;
+          } else if (
+            (newBootId && initialBotBootId && newBootId !== initialBotBootId) ||
+            (newVer && initialBotVersion && newVer !== initialBotVersion)
+          ) {
+            const verHint = newVer ? ` (Version ${newVer})` : "";
+            showUpdateToast(
+              `Der Bot wurde aktualisiert${verHint}. Klicke auf „Jetzt aktualisieren“, um die neuesten Funktionen zu laden.`,
+              `bot:${newVer}:${newBootId}`
+            );
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2) Prüfen, ob eine neue index.html auf GitHub Pages veröffentlicht wurde
+      const currentSig = await fetchFrontendSignature();
+      if (currentSig) {
+        if (initialFrontendSignature === null) {
+          initialFrontendSignature = currentSig;
+        } else if (currentSig !== initialFrontendSignature) {
+          showUpdateToast(
+            "Eine neue Version des Dashboards ist online! Klicke auf „Jetzt aktualisieren“.",
+            `frontend:${currentSig}`
+          );
+        }
+      }
+    }
+
+    async function loadBotInfo() {
+      const badge = document.getElementById('botGlobalStatusBadge');
+      if (!badge) return;
+      try {
+        const resp = await fetch(`${getApiBase()}/api/bot-info`, { cache: 'no-store' });
+        if (!resp.ok) throw new Error("Offline");
+        const info = await resp.json();
+        if (info.boot_id && initialBotBootId === null) {
+          initialBotBootId = String(info.boot_id);
+          initialBotVersion = info.bot_version ? String(info.bot_version) : null;
+        }
+        badge.className = 'status-badge connected';
+        badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
+        if (info.client_id && !localStorage.getItem("discord_client_id")) {
+          const cidEl = document.getElementById('discordClientId');
+          if (cidEl) cidEl.value = info.client_id;
+          updateInviteLink();
+        }
+      } catch (_) {
+        badge.className = 'status-badge disconnected';
+        badge.innerText = '⚠️ Bot-API nicht erreichbar';
+      }
+    }
+
+    function resetServerFormState() {
+      currentConfig.twitch_monitors = [];
+      currentConfig.social_alerts = [];
+      currentConfig.reaction_roles = [];
+      currentConfig.blocked_words = [];
+
+      renderTwitchMonitors();
+      renderSocialAlerts();
+      renderReactionRoles();
+      renderBadWords();
+      updateSocialSidebarDots();
+
+      document.getElementById('welcomeTitle').value = "👋 Willkommen auf dem Server!";
+      document.getElementById('welcomeMessage').value = "Hey {user}, schön dass du auf {server} bist! Du bist Mitglied #{count}.";
+      document.getElementById('welcomeColor').value = "#5865F2";
+      updateWelcomePreview();
+
+      document.getElementById('ticketPanelTitle').value = "🎫 Support-Ticket eröffnen";
+      document.getElementById('ticketPanelDesc').value = "Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen.";
+      document.getElementById('ticketPanelColor').value = "#5865F2";
+      document.getElementById('ticketOpenMsg').value = "Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.";
+      document.getElementById('ticketEmbedColor').value = "#23a55a";
+      updateTicketPreview();
     }
 
     function saveClientId() {
@@ -1000,6 +2045,21 @@
       if (savedApiHost) {
         document.getElementById('botApiHost').value = savedApiHost;
       }
+      const savedApiKey = localStorage.getItem("bot_api_key");
+      if (savedApiKey && document.getElementById('botApiKey')) {
+        document.getElementById('botApiKey').value = savedApiKey;
+      }
+      checkMixedContent();
+      loadBotInfo();
+
+      // URL-Parameter "?updated=..." nach einem Update-Reload sauber entfernen
+      if (window.location.search.includes("updated=")) {
+        window.history.replaceState(null, null, window.location.pathname + window.location.hash);
+      }
+
+      // Basis-Signatur für automatische Update-Erkennung erfassen & alle 45 Sek. prüfen
+      initialFrontendSignature = await fetchFrontendSignature();
+      setInterval(checkForBotUpdates, 45000);
 
       const hash = window.location.hash.substring(1);
       const params = new URLSearchParams(hash);
@@ -1059,6 +2119,12 @@
               select.appendChild(opt);
             });
             select.disabled = false;
+            const lastGuildId = sessionStorage.getItem("last_selected_guild_id");
+            if (lastGuildId && userGuilds.some(g => g.id === lastGuildId)) {
+              select.value = lastGuildId;
+              sessionStorage.removeItem("last_selected_guild_id");
+              onServerChange();
+            }
           }
         }
       })
@@ -1080,12 +2146,16 @@
     async function onServerChange() {
       const select = document.getElementById('serverSelect');
       const guildId = select ? select.value : "";
+      const banner = document.getElementById('botNotInGuildBanner');
       currentConfig.selected_guild_id = guildId;
       updateInviteLink();
 
+      if (banner) banner.style.display = 'none';
+      resetServerFormState();
+
       if (!guildId) return;
 
-      const apiUrl = `${getApiBase()}/api/guild/${guildId}`;
+      const apiPath = `/api/guild/${guildId}`;
 
       const allChannelSelects = [
         document.getElementById('sendMsgChannelSelect'),
@@ -1093,7 +2163,8 @@
         document.getElementById('giveawayChannelSelect'),
         document.getElementById('welcomeChannelSelect'),
         document.getElementById('ticketChannelSelect'),
-        document.getElementById('twitchChannelSelect')
+        document.getElementById('twitchChannelSelect'),
+        document.getElementById('socialChannelSelect')
       ];
       const roleSelects = [
         document.getElementById('rrRoleSelect'),
@@ -1108,8 +2179,22 @@
       });
 
       try {
-        const resp = await fetch(apiUrl);
-        if (!resp.ok) throw new Error("Bot-API nicht erreichbar");
+        const resp = await apiFetch(apiPath);
+        if (!resp.ok) {
+          let errData = null;
+          try { errData = await resp.json(); } catch (_) {}
+          if (resp.status === 404 && errData && errData.bot_in_guild === false) {
+            if (banner) banner.style.display = 'block';
+            allChannelSelects.forEach(sel => {
+              if (sel) sel.innerHTML = '<option value="">Bot zuerst auf diesen Server einladen</option>';
+            });
+            roleSelects.forEach(sel => {
+              if (sel) sel.innerHTML = '<option value="">Bot zuerst auf diesen Server einladen</option>';
+            });
+            return;
+          }
+          throw new Error((errData && errData.error) || `Bot-API nicht erreichbar (HTTP ${resp.status})`);
+        }
         const data = await resp.json();
 
         allChannelSelects.forEach(sel => {
@@ -1135,36 +2220,66 @@
         });
 
         if (data.config) {
-          if (data.config.twitch_monitors) {
-            currentConfig.twitch_monitors = data.config.twitch_monitors;
-            renderTwitchMonitors();
-          }
+          currentConfig.twitch_monitors = Array.isArray(data.config.twitch_monitors) ? data.config.twitch_monitors : [];
+          renderTwitchMonitors();
+
+          currentConfig.social_alerts = Array.isArray(data.config.social_alerts) ? data.config.social_alerts : [];
+          renderSocialAlerts();
+          updateSocialSidebarDots();
+
           if (data.config.welcome) {
             document.getElementById('welcomeChannelSelect').value = data.config.welcome.channel_id || "";
             if (document.getElementById('welcomeRoleSelect')) {
               document.getElementById('welcomeRoleSelect').value = data.config.welcome.role_id || "";
             }
+            if (data.config.welcome.title) {
+              document.getElementById('welcomeTitle').value = data.config.welcome.title;
+            }
             if (data.config.welcome.message) {
               document.getElementById('welcomeMessage').value = data.config.welcome.message;
             }
+            if (data.config.welcome.color) {
+              document.getElementById('welcomeColor').value = data.config.welcome.color;
+            }
             updateWelcomePreview();
           }
-          if (data.config.reaction_roles) {
-            currentConfig.reaction_roles = data.config.reaction_roles;
-            renderReactionRoles();
+          if (data.config.tickets) {
+            const t = data.config.tickets;
+            if (t.panel_channel_id !== undefined) {
+              document.getElementById('ticketChannelSelect').value = t.panel_channel_id || "";
+            }
+            if (t.panel_title) {
+              document.getElementById('ticketPanelTitle').value = t.panel_title;
+            }
+            if (t.panel_desc) {
+              document.getElementById('ticketPanelDesc').value = t.panel_desc;
+            }
+            if (t.panel_color) {
+              document.getElementById('ticketPanelColor').value = t.panel_color;
+            }
+            if (t.open_message) {
+              document.getElementById('ticketOpenMsg').value = t.open_message;
+            }
+            if (t.embed_color) {
+              document.getElementById('ticketEmbedColor').value = t.embed_color;
+            }
+            updateTicketPreview();
           }
-          if (data.config.blocked_words) {
-            currentConfig.blocked_words = data.config.blocked_words;
-            renderBadWords();
-          }
+
+          currentConfig.reaction_roles = Array.isArray(data.config.reaction_roles) ? data.config.reaction_roles : [];
+          renderReactionRoles();
+
+          currentConfig.blocked_words = Array.isArray(data.config.blocked_words) ? data.config.blocked_words : [];
+          renderBadWords();
         }
       } catch (e) {
         console.warn("Konnte Daten nicht vom Bot abrufen:", e);
+        const errLabel = e.message || "Bot offline / Port prüfen";
         allChannelSelects.forEach(sel => {
-          if (sel) sel.innerHTML = '<option value="">Bot offline / Port prüfen</option>';
+          if (sel) sel.innerHTML = `<option value="">${errLabel}</option>`;
         });
         roleSelects.forEach(sel => {
-          if (sel) sel.innerHTML = '<option value="">Bot offline / Port prüfen</option>';
+          if (sel) sel.innerHTML = `<option value="">${errLabel}</option>`;
         });
       }
     }
@@ -1172,16 +2287,21 @@
     function updateInviteLink() {
       const clientId = document.getElementById('discordClientId').value.trim();
       const inviteBtn = document.getElementById('inviteBotBtn');
-      if (!inviteBtn) return;
+      const bannerInviteBtn = document.getElementById('bannerInviteBotBtn');
       if (clientId) {
-        inviteBtn.style.display = 'inline-flex';
         let url = `https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=8&scope=bot%20applications.commands`;
         if (currentConfig.selected_guild_id) {
           url += `&guild_id=${currentConfig.selected_guild_id}`;
         }
-        inviteBtn.href = url;
+        if (inviteBtn) {
+          inviteBtn.style.display = 'inline-flex';
+          inviteBtn.href = url;
+        }
+        if (bannerInviteBtn) {
+          bannerInviteBtn.href = url;
+        }
       } else {
-        inviteBtn.style.display = 'none';
+        if (inviteBtn) inviteBtn.style.display = 'none';
       }
     }
 
@@ -1301,7 +2421,7 @@
       };
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/welcome/save`, {
+        const resp = await apiFetch('/api/welcome/save', {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
@@ -1312,11 +2432,12 @@
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
-          throw new Error("Fehler beim Speichern");
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
         }
       } catch (e) {
         console.error(e);
-        statusSpan.innerText = "❌ Fehler (Bot offline oder Port prüfen)";
+        statusSpan.innerText = `❌ ${e.message || "Fehler (Bot offline oder Port prüfen)"}`;
         statusSpan.style.color = "#f87171";
       }
     }
@@ -1331,6 +2452,7 @@
 
       if (monitors.length === 0) {
         container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Twitch-Kanäle hinterlegt.</span>';
+        updateSocialSidebarDots();
         return;
       }
 
@@ -1348,6 +2470,7 @@
         `;
         container.appendChild(div);
       });
+      updateSocialSidebarDots();
     }
 
     async function saveTwitchSettings() {
@@ -1366,9 +2489,11 @@
       statusSpan.innerText = "Speichere...";
       statusSpan.style.color = "#aaa";
 
-      if (!currentConfig.twitch_monitors) currentConfig.twitch_monitors = [];
+      const nextMonitors = Array.isArray(currentConfig.twitch_monitors)
+        ? currentConfig.twitch_monitors.slice()
+        : [];
 
-      const existingIdx = currentConfig.twitch_monitors.findIndex(m => m.twitch_channel.toLowerCase() === twitchName);
+      const existingIdx = nextMonitors.findIndex(m => m.twitch_channel.toLowerCase() === twitchName);
       const newEntry = {
         twitch_channel: twitchName,
         alert_channel_id: alertChannelId,
@@ -1378,73 +2503,100 @@
       };
 
       if (existingIdx >= 0) {
-        currentConfig.twitch_monitors[existingIdx] = newEntry;
+        nextMonitors[existingIdx] = newEntry;
       } else {
-        currentConfig.twitch_monitors.push(newEntry);
+        nextMonitors.push(newEntry);
       }
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/twitch/save`, {
+        const resp = await apiFetch('/api/twitch/save', {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             guild_id: guildId,
-            twitch_monitors: currentConfig.twitch_monitors
+            twitch_monitors: nextMonitors
           })
         });
 
         if (resp.ok) {
+          currentConfig.twitch_monitors = nextMonitors;
           statusSpan.innerText = "✅ Erfolgreich hinzugefügt!";
           statusSpan.style.color = "#4ade80";
           renderTwitchMonitors();
           twitchInput.value = "";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
-          throw new Error("Fehler beim Speichern");
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
         }
       } catch (e) {
         console.error(e);
-        statusSpan.innerText = "❌ Fehler (Bot offline oder Port prüfen)";
+        statusSpan.innerText = `❌ ${e.message || "Fehler (Bot offline oder Port prüfen)"}`;
         statusSpan.style.color = "#f87171";
       }
     }
 
     async function removeTwitchMonitor(idx) {
       const guildId = document.getElementById('serverSelect').value;
+      const statusSpan = document.getElementById('twitchSaveStatus');
       if (!guildId) return;
 
-      currentConfig.twitch_monitors.splice(idx, 1);
-      renderTwitchMonitors();
+      const nextMonitors = currentConfig.twitch_monitors.slice();
+      nextMonitors.splice(idx, 1);
+
+      if (statusSpan) {
+        statusSpan.innerText = "Entferne...";
+        statusSpan.style.color = "#aaa";
+      }
 
       try {
-        await fetch(`${getApiBase()}/api/twitch/save`, {
+        const resp = await apiFetch('/api/twitch/save', {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             guild_id: guildId,
-            twitch_monitors: currentConfig.twitch_monitors
+            twitch_monitors: nextMonitors
           })
         });
+        if (resp.ok) {
+          currentConfig.twitch_monitors = nextMonitors;
+          renderTwitchMonitors();
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Überwachung entfernt!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 3000);
+          }
+        } else {
+          const msg = await extractApiError(resp, "Fehler beim Entfernen");
+          throw new Error(msg);
+        }
       } catch (e) {
         console.error("Fehler beim Synchronisieren des Löschens:", e);
+        if (statusSpan) {
+          statusSpan.innerText = `❌ ${e.message || "Fehler beim Entfernen"}`;
+          statusSpan.style.color = "#f87171";
+        }
       }
     }
 
     // --- SENDEBEFEHLE AN DEN BOT ---
     async function sendMessageViaBot() {
+      const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('sendMsgChannelSelect').value;
       const title = document.getElementById('msgTitle').value.trim();
       const body = document.getElementById('msgBody').value.trim();
       const colorInt = parseInt(document.getElementById('msgColor').value.replace("#", ""), 16);
 
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus!");
       if (!body) return alert("Bitte gib einen Nachrichtentext ein!");
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/send-message`, {
+        const resp = await apiFetch('/api/send-message', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             channel_id: channelId,
             title: title,
             body: body,
@@ -1455,8 +2607,8 @@
         if (resp.ok) {
           alert("✅ Nachricht wurde erfolgreich über den Bot gesendet!");
         } else {
-          const err = await resp.json();
-          alert("Fehler beim Senden: " + (err.error || "Unbekannt"));
+          const msg = await extractApiError(resp, "Unbekannt");
+          alert("Fehler beim Senden: " + msg);
         }
       } catch (e) {
         alert("Netzwerkfehler: " + e);
@@ -1464,6 +2616,7 @@
     }
 
     async function sendPollViaBot() {
+      const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('pollChannelSelect').value;
       const q = document.getElementById('pollQuestion').value.trim();
       const e1 = document.getElementById('pollE1').value.trim();
@@ -1474,6 +2627,7 @@
       const t3 = document.getElementById('pollT3').value.trim();
       const colorInt = parseInt(document.getElementById('pollColor').value.replace("#", ""), 16);
 
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus!");
       if (!q) return alert("Bitte gib eine Umfrage-Frage ein!");
 
@@ -1483,10 +2637,11 @@
       if (t3) options.push({ emoji: e3, text: t3 });
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/send-poll`, {
+        const resp = await apiFetch('/api/send-poll', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             channel_id: channelId,
             question: q,
             options: options,
@@ -1497,8 +2652,8 @@
         if (resp.ok) {
           alert("✅ Umfrage erfolgreich gepostet! Der Bot hat die Emojis druntergesetzt.");
         } else {
-          const err = await resp.json();
-          alert("Fehler beim Senden: " + (err.error || "Unbekannt"));
+          const msg = await extractApiError(resp, "Unbekannt");
+          alert("Fehler beim Senden: " + msg);
         }
       } catch (e) {
         alert("Netzwerkfehler: " + e);
@@ -1507,19 +2662,24 @@
 
     // --- GEWINNSPIEL / GIVEAWAY STARTEN ---
     async function startGiveawayViaBot() {
+      const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('giveawayChannelSelect').value;
       const prize = document.getElementById('giveawayPrize').value.trim();
       const duration = parseInt(document.getElementById('giveawayDuration').value, 10);
       const winners = parseInt(document.getElementById('giveawayWinners').value, 10);
 
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle zuerst einen Zielkanal aus!");
       if (!prize) return alert("Bitte gib einen Gewinn an!");
+      if (!Number.isInteger(duration) || duration < 1) return alert("Bitte gib eine gültige Dauer (mindestens 1 Minute) ein!");
+      if (!Number.isInteger(winners) || winners < 1) return alert("Bitte gib eine gültige Anzahl an Gewinnern (mindestens 1) ein!");
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/giveaway/start`, {
+        const resp = await apiFetch('/api/giveaway/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             channel_id: channelId,
             prize: prize,
             duration_minutes: duration,
@@ -1531,38 +2691,93 @@
           alert("🎉 Gewinnspiel wurde erfolgreich in Discord gestartet!");
           document.getElementById('giveawayPrize').value = "";
         } else {
-          alert("Fehler beim Starten des Gewinnspiels.");
+          const msg = await extractApiError(resp, "Fehler beim Starten des Gewinnspiels");
+          alert("Fehler beim Starten des Gewinnspiels: " + msg);
         }
       } catch (e) {
         alert("Netzwerkfehler: " + e);
       }
     }
 
+    // --- TICKET-EINSTELLUNGEN SPEICHERN ---
+    async function saveTicketSettings() {
+      const guildId = document.getElementById('serverSelect').value;
+      const statusSpan = document.getElementById('ticketSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+
+      if (statusSpan) {
+        statusSpan.innerText = "Speichere...";
+        statusSpan.style.color = "#aaa";
+      }
+
+      const payload = {
+        guild_id: guildId,
+        panel_channel_id: document.getElementById('ticketChannelSelect').value,
+        panel_title: document.getElementById('ticketPanelTitle').value.trim(),
+        panel_desc: document.getElementById('ticketPanelDesc').value.trim(),
+        panel_color: document.getElementById('ticketPanelColor').value,
+        open_message: document.getElementById('ticketOpenMsg').value,
+        embed_color: document.getElementById('ticketEmbedColor').value
+      };
+
+      try {
+        const resp = await apiFetch('/api/tickets/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (resp.ok) {
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Ticket-Einstellungen gespeichert!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 4000);
+          }
+        } else {
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
+        }
+      } catch (e) {
+        if (statusSpan) {
+          statusSpan.innerText = `❌ ${e.message || "Fehler (Bot offline oder Port prüfen)"}`;
+          statusSpan.style.color = "#f87171";
+        }
+      }
+    }
+
     // --- TICKET-PANEL IN DISCORD POSTEN ---
     async function sendTicketPanelViaBot() {
+      const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('ticketChannelSelect').value;
       const title = document.getElementById('ticketPanelTitle').value.trim();
       const desc = document.getElementById('ticketPanelDesc').value.trim();
       const color = parseInt(document.getElementById('ticketPanelColor').value.replace("#", ""), 16);
+      const openMessage = document.getElementById('ticketOpenMsg').value;
+      const embedColor = document.getElementById('ticketEmbedColor').value;
 
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle zuerst einen Kanal für das Ticket-Panel aus!");
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/tickets/post-panel`, {
+        const resp = await apiFetch('/api/tickets/post-panel', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             channel_id: channelId,
             title: title,
             desc: desc,
-            color: color
+            color: color,
+            open_message: openMessage,
+            embed_color: embedColor
           })
         });
 
         if (resp.ok) {
-          alert("✅ Ticket-Panel mit Button wurde in Discord gepostet!");
+          alert("✅ Ticket-Panel mit Button wurde in Discord gepostet und Ticket-Einstellungen gespeichert!");
         } else {
-          alert("Fehler beim Senden des Ticket-Panels.");
+          const msg = await extractApiError(resp, "Fehler beim Senden des Ticket-Panels");
+          alert("Fehler beim Senden des Ticket-Panels: " + msg);
         }
       } catch (e) {
         alert("Netzwerkfehler: " + e);
@@ -1571,25 +2786,34 @@
 
     // --- TWITCH TEST-ALERT ---
     async function simulateBotTwitchAlert() {
+      const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('twitchChannelSelect').value;
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle im Dropdown zuerst den Twitch-Alert-Kanal aus!");
       
       const streamer = document.getElementById('twitchChannelInput').value.trim() || "Streamer";
+      const msgTemplate = document.getElementById('alertMessage').value.trim() || "🔴 Hey @everyone! {streamer} ist jetzt live auf Twitch!";
+      const contentText = msgTemplate.replace(/{streamer}/g, streamer);
       const colorInt = parseInt(document.getElementById('twitchEmbedColor').value.replace("#", ""), 16);
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/send-message`, {
+        const resp = await apiFetch('/api/send-message', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             channel_id: channelId,
-            title: `🔴 ${streamer} ist live auf Twitch!`,
-            body: `Hey @everyone! **${streamer}** streamt jetzt live: https://twitch.tv/${streamer}`,
+            content: contentText,
+            title: `🔴 ${streamer} ist jetzt live auf Twitch!`,
+            body: `Schau vorbei: https://twitch.tv/${streamer}`,
             color: colorInt
           })
         });
         if (resp.ok) alert("✅ Test-Alert erfolgreich in deinen ausgewählten Kanal gesendet!");
-        else alert("Fehler beim Senden des Alerts.");
+        else {
+          const msg = await extractApiError(resp, "Fehler beim Senden des Alerts");
+          alert("Fehler beim Senden des Alerts: " + msg);
+        }
       } catch (e) {
         alert("Netzwerkfehler: " + e);
       }
@@ -1621,7 +2845,7 @@
       });
     }
 
-    async function syncReactionRolesToBot() {
+    async function syncReactionRolesToBot(previousRoles = null) {
       const guildId = document.getElementById('serverSelect').value;
       const statusSpan = document.getElementById('rrSaveStatus');
       if (!guildId) return;
@@ -1632,7 +2856,7 @@
       }
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/reaction-roles/save`, {
+        const resp = await apiFetch('/api/reaction-roles/save', {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1640,14 +2864,23 @@
             reaction_roles: currentConfig.reaction_roles
           })
         });
-        if (resp.ok && statusSpan) {
-          statusSpan.innerText = "✅ Gespeichert!";
-          statusSpan.style.color = "#4ade80";
-          setTimeout(() => { statusSpan.innerText = ""; }, 3000);
+        if (resp.ok) {
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Gespeichert!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 3000);
+          }
+        } else {
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
         }
       } catch (e) {
+        if (previousRoles) {
+          currentConfig.reaction_roles = previousRoles;
+          renderReactionRoles();
+        }
         if (statusSpan) {
-          statusSpan.innerText = "⚠️ Nicht mit Bot synchronisiert (Port/Offline)";
+          statusSpan.innerText = `⚠️ ${e.message || "Nicht mit Bot synchronisiert (Port/Offline)"}`;
           statusSpan.style.color = "#f87171";
         }
       }
@@ -1670,6 +2903,7 @@
       if (!emoji) return alert("Bitte wähle ein Emoji aus!");
       if (!roleId) return alert("Bitte wähle eine Rolle aus dem Dropdown aus!");
 
+      const previousRoles = currentConfig.reaction_roles.slice();
       currentConfig.reaction_roles.push({
         message_id: msgId,
         emoji: emoji,
@@ -1680,13 +2914,14 @@
       document.getElementById('rrMessageId').value = "";
       document.getElementById('rrCustomEmoji').value = "";
       renderReactionRoles();
-      syncReactionRolesToBot();
+      syncReactionRolesToBot(previousRoles);
     }
 
     function removeReactionRole(idx) {
+      const previousRoles = currentConfig.reaction_roles.slice();
       currentConfig.reaction_roles.splice(idx, 1);
       renderReactionRoles();
-      syncReactionRolesToBot();
+      syncReactionRolesToBot(previousRoles);
     }
 
     // --- AUTO-MODERATION ---
@@ -1718,15 +2953,19 @@
     }
 
     async function saveAutoModSettings() {
+      const guildId = document.getElementById('serverSelect').value;
       const statusSpan = document.getElementById('automodSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+
       statusSpan.innerText = "Speichere...";
       statusSpan.style.color = "#aaa";
 
       try {
-        const resp = await fetch(`${getApiBase()}/api/automod/save`, {
+        const resp = await apiFetch('/api/automod/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            guild_id: guildId,
             blocked_words: currentConfig.blocked_words
           })
         });
@@ -1736,39 +2975,48 @@
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
-          throw new Error("Fehler beim Speichern");
+          const msg = await extractApiError(resp, "Fehler beim Speichern");
+          throw new Error(msg);
         }
       } catch (e) {
-        statusSpan.innerText = "❌ Fehler (Bot offline oder Port prüfen)";
+        statusSpan.innerText = `❌ ${e.message || "Fehler (Bot offline oder Port prüfen)"}`;
         statusSpan.style.color = "#f87171";
       }
     }
 
-    // --- CONFIG EXPORTIEREN ---
+    // --- SERVER-BACKUP EXPORTIEREN (OHNE GEHEIMEN BOT-TOKEN) ---
     function exportConfig() {
+      const guildId = document.getElementById('serverSelect')?.value || "server";
       const welcomeSel = document.getElementById('welcomeChannelSelect');
-      currentConfig.welcome = {
-        channel_id: welcomeSel ? welcomeSel.value : "",
-        role_id: document.getElementById('welcomeRoleSelect')?.value || "",
-        title: document.getElementById('welcomeTitle')?.value.trim() || "",
-        message: document.getElementById('welcomeMessage')?.value || "",
-        color: document.getElementById('welcomeColor')?.value || "#5865F2"
-      };
-
       const ticketSel = document.getElementById('ticketChannelSelect');
-      currentConfig.tickets = {
-        panel_channel_id: ticketSel ? ticketSel.value : "",
-        panel_title: document.getElementById('ticketPanelTitle')?.value.trim() || "",
-        panel_desc: document.getElementById('ticketPanelDesc')?.value || "",
-        panel_color: document.getElementById('ticketPanelColor')?.value || "#5865F2",
-        open_message: document.getElementById('ticketOpenMsg')?.value || "",
-        embed_color: document.getElementById('ticketEmbedColor')?.value || "#23a55a"
+
+      const backupData = {
+        guild_id: guildId,
+        twitch_monitors: currentConfig.twitch_monitors || [],
+        social_alerts: currentConfig.social_alerts || [],
+        welcome: {
+          channel_id: welcomeSel ? welcomeSel.value : "",
+          role_id: document.getElementById('welcomeRoleSelect')?.value || "",
+          title: document.getElementById('welcomeTitle')?.value.trim() || "",
+          message: document.getElementById('welcomeMessage')?.value || "",
+          color: document.getElementById('welcomeColor')?.value || "#5865F2"
+        },
+        tickets: {
+          panel_channel_id: ticketSel ? ticketSel.value : "",
+          panel_title: document.getElementById('ticketPanelTitle')?.value.trim() || "",
+          panel_desc: document.getElementById('ticketPanelDesc')?.value || "",
+          panel_color: document.getElementById('ticketPanelColor')?.value || "#5865F2",
+          open_message: document.getElementById('ticketOpenMsg')?.value || "",
+          embed_color: document.getElementById('ticketEmbedColor')?.value || "#23a55a"
+        },
+        reaction_roles: currentConfig.reaction_roles || [],
+        blocked_words: currentConfig.blocked_words || []
       };
 
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentConfig, null, 2));
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2));
       const downloadAnchor = document.createElement('a');
       downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", "config.json");
+      downloadAnchor.setAttribute("download", `server-backup-${guildId}.json`);
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
