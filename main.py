@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.9.0"
+BOT_VERSION = "2.9.1"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -165,6 +165,8 @@ active_giveaway_tasks = set()
 guild_invites_cache = {}
 # Cooldown pro Server für sofortige Statistikkanal-Updates (max. 1x alle 5 Min. pro Server wegen Discord-Rate-Limit)
 stat_channel_last_update = {}
+# Gecachte Discord User-IDs der Bot-Besitzer (aus application_info)
+bot_owner_ids = set()
 
 # Multi-Server Musik-Player: guild_id (int) -> GuildMusicPlayer
 music_players = {}
@@ -3543,6 +3545,7 @@ async def handle_bot_info(request):
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
+            "owner_ids": sorted(bot_owner_ids),
         }
     )
 
@@ -4947,6 +4950,16 @@ async def start_api_server():
 @bot.event
 async def on_ready():
     print(f"🤖 Bot erfolgreich verbunden als: {bot.user} (ID: {bot.user.id}) | Aktiv auf {len(bot.guilds)} Server(n)")
+    try:
+        app_info = await bot.application_info()
+        bot_owner_ids.clear()
+        if app_info.owner:
+            bot_owner_ids.add(str(app_info.owner.id))
+        if getattr(app_info, "team", None) and app_info.team:
+            for tm in app_info.team.members:
+                bot_owner_ids.add(str(tm.id))
+    except Exception as owner_err:
+        print(f"⚠️ Konnte Bot-Owner-IDs nicht abrufen: {owner_err}")
     await migrate_legacy_config_if_needed()
     await start_api_server()
     if not check_twitch_live_status.is_running():

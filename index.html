@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.9.0">
+  <meta name="dashboard-version" content="2.9.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1034,7 +1034,7 @@
             ⚠️ Hinweis: Dieses Dashboard läuft über HTTPS, die Bot-API aber über HTTP. Moderne Browser blockieren solche Anfragen meist (Mixed Content) – nutze dafür idealerweise eine HTTPS-URL (z. B. über Cloudflare Tunnel oder Reverse Proxy).
           </small>
 
-          <details style="border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; background: #12141c;">
+          <details id="botOwnerAdvancedSettings" style="display: none; border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; background: #12141c;">
             <summary style="cursor: pointer; font-weight: 600; color: var(--text-muted); user-select: none;">
               <i class="fa-solid fa-gear"></i> Erweiterte Bot-Host-Einstellungen (für Bot-Betreiber)
             </summary>
@@ -3173,6 +3173,16 @@
     let initialBotVersion = null;
     let initialFrontendSignature = null;
     let dismissedUpdateKey = null;
+    let botOwnerIds = [];
+    let connectedDiscordUserId = null;
+
+    function updateBotOwnerVisibility() {
+      const box = document.getElementById('botOwnerAdvancedSettings');
+      if (!box) return;
+      const forceAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
+      const isOwner = Boolean(connectedDiscordUserId && botOwnerIds.includes(String(connectedDiscordUserId)));
+      box.style.display = (isOwner || forceAdmin) ? 'block' : 'none';
+    }
 
     function computeSimpleHash(str) {
       let hash = 0;
@@ -3282,6 +3292,10 @@
         if (info.boot_id && initialBotBootId === null) {
           initialBotBootId = String(info.boot_id);
           initialBotVersion = info.bot_version ? String(info.bot_version) : null;
+        }
+        if (Array.isArray(info.owner_ids)) {
+          botOwnerIds = info.owner_ids.map(String);
+          updateBotOwnerVisibility();
         }
         badge.className = 'status-badge connected';
         badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
@@ -4014,6 +4028,7 @@
         document.getElementById('botApiKey').value = savedApiKey;
       }
       checkMixedContent();
+      updateBotOwnerVisibility();
       loadBotInfo();
 
       // URL-Parameter "?updated=..." nach einem Update-Reload sauber entfernen
@@ -4061,6 +4076,9 @@
     });
 
     function setDiscordConnected(user, token) {
+      connectedDiscordUserId = user && user.id ? String(user.id) : null;
+      updateBotOwnerVisibility();
+
       const nameEl = document.getElementById('discordUserName');
       if (nameEl) nameEl.innerText = user.global_name || user.username;
 
