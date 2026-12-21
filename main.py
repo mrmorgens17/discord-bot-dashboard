@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.11.0"
+BOT_VERSION = "2.12.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -157,6 +157,8 @@ LINK_PATTERN = re.compile(r"(https?://\S+|www\.\S+|discord\.gg/\S+)", re.IGNOREC
 
 # OAuth-Token-Cache: sha256(token) -> {"expires_at": float, "manageable_guilds": set[str]}
 oauth_guild_cache = {}
+# OAuth-User-ID-Cache: sha256(token) -> {"expires_at": float, "user_id": str}
+oauth_user_cache = {}
 
 # Verhindert Doppelklick beim Schließen von Tickets & hält Referenzen auf Giveaway-/Reminder-Tasks
 closing_ticket_channels = set()
@@ -383,6 +385,7 @@ async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, ma
 def default_guild_config():
     return {
         "prefix": "!",
+        "accent_color": "#5865F2",
         "twitch_monitors": [],
         "social_alerts": [],
         "welcome": {},
@@ -804,6 +807,43 @@ def has_valid_admin_api_key(request):
         return False
     provided_key = request.headers.get("X-API-Key", "").strip()
     return bool(provided_key) and hmac.compare_digest(provided_key, expected_key)
+
+
+async def is_request_bot_owner(request) -> bool:
+    """Prüft per Discord OAuth (oder Admin API-Key), ob der anfragende Nutzer der Bot-Besitzer ist."""
+    if has_valid_admin_api_key(request):
+        return True
+
+    auth_header = request.headers.get("Authorization", "").strip()
+    if not auth_header.startswith("Bearer "):
+        return False
+    token = auth_header[7:].strip()
+    if not token:
+        return False
+
+    now = time.time()
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    cached = oauth_user_cache.get(token_hash)
+    if cached and cached.get("expires_at", 0) > now:
+        uid = cached.get("user_id", "")
+    else:
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    "https://discord.com/api/v10/users/@me",
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=aiohttp.ClientTimeout(total=8),
+                ) as resp:
+                    if resp.status != 200:
+                        return False
+                    me_data = await resp.json()
+            uid = str(me_data.get("id", "") or "")
+            if uid:
+                oauth_user_cache[token_hash] = {"expires_at": now + OAUTH_CACHE_TTL_SECONDS, "user_id": uid}
+        except Exception:
+            return False
+
+    return bool(uid) and uid in bot_owner_ids
 
 
 async def verify_guild_access(request, guild_id_str):
@@ -2601,9 +2641,66 @@ async def slash_invite(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
+def get_bot_presence_config():
+    raw = get_config().get("bot_presence")
+    if isinstance(raw, dict):
+        return {
+            "mode": str(raw.get("mode", "auto") or "auto"),
+            "status": str(raw.get("status", "online") or "online"),
+            "activity_type": str(raw.get("activity_type", "listening") or "listening"),
+            "status_text": str(raw.get("status_text", "/help") or "/help"),
+        }
+    return {
+        "mode": "auto",
+        "status": "online",
+        "activity_type": "listening",
+        "status_text": "/help",
+    }
+
+
+async def apply_configured_bot_presence():
+    p_cfg = get_bot_presence_config()
+    if p_cfg["mode"] != "custom":
+        return False
+
+    status_map = {
+        "online": discord.Status.online,
+        "idle": discord.Status.idle,
+        "dnd": discord.Status.dnd,
+        "invisible": discord.Status.invisible,
+    }
+    d_status = status_map.get(p_cfg["status"], discord.Status.online)
+    text = str(p_cfg["status_text"] or "").strip()[:120]
+    act_type = p_cfg["activity_type"]
+
+    activity = None
+    if text:
+        if act_type == "playing":
+            activity = discord.Activity(type=discord.ActivityType.playing, name=text)
+        elif act_type == "watching":
+            activity = discord.Activity(type=discord.ActivityType.watching, name=text)
+        elif act_type == "competing":
+            activity = discord.Activity(type=discord.ActivityType.competing, name=text)
+        elif act_type == "custom":
+            activity = discord.CustomActivity(name=text)
+        else:
+            activity = discord.Activity(type=discord.ActivityType.listening, name=text)
+
+    try:
+        await bot.change_presence(status=d_status, activity=activity)
+        return True
+    except Exception as e:
+        print(f"⚠️ Konnte benutzerdefinierten Bot-Status nicht setzen: {e}")
+        return False
+
+
 @tasks.loop(minutes=3)
 async def rotate_bot_presence():
     global presence_step_index
+    if get_bot_presence_config()["mode"] == "custom":
+        await apply_configured_bot_presence()
+        return
+
     guild_count = len(bot.guilds)
     statuses = [
         discord.Activity(type=discord.ActivityType.listening, name="/play • YouTube & SoundCloud"),
@@ -3718,15 +3815,21 @@ async def handle_bot_info(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
 
+    avatar_url = ""
+    if bot.user and bot.user.display_avatar:
+        avatar_url = str(bot.user.display_avatar.url)
+
     return json_response(
         {
             "online": True,
             "bot_name": bot.user.name if bot.user else "Morgens-Bot",
+            "bot_avatar_url": avatar_url,
             "client_id": str(bot.user.id) if bot.user else "",
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
             "owner_ids": sorted(bot_owner_ids),
+            "bot_presence": get_bot_presence_config(),
         }
     )
 
@@ -3779,6 +3882,7 @@ async def handle_guild_data(request):
     g_cfg = get_guild_config(guild.id)
     saved_config = {
         "prefix": g_cfg.get("prefix", "!"),
+        "accent_color": g_cfg.get("accent_color", "#5865F2"),
         "twitch_monitors": g_cfg.get("twitch_monitors", []),
         "social_alerts": g_cfg.get("social_alerts", []),
         "welcome": g_cfg.get("welcome", {}),
@@ -4370,14 +4474,59 @@ async def handle_save_personalizer(request):
         return err
 
     nickname = str(data.get("nickname", "") or "").strip()[:32]
+    accent_color = color_to_hex(data.get("accent_color", "#5865F2"), default="#5865F2")
+
     try:
         if guild.me:
             await guild.me.edit(nick=nickname or None, reason="Bot Personalizer im Dashboard")
-        return json_response({"success": True, "nickname": nickname})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung 'Nickname ändern' auf diesem Server."}, status=403)
     except Exception as e:
         return json_response({"error": str(e)}, status=500)
+
+    await save_guild_section(guild.id, "accent_color", accent_color)
+
+    # Globaler Bot-Status & Aktivität (nur für den Bot-Besitzer erlaubt!)
+    presence_updated = False
+    if isinstance(data.get("presence"), dict):
+        if await is_request_bot_owner(request):
+            p = data["presence"]
+            mode = str(p.get("mode", "custom") or "custom").lower()
+            if mode not in ("auto", "custom"):
+                mode = "custom"
+            status_val = str(p.get("status", "online") or "online").lower()
+            if status_val not in ("online", "idle", "dnd", "invisible"):
+                status_val = "online"
+            act_type = str(p.get("activity_type", "listening") or "listening").lower()
+            if act_type not in ("playing", "listening", "watching", "competing", "custom"):
+                act_type = "listening"
+            status_text = str(p.get("status_text", "") or "").strip()[:120]
+
+            new_presence = {
+                "mode": mode,
+                "status": status_val,
+                "activity_type": act_type,
+                "status_text": status_text,
+            }
+            async with config_lock:
+                cfg = dict(get_config())
+                cfg["bot_presence"] = new_presence
+                save_config(cfg)
+
+            if mode == "custom":
+                await apply_configured_bot_presence()
+            else:
+                await rotate_bot_presence()
+            presence_updated = True
+
+    return json_response(
+        {
+            "success": True,
+            "nickname": nickname,
+            "accent_color": accent_color,
+            "presence_updated": presence_updated,
+        }
+    )
 
 
 async def handle_save_goodbye(request):

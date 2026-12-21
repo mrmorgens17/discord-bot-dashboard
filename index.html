@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.11.0">
+  <meta name="dashboard-version" content="2.12.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1758,22 +1758,124 @@
 
       <!-- BOT PERSONALIZER TAB -->
       <div id="tab-personalizer" class="tab-pane" style="display: none;">
-        <div class="card">
-          <div class="card-title">
-            <span><i class="fa-regular fa-face-smile" style="color: var(--primary);"></i> Bot Personalizer</span>
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-regular fa-face-smile" style="color: var(--primary);"></i> Bot Personalizer</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px;">
+              Personalisiere Namen, Akzentfarbe sowie Status &amp; Aktivität deines Bots (das Profilbild bleibt fest geschützt).
+            </p>
+
+            <div class="form-group">
+              <label>Bot-Name (Server-Nickname – leer = Standardname)</label>
+              <input type="text" id="botServerNickname" maxlength="32" placeholder="z. B. Morgens Bot" oninput="updatePersonalizerPreview()">
+            </div>
+
+            <div class="form-group">
+              <label>Banner- / Akzentfarbe (für diesen Server)</label>
+              <input type="color" id="botAccentColor" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updatePersonalizerPreview()">
+            </div>
+
+            <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+            <!-- Globaler Bot-Status & Aktivität (nur für Bot-Besitzer aktiv bearbeitbar) -->
+            <div id="personalizerPresenceControls">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <label style="margin: 0;">Bot-Status &amp; Aktivität (global)</label>
+                <span id="personalizerOwnerBadge" class="status-badge connected" style="display: none;">👑 Bot-Besitzer</span>
+              </div>
+
+              <div id="personalizerNonOwnerHint" class="status-box" style="display: none; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 14px;">
+                <span>ℹ️ Bot-Status und Aktivität gelten global für alle Server und können daher nur vom Bot-Besitzer geändert werden. Name &amp; Farbe kannst du frei für deinen Server anpassen!</span>
+              </div>
+
+              <div class="form-group">
+                <label>Status-Modus</label>
+                <select id="botPresenceMode" onchange="togglePresenceModeFields(); updatePersonalizerPreview();">
+                  <option value="auto">🔄 Automatische Rotation (Standard)</option>
+                  <option value="custom">✏️ Fester eigener Status &amp; Text</option>
+                </select>
+              </div>
+
+              <div id="botCustomPresenceFields">
+                <div class="form-group">
+                  <label>Bot-Status</label>
+                  <select id="botPresenceStatus" onchange="updatePersonalizerPreview()">
+                    <option value="online">🟢 Online</option>
+                    <option value="idle">🌙 Abwesend (Idle)</option>
+                    <option value="dnd">⛔ Bitte nicht stören (DND)</option>
+                    <option value="invisible">⚫ Unsichtbar</option>
+                  </select>
+                </div>
+
+                <div class="form-group" style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 12px;">
+                  <div>
+                    <label>Aktivitäts-Typ</label>
+                    <select id="botActivityType" onchange="updatePersonalizerPreview()">
+                      <option value="listening">Hört</option>
+                      <option value="playing">Spielt</option>
+                      <option value="watching">Schaut</option>
+                      <option value="competing">Tritt an in</option>
+                      <option value="custom">Benutzerdefiniert</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Status-Text</label>
+                    <input type="text" id="botStatusText" maxlength="120" value="/help" placeholder="z. B. /help" oninput="updatePersonalizerPreview()">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 12px; margin-top: 16px;">
+              <button class="btn btn-primary" onclick="savePersonalizerSettings()">
+                💾 Änderungen übernehmen
+              </button>
+              <span id="personalizerSaveStatus" style="font-size: 0.9rem;"></span>
+            </div>
           </div>
-          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px;">
-            Passe an, wie der Bot auf deinem Discord-Server heißt (Server-Nickname).
-          </p>
-          <div class="form-group">
-            <label>Bot-Nickname auf diesem Server (leer lassen für Standardnamen)</label>
-            <input type="text" id="botServerNickname" maxlength="32" placeholder="z. B. Community Helper">
-          </div>
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <button class="btn btn-primary" onclick="savePersonalizerSettings()">
-              💾 Nickname übernehmen
-            </button>
-            <span id="personalizerSaveStatus" style="font-size: 0.9rem;"></span>
+
+          <!-- LIVE DISCORD VORSCHAU (MITGLIEDERLISTE + PROFILKARTE) -->
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-eye"></i> Live Discord Vorschau</span>
+            </div>
+
+            <label style="margin-bottom: 8px; display: block;">Mitgliederlisten-Vorschau</label>
+            <div style="background: #1e1f22; border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 22px; border: 1px solid var(--border-color);">
+              <div style="position: relative; width: 38px; height: 38px; flex-shrink: 0;">
+                <img id="previewMemberAvatar" src="./icon-192.png" alt="Bot" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
+                <span id="previewMemberStatusDot" style="position: absolute; right: -2px; bottom: -2px; width: 13px; height: 13px; border-radius: 50%; background: #23a55a; border: 3px solid #1e1f22;"></span>
+              </div>
+              <div style="overflow: hidden;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <strong id="previewMemberName" style="color: #fff; font-size: 0.95rem;">Morgens Bot</strong>
+                  <span class="bot-tag">APP</span>
+                </div>
+                <div id="previewMemberActivity" style="font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Hört /help</div>
+              </div>
+            </div>
+
+            <label style="margin-bottom: 8px; display: block;">Profil-Vorschau</label>
+            <div style="background: #111214; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); max-width: 340px;">
+              <div id="previewProfileBanner" style="height: 68px; background: linear-gradient(135deg, #5865F2, #772ce8);"></div>
+              <div style="padding: 0 16px 16px; position: relative;">
+                <div style="position: relative; width: 72px; height: 72px; margin-top: -36px; margin-bottom: 10px;">
+                  <img id="previewProfileAvatar" src="./icon-192.png" alt="Bot" style="width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 5px solid #111214; background: #1e1f22;">
+                  <span id="previewProfileStatusDot" style="position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; border-radius: 50%; background: #23a55a; border: 4px solid #111214;"></span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+                  <strong id="previewProfileName" style="font-size: 1.1rem; color: #fff;">Morgens Bot</strong>
+                  <span class="bot-tag">APP</span>
+                </div>
+                <div id="previewProfileHandle" style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;">Morgens Bot</div>
+                <div style="background: #1e1f22; border-radius: 8px; padding: 10px 12px;">
+                  <div id="previewProfileActLabel" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 2px;">Hört</div>
+                  <div id="previewProfileActText" style="font-size: 0.88rem; font-weight: 600; color: #fff;">/help</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -3243,12 +3345,89 @@
     let botOwnerIds = [];
     let connectedDiscordUserId = null;
 
+    let botDefaultName = "Morgens Bot";
+    let botDefaultAvatar = "./icon-192.png";
+
+    function isCurrentUserBotOwner() {
+      const forceAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
+      return Boolean(forceAdmin || (connectedDiscordUserId && botOwnerIds.includes(String(connectedDiscordUserId))));
+    }
+
     function updateBotOwnerVisibility() {
       const box = document.getElementById('botOwnerAdvancedSettings');
-      if (!box) return;
-      const forceAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
-      const isOwner = Boolean(connectedDiscordUserId && botOwnerIds.includes(String(connectedDiscordUserId)));
-      box.style.display = (isOwner || forceAdmin) ? 'block' : 'none';
+      const isOwner = isCurrentUserBotOwner();
+      if (box) box.style.display = isOwner ? 'block' : 'none';
+
+      // Auch im Bot Personalizer globale Status-Felder für Nicht-Owner sperren
+      const ownerBadge = document.getElementById('personalizerOwnerBadge');
+      const nonOwnerHint = document.getElementById('personalizerNonOwnerHint');
+      if (ownerBadge) ownerBadge.style.display = isOwner ? 'inline-block' : 'none';
+      if (nonOwnerHint) nonOwnerHint.style.display = isOwner ? 'none' : 'flex';
+
+      ['botPresenceMode', 'botPresenceStatus', 'botActivityType', 'botStatusText'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !isOwner;
+      });
+    }
+
+    function togglePresenceModeFields() {
+      const mode = document.getElementById('botPresenceMode')?.value || 'auto';
+      const fields = document.getElementById('botCustomPresenceFields');
+      if (fields) {
+        fields.style.opacity = mode === 'custom' ? '1' : '0.45';
+      }
+    }
+
+    function updatePersonalizerPreview() {
+      const nick = document.getElementById('botServerNickname')?.value.trim() || botDefaultName;
+      const accent = safeHexColor(document.getElementById('botAccentColor')?.value, "#5865F2");
+      const mode = document.getElementById('botPresenceMode')?.value || 'auto';
+      const status = document.getElementById('botPresenceStatus')?.value || 'online';
+      const actType = document.getElementById('botActivityType')?.value || 'listening';
+      const statusText = document.getElementById('botStatusText')?.value.trim() || '/help';
+
+      const statusColors = {
+        online: '#23a55a',
+        idle: '#f0b232',
+        dnd: '#f23f43',
+        invisible: '#80848e'
+      };
+      const actLabels = {
+        playing: 'Spielt',
+        listening: 'Hört',
+        watching: 'Schaut',
+        competing: 'Tritt an in',
+        custom: 'Status'
+      };
+
+      const dotColor = mode === 'auto' ? '#23a55a' : (statusColors[status] || '#23a55a');
+      const actLabel = mode === 'auto' ? 'Hört' : (actLabels[actType] || 'Hört');
+      const actText = mode === 'auto' ? '/play • YouTube & SoundCloud' : statusText;
+      const memberLine = actType === 'custom' && mode === 'custom' ? actText : `${actLabel} ${actText}`;
+
+      const mName = document.getElementById('previewMemberName');
+      const pName = document.getElementById('previewProfileName');
+      const pHandle = document.getElementById('previewProfileHandle');
+      const mAct = document.getElementById('previewMemberActivity');
+      const pActLabel = document.getElementById('previewProfileActLabel');
+      const pActText = document.getElementById('previewProfileActText');
+      const mDot = document.getElementById('previewMemberStatusDot');
+      const pDot = document.getElementById('previewProfileStatusDot');
+      const pBanner = document.getElementById('previewProfileBanner');
+      const mAv = document.getElementById('previewMemberAvatar');
+      const pAv = document.getElementById('previewProfileAvatar');
+
+      if (mName) mName.textContent = nick;
+      if (pName) pName.textContent = nick;
+      if (pHandle) pHandle.textContent = botDefaultName;
+      if (mAct) mAct.textContent = memberLine;
+      if (pActLabel) pActLabel.textContent = actLabel;
+      if (pActText) pActText.textContent = actText;
+      if (mDot) mDot.style.background = dotColor;
+      if (pDot) pDot.style.background = dotColor;
+      if (pBanner) pBanner.style.background = accent;
+      if (mAv && botDefaultAvatar) mAv.src = botDefaultAvatar;
+      if (pAv && botDefaultAvatar) pAv.src = botDefaultAvatar;
     }
 
     function computeSimpleHash(str) {
@@ -3360,10 +3539,21 @@
           initialBotBootId = String(info.boot_id);
           initialBotVersion = info.bot_version ? String(info.bot_version) : null;
         }
+        if (info.bot_name) botDefaultName = info.bot_name;
+        if (info.bot_avatar_url) botDefaultAvatar = info.bot_avatar_url;
+        if (info.bot_presence && typeof info.bot_presence === 'object') {
+          const bp = info.bot_presence;
+          if (document.getElementById('botPresenceMode')) document.getElementById('botPresenceMode').value = bp.mode || 'auto';
+          if (document.getElementById('botPresenceStatus')) document.getElementById('botPresenceStatus').value = bp.status || 'online';
+          if (document.getElementById('botActivityType')) document.getElementById('botActivityType').value = bp.activity_type || 'listening';
+          if (document.getElementById('botStatusText')) document.getElementById('botStatusText').value = bp.status_text || '/help';
+          togglePresenceModeFields();
+        }
         if (Array.isArray(info.owner_ids)) {
           botOwnerIds = info.owner_ids.map(String);
           updateBotOwnerVisibility();
         }
+        updatePersonalizerPreview();
         badge.className = 'status-badge connected';
         badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
         if (info.client_id && !localStorage.getItem("discord_client_id")) {
@@ -3927,9 +4117,19 @@
     }
 
     function savePersonalizerSettings() {
-      saveSimpleModule('/api/personalizer/save', {
-        nickname: document.getElementById('botServerNickname').value.trim()
-      }, 'personalizerSaveStatus', '✅ Bot-Nickname aktualisiert!');
+      const payload = {
+        nickname: document.getElementById('botServerNickname').value.trim(),
+        accent_color: document.getElementById('botAccentColor').value
+      };
+      if (isCurrentUserBotOwner()) {
+        payload.presence = {
+          mode: document.getElementById('botPresenceMode').value,
+          status: document.getElementById('botPresenceStatus').value,
+          activity_type: document.getElementById('botActivityType').value,
+          status_text: document.getElementById('botStatusText').value.trim()
+        };
+      }
+      saveSimpleModule('/api/personalizer/save', payload, 'personalizerSaveStatus', '✅ Bot Personalizer gespeichert!');
     }
 
     function saveGeneralSettings() {
@@ -4336,6 +4536,10 @@
 
         if (data.config) {
           document.getElementById('serverPrefixInput').value = data.config.prefix || "!";
+          if (document.getElementById('botAccentColor')) {
+            document.getElementById('botAccentColor').value = safeHexColor(data.config.accent_color, "#5865F2");
+          }
+          updatePersonalizerPreview();
 
           currentConfig.twitch_monitors = Array.isArray(data.config.twitch_monitors) ? data.config.twitch_monitors : [];
           renderTwitchMonitors();
