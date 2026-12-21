@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.13.0">
+  <meta name="dashboard-version" content="2.13.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -4797,7 +4797,11 @@
       });
 
       try {
-        const resp = await apiFetch(apiPath);
+        let resp = await apiFetch(apiPath);
+        if (resp.status === 429) {
+          await new Promise(r => setTimeout(r, 2500));
+          resp = await apiFetch(apiPath);
+        }
         if (!resp.ok) {
           let errData = null;
           try { errData = await resp.json(); } catch (_) {}

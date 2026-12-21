@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.13.0"
+BOT_VERSION = "2.13.1"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -131,8 +131,9 @@ TWITCH_MAX_FRESH_START_UPTIME = 15 * 60    # Bei Erststart/unbekanntem Status nu
 TWITCH_SAME_STREAM_TOLERANCE = 15 * 60     # Toleranz zum Erkennen desselben Streams nach Neustart
 TWITCH_MIN_ALERT_COOLDOWN = 30 * 60        # Mindestabstand (30 Min.) zwischen zwei Alerts pro Server & Streamer
 
-# Cache-Dauer für verifizierte Discord OAuth Tokens (vermeidet Discord-API Rate-Limits)
-OAUTH_CACHE_TTL_SECONDS = 120
+# Cache-Dauer für verifizierte Discord OAuth Tokens (15 Min. – verhindert Discord-API 429 Rate-Limits)
+OAUTH_CACHE_TTL_SECONDS = 900
+oauth_fetch_lock = asyncio.Lock()
 
 config_cache = {}
 config_loaded_ok = False
@@ -1202,6 +1203,91 @@ def has_valid_admin_api_key(request):
     return bool(provided_key) and hmac.compare_digest(provided_key, expected_key)
 
 
+async def resolve_oauth_user_id(token: str):
+    """Verifiziert ein Discord OAuth Bearer-Token via /users/@me (gecached, Lock-geschützt, mit 429-Retry)."""
+    now = time.time()
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    cached = oauth_user_cache.get(token_hash)
+    if cached and cached.get("expires_at", 0) > now:
+        return cached.get("user_id", ""), None
+
+    async with oauth_fetch_lock:
+        now = time.time()
+        cached = oauth_user_cache.get(token_hash)
+        if cached and cached.get("expires_at", 0) > now:
+            return cached.get("user_id", ""), None
+
+        # Abgelaufene Cache-Einträge gelegentlich aufräumen
+        if len(oauth_user_cache) > 500:
+            for k in list(oauth_user_cache.keys()):
+                if oauth_user_cache[k].get("expires_at", 0) < now:
+                    oauth_user_cache.pop(k, None)
+
+        last_status = 0
+        try:
+            async with aiohttp.ClientSession() as session:
+                for attempt in range(2):
+                    async with session.get(
+                        "https://discord.com/api/v10/users/@me",
+                        headers={"Authorization": f"Bearer {token}"},
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as resp:
+                        last_status = resp.status
+                        if resp.status == 200:
+                            me_data = await resp.json()
+                            uid = str(me_data.get("id", "") or "")
+                            if uid:
+                                oauth_user_cache[token_hash] = {
+                                    "expires_at": time.time() + OAUTH_CACHE_TTL_SECONDS,
+                                    "user_id": uid,
+                                }
+                                return uid, None
+                            return "", json_response({"error": "Ungültige Discord-Benutzerantwort."}, status=502)
+
+                        if resp.status in (401, 403):
+                            oauth_user_cache.pop(token_hash, None)
+                            return "", json_response(
+                                {"error": "Deine Discord-Sitzung ist abgelaufen. Bitte melde dich neu an."},
+                                status=401,
+                            )
+
+                        if resp.status == 429 and attempt == 0:
+                            try:
+                                retry_after = float(resp.headers.get("Retry-After", "1.5"))
+                            except (ValueError, TypeError):
+                                retry_after = 1.5
+                            await asyncio.sleep(min(max(retry_after, 0.5), 3.5))
+                            continue
+
+                        if resp.status == 429:
+                            # Falls ein kurz abgelaufener Cache-Eintrag vorhanden ist, als Notfall-Fallback nutzen
+                            if cached and cached.get("user_id"):
+                                return cached["user_id"], None
+                            return "", json_response(
+                                {"error": "Discord-API kurzzeitig überlastet. Bitte in wenigen Sekunden erneut versuchen."},
+                                status=429,
+                            )
+
+                        return "", json_response(
+                            {"error": f"Discord-Authentifizierung fehlgeschlagen (HTTP {resp.status})."},
+                            status=502,
+                        )
+        except Exception as e:
+            print(f"⚠️ Fehler bei Discord-OAuth-Prüfung (/users/@me): {e}")
+            if cached and cached.get("user_id"):
+                return cached["user_id"], None
+            return "", json_response(
+                {"error": "Verbindung zur Discord-Authentifizierung fehlgeschlagen."},
+                status=502,
+            )
+
+    return "", json_response(
+        {"error": f"Discord-Authentifizierung fehlgeschlagen (HTTP {last_status})."},
+        status=502,
+    )
+
+
 async def is_request_bot_owner(request) -> bool:
     """Prüft per Discord OAuth (oder Admin API-Key), ob der anfragende Nutzer der Bot-Besitzer ist."""
     if has_valid_admin_api_key(request):
@@ -1214,33 +1300,14 @@ async def is_request_bot_owner(request) -> bool:
     if not token:
         return False
 
-    now = time.time()
-    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    cached = oauth_user_cache.get(token_hash)
-    if cached and cached.get("expires_at", 0) > now:
-        uid = cached.get("user_id", "")
-    else:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    "https://discord.com/api/v10/users/@me",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=aiohttp.ClientTimeout(total=8),
-                ) as resp:
-                    if resp.status != 200:
-                        return False
-                    me_data = await resp.json()
-            uid = str(me_data.get("id", "") or "")
-            if uid:
-                oauth_user_cache[token_hash] = {"expires_at": now + OAUTH_CACHE_TTL_SECONDS, "user_id": uid}
-        except Exception:
-            return False
-
-    return bool(uid) and uid in bot_owner_ids
+    uid, err = await resolve_oauth_user_id(token)
+    if err or not uid:
+        return False
+    return uid in bot_owner_ids
 
 
 async def verify_guild_access(request, guild_id_str):
-    """Prüft per Discord OAuth Bearer-Token (oder Admin API-Key), ob der Nutzer diesen Server verwalten darf."""
+    """Prüft per Discord OAuth (und lokalem Bot-Server-Cache), ob der Nutzer diesen Server verwalten darf."""
     if has_valid_admin_api_key(request):
         return None
 
@@ -1258,76 +1325,47 @@ async def verify_guild_access(request, guild_id_str):
             status=401,
         )
 
-    now = time.time()
-    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    uid, auth_err = await resolve_oauth_user_id(token)
+    if auth_err:
+        return auth_err
 
-    # Abgelaufene Cache-Einträge gelegentlich aufräumen
-    if len(oauth_guild_cache) > 500:
-        for k in list(oauth_guild_cache.keys()):
-            if oauth_guild_cache[k].get("expires_at", 0) < now:
-                oauth_guild_cache.pop(k, None)
+    uid_int = parse_int(uid)
+    guild_id_int = parse_int(guild_id_str)
+    if not uid_int or not guild_id_int:
+        return json_response({"error": "Ungültige Benutzer- oder Server-ID."}, status=400)
 
-    cached = oauth_guild_cache.get(token_hash)
-    if cached and cached.get("expires_at", 0) > now:
-        manageable = cached.get("manageable_guilds", set())
-    else:
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    "https://discord.com/api/v10/users/@me/guilds",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=aiohttp.ClientTimeout(total=8),
-                ) as resp:
-                    if resp.status in (401, 403):
-                        oauth_guild_cache.pop(token_hash, None)
-                        return json_response(
-                            {"error": "Deine Discord-Sitzung ist abgelaufen. Bitte melde dich neu an."},
-                            status=401,
-                        )
-                    if resp.status == 429:
-                        return json_response(
-                            {"error": "Discord-API kurzzeitig überlastet. Bitte in wenigen Sekunden erneut versuchen."},
-                            status=429,
-                        )
-                    if resp.status != 200:
-                        return json_response(
-                            {"error": f"Discord-Authentifizierung fehlgeschlagen (HTTP {resp.status})."},
-                            status=502,
-                        )
-                    guilds_data = await resp.json()
-        except Exception as e:
-            print(f"⚠️ Fehler bei Discord-OAuth-Prüfung: {e}")
-            return json_response(
-                {"error": "Verbindung zur Discord-Authentifizierung fehlgeschlagen."},
-                status=502,
-            )
-
-        if not isinstance(guilds_data, list):
-            return json_response({"error": "Unerwartete Antwort von Discord."}, status=502)
-
-        manageable = set()
-        for g in guilds_data:
-            if not isinstance(g, dict) or not g.get("id"):
-                continue
-            try:
-                perms = int(g.get("permissions", 0))
-            except (ValueError, TypeError):
-                perms = 0
-            if g.get("owner") or (perms & 0x8) == 0x8 or (perms & 0x20) == 0x20:
-                manageable.add(str(g["id"]))
-
-        oauth_guild_cache[token_hash] = {
-            "expires_at": now + OAUTH_CACHE_TTL_SECONDS,
-            "manageable_guilds": manageable,
-        }
-
-    if str(guild_id_str) not in manageable:
+    guild = bot.get_guild(guild_id_int)
+    if not guild:
+        # Bot ist noch nicht auf diesem Server -> saubere 404-Antwort (ohne /users/@me/guilds Rate-Limit!)
         return json_response(
-            {"error": "Keine Berechtigung für diesen Server (Administrator oder 'Server verwalten' erforderlich)."},
-            status=403,
+            {
+                "bot_in_guild": False,
+                "error": "Der Bot ist noch nicht auf diesem Server. Lade ihn zuerst ein!",
+            },
+            status=404,
         )
 
-    return None
+    # Server-Besitzer darf immer verwalten
+    if guild.owner_id == uid_int:
+        return None
+
+    # Live-Berechtigungen direkt aus dem Bot-Gateway-Cache (0 externe OAuth-Guilds-Aufrufe!)
+    member = guild.get_member(uid_int)
+    if member is None:
+        try:
+            member = await guild.fetch_member(uid_int)
+        except discord.NotFound:
+            member = None
+        except Exception:
+            member = None
+
+    if member and (member.guild_permissions.administrator or member.guild_permissions.manage_guild):
+        return None
+
+    return json_response(
+        {"error": "Keine Berechtigung für diesen Server (Administrator oder 'Server verwalten' erforderlich)."},
+        status=403,
+    )
 
 
 async def parse_json_body(request):
