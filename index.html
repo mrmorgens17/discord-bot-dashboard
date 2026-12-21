@@ -2,9 +2,16 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="dashboard-version" content="2.6.0">
-  <title>Discord Bot Control Panel</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="dashboard-version" content="2.7.0">
+  <meta name="theme-color" content="#5865F2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Morgens Bot">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>Morgens Bot Dashboard</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
     :root {
@@ -533,12 +540,137 @@
       color: #9ba5ff;
       flex-shrink: 0;
     }
+
+    /* PWA Install Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 12, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 10000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-overlay.visible {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 520px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      background: #23283a;
+      color: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      width: 40px;
+      height: 40px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    .mobile-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 900;
+    }
+
+    .mobile-backdrop.visible {
+      display: block;
+    }
+
+    /* Mobile / Tablet Responsive Design */
+    @media (max-width: 960px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: -300px;
+        bottom: 0;
+        width: 285px;
+        z-index: 1000;
+        transition: left 0.25s ease;
+        box-shadow: 8px 0 30px rgba(0, 0, 0, 0.55);
+      }
+
+      .sidebar.open {
+        left: 0;
+      }
+
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+
+      .topbar {
+        height: auto;
+        min-height: 64px;
+        padding: 12px 14px;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .server-select-area {
+        flex: 1;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .server-select-area select {
+        min-width: 150px !important;
+        flex: 1;
+      }
+
+      .content-area {
+        padding: 16px 14px 80px;
+      }
+
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .card {
+        padding: 18px 16px;
+      }
+
+      .update-toast {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+      }
+    }
   </style>
 </head>
 <body>
 
+  <div id="mobileSidebarBackdrop" class="mobile-backdrop" onclick="closeMobileSidebar()"></div>
+
   <!-- Sidebar -->
-  <aside class="sidebar">
+  <aside class="sidebar" id="mainSidebar">
     <div class="sidebar-header">
       <i class="fa-solid fa-robot"></i> Bot Dashboard
     </div>
@@ -781,6 +913,9 @@
   <main class="main-content">
     <header class="topbar">
       <div class="server-select-area">
+        <button class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileSidebar()" title="Menü öffnen">
+          <i class="fa-solid fa-bars"></i>
+        </button>
         <label style="margin: 0;">Server:</label>
         <select id="serverSelect" onchange="onServerChange()" style="padding: 8px 12px; min-width: 220px;" disabled>
           <option value="">Erst mit Discord verbinden...</option>
@@ -790,8 +925,11 @@
         </a>
       </div>
 
-      <div style="display: flex; gap: 10px;">
-        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> Server-Backup exportieren</button>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button id="openInstallModalBtn" class="btn" style="background: rgba(35, 165, 90, 0.18); color: #4ade80; border: 1px solid var(--success);" onclick="openInstallAppModal()">
+          <i class="fa-solid fa-mobile-screen-button"></i> App installieren
+        </button>
+        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> Server-Backup</button>
       </div>
     </header>
 
@@ -2203,6 +2341,55 @@
     </div>
   </main>
 
+  <!-- PWA App-Installations-Modal (PC, Android & iPhone) -->
+  <div id="installAppModal" class="modal-overlay" onclick="if (event.target === this) closeInstallAppModal()">
+    <div class="modal-card">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <img src="./icon-192.png" alt="App Icon" style="width: 42px; height: 42px; border-radius: 10px;">
+          <div>
+            <div style="font-weight: 700; font-size: 1.05rem;">Morgens Bot als App installieren</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">Kostenlos für PC, Android &amp; iPhone – immer automatisch aktuell!</div>
+          </div>
+        </div>
+        <button class="update-toast-close" onclick="closeInstallAppModal()" title="Schließen">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div id="nativeInstallBox" style="display: none; margin-bottom: 16px;">
+        <button class="btn" style="width: 100%; background: var(--success); color: #fff; padding: 12px;" onclick="triggerNativePwaInstall()">
+          <i class="fa-solid fa-download"></i> Jetzt mit 1 Klick installieren (PC / Android)
+        </button>
+      </div>
+
+      <div id="pwaAlreadyInstalledBox" class="status-box" style="display: none; border-color: var(--success);">
+        <span style="color: #4ade80; font-weight: 600;">✅ Du nutzt das Dashboard bereits als installierte App!</span>
+      </div>
+
+      <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
+        <strong>💻 Windows / Mac / Linux (Chrome oder Edge)</strong>
+        <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          Klicke oben rechts im Browser auf das <strong>Installieren-Symbol</strong> in der Adressleiste <em>oder</em> öffne das Browser-Menü (<code>⋮</code>) → <strong>Speichern und teilen / Apps</strong> → <strong>Seite als App installieren</strong>.
+        </div>
+      </div>
+
+      <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
+        <strong>🤖 Android (Chrome / Edge / Samsung Internet)</strong>
+        <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          Tippe oben rechts auf das Menü (<code>⋮</code>) → <strong>App installieren</strong> bzw. <strong>Zum Startbildschirm hinzufügen</strong> → fertig!
+        </div>
+      </div>
+
+      <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
+        <strong>🍎 iPhone &amp; iPad (Safari)</strong>
+        <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          Öffne diese Seite in <strong>Safari</strong>, tippe unten auf das <strong>Teilen-Symbol</strong> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) → <strong>Zum Home-Bildschirm</strong> → <strong>Hinzufügen</strong>.
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Automatisches Update-Popup (ploppt bei Bot- oder Dashboard-Updates auf) -->
   <div id="updateAvailableToast" class="update-toast" role="status" aria-live="polite">
     <div class="update-toast-icon">
@@ -2410,6 +2597,67 @@
       toggleNavGroup('socialAlertsGroup');
     }
 
+    let deferredPwaPrompt = null;
+
+    function toggleMobileSidebar() {
+      const sb = document.getElementById('mainSidebar');
+      const bd = document.getElementById('mobileSidebarBackdrop');
+      if (!sb || !bd) return;
+      const isOpen = sb.classList.toggle('open');
+      bd.classList.toggle('visible', isOpen);
+    }
+
+    function closeMobileSidebar() {
+      const sb = document.getElementById('mainSidebar');
+      const bd = document.getElementById('mobileSidebarBackdrop');
+      if (sb) sb.classList.remove('open');
+      if (bd) bd.classList.remove('visible');
+    }
+
+    function isRunningStandalonePwa() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function openInstallAppModal() {
+      const modal = document.getElementById('installAppModal');
+      const nativeBox = document.getElementById('nativeInstallBox');
+      const alreadyBox = document.getElementById('pwaAlreadyInstalledBox');
+      if (nativeBox) nativeBox.style.display = deferredPwaPrompt ? 'block' : 'none';
+      if (alreadyBox) alreadyBox.style.display = isRunningStandalonePwa() ? 'block' : 'none';
+      if (modal) modal.classList.add('visible');
+    }
+
+    function closeInstallAppModal() {
+      const modal = document.getElementById('installAppModal');
+      if (modal) modal.classList.remove('visible');
+    }
+
+    async function triggerNativePwaInstall() {
+      if (!deferredPwaPrompt) return;
+      deferredPwaPrompt.prompt();
+      try {
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPwaPrompt = null;
+          closeInstallAppModal();
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      const nativeBox = document.getElementById('nativeInstallBox');
+      if (nativeBox) nativeBox.style.display = 'block';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPwaPrompt = null;
+      const btn = document.getElementById('openInstallModalBtn');
+      if (btn) btn.style.display = 'none';
+      closeInstallAppModal();
+    });
+
     function switchTab(tabId) {
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
       document.querySelectorAll('.nav-item, .social-nav-item').forEach(i => i.classList.remove('active'));
@@ -2419,6 +2667,7 @@
 
       if (targetPane) targetPane.style.display = 'block';
       if (targetBtn) targetBtn.classList.add('active');
+      closeMobileSidebar();
     }
 
     function openSocialTab(platform) {
@@ -2455,6 +2704,7 @@
 
       renderSocialAlerts();
       updateSocialPreview();
+      closeMobileSidebar();
     }
 
     function applyGamePreset(val) {
@@ -3569,6 +3819,15 @@
       // Basis-Signatur für automatische Update-Erkennung erfassen & alle 45 Sek. prüfen
       initialFrontendSignature = await fetchFrontendSignature();
       setInterval(checkForBotUpdates, 45000);
+
+      // PWA Service Worker registrieren & Install-Button ausblenden, falls bereits als App geöffnet
+      if (isRunningStandalonePwa()) {
+        const installBtn = document.getElementById('openInstallModalBtn');
+        if (installBtn) installBtn.style.display = 'none';
+      }
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
 
       const hash = window.location.hash.substring(1);
       const params = new URLSearchParams(hash);

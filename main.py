@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.6.0"
+BOT_VERSION = "2.7.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -1704,8 +1704,9 @@ def get_github_update_settings():
     return bool(enabled), repo, branch
 
 
-def _normalized_sha256(raw_bytes):
-    return hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
+def _normalized_sha256(raw_bytes, binary=False):
+    data = raw_bytes if binary else raw_bytes.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def _read_local_file_bytes(path):
@@ -1718,11 +1719,11 @@ def _read_local_file_bytes(path):
         return None
 
 
-def _write_file_atomic(path, raw_bytes):
+def _write_file_atomic(path, raw_bytes, binary=False):
     tmp_path = f"{path}.update.tmp"
-    normalized = raw_bytes.replace(b"\r\n", b"\n")
+    payload = raw_bytes if binary else raw_bytes.replace(b"\r\n", b"\n")
     with open(tmp_path, "wb") as f:
-        f.write(normalized)
+        f.write(payload)
     os.replace(tmp_path, path)
 
 
@@ -1747,10 +1748,17 @@ async def perform_github_update_check(trigger_restart=True):
         script_dir = os.path.dirname(script_path)
         req_path = os.path.join(script_dir, "requirements.txt")
         html_path = os.path.join(script_dir, "index.html")
+        pwa_specs = [
+            ("manifest.json", False),
+            ("sw.js", False),
+            ("icon-192.png", True),
+            ("icon-512.png", True),
+        ]
 
         main_changed = False
         req_changed = False
         html_changed = False
+        pwa_updates = []
         new_main_bytes = None
         new_req_bytes = None
         new_html_bytes = None
@@ -1798,7 +1806,22 @@ async def perform_github_update_check(trigger_restart=True):
                                 html_changed = True
                                 new_html_bytes = remote_html
 
-                # 3) Optional requirements.txt prüfen
+                # 3) PWA-Dateien (manifest.json, sw.js, Icons) von GitHub synchronisieren
+                for fname, is_bin in pwa_specs:
+                    fpath = os.path.join(script_dir, fname)
+                    async with session.get(
+                        f"{base_raw_url}/{fname}?t={cache_bust}",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=10),
+                    ) as pwa_resp:
+                        if pwa_resp.status == 200:
+                            remote_pwa = await pwa_resp.read()
+                            if remote_pwa:
+                                local_pwa = _read_local_file_bytes(fpath)
+                                if local_pwa is None or _normalized_sha256(remote_pwa, binary=is_bin) != _normalized_sha256(local_pwa, binary=is_bin):
+                                    pwa_updates.append((fpath, fname, remote_pwa, is_bin))
+
+                # 4) Optional requirements.txt prüfen
                 async with session.get(
                     f"{base_raw_url}/requirements.txt?t={cache_bust}",
                     headers=headers,
@@ -1815,11 +1838,15 @@ async def perform_github_update_check(trigger_restart=True):
         except Exception as e:
             return False, f"Fehler beim Prüfen auf GitHub-Updates: {e}"
 
-        if not main_changed and not req_changed and not html_changed:
+        if not main_changed and not req_changed and not html_changed and not pwa_updates:
             return False, "Bot & Dashboard sind bereits auf dem neuesten Stand."
 
         # Dateien atomar schreiben (config.json wird niemals angefasst!)
         try:
+            for fpath, fname, raw_bytes, is_bin in pwa_updates:
+                _write_file_atomic(fpath, raw_bytes, binary=is_bin)
+                print(f"📱 PWA-Datei '{fname}' von GitHub aktualisiert!")
+
             if html_changed and new_html_bytes is not None:
                 _write_file_atomic(html_path, new_html_bytes)
                 print(f"🌐 Neue index.html (Dashboard) von GitHub ({repo}@{branch}) aktualisiert!")
@@ -3251,6 +3278,37 @@ async def handle_dashboard_redirect(request):
     raise web.HTTPFound("/")
 
 
+async def handle_pwa_static(request):
+    """Liefert manifest.json, sw.js und App-Icons direkt über den Bot aus."""
+    filename = request.path.lstrip("/")
+    mime_map = {
+        "manifest.json": "application/manifest+json",
+        "sw.js": "application/javascript",
+        "icon-192.png": "image/png",
+        "icon-512.png": "image/png",
+    }
+    if filename not in mime_map:
+        return web.Response(status=404, text="Not Found")
+
+    fpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+    if not os.path.exists(fpath):
+        await perform_github_update_check(trigger_restart=False)
+    if not os.path.exists(fpath):
+        return web.Response(status=404, text="Not Found")
+
+    try:
+        with open(fpath, "rb") as f:
+            data = f.read()
+        cache_ctrl = "no-cache" if filename in ("sw.js", "manifest.json") else "public, max-age=86400"
+        return web.Response(
+            body=data,
+            content_type=mime_map[filename],
+            headers={"Cache-Control": cache_ctrl},
+        )
+    except Exception as e:
+        return web.Response(status=500, text=str(e))
+
+
 async def handle_bot_info(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -4529,9 +4587,13 @@ async def start_api_server():
         middlewares=[security_and_ratelimit_middleware],
     )
 
-    # Dashboard direkt ausliefern (http://fi17.bot-hosting.cloud:25184/)
+    # Dashboard & PWA-Assets direkt ausliefern (http://fi17.bot-hosting.cloud:25184/)
     app.router.add_route("GET", "/", handle_dashboard_index)
     app.router.add_route("GET", "/index.html", handle_dashboard_redirect)
+    app.router.add_route("GET", "/manifest.json", handle_pwa_static)
+    app.router.add_route("GET", "/sw.js", handle_pwa_static)
+    app.router.add_route("GET", "/icon-192.png", handle_pwa_static)
+    app.router.add_route("GET", "/icon-512.png", handle_pwa_static)
 
     # Öffentliche Bot-Info
     app.router.add_route("GET", "/api/bot-info", handle_bot_info)
