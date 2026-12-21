@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="dashboard-version" content="2.4.0">
+  <meta name="dashboard-version" content="2.5.0">
   <title>Discord Bot Control Panel</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
@@ -2686,7 +2686,20 @@
       }
     }
 
+    function isServedDirectlyByBot() {
+      const proto = window.location.protocol;
+      const host = (window.location.hostname || "").toLowerCase();
+      if (proto !== 'http:' && proto !== 'https:') return false;
+      if (host.endsWith('github.io') || host === 'localhost' || host === '127.0.0.1') {
+        return window.location.port === '25184';
+      }
+      return true;
+    }
+
     function getApiBase() {
+      if (isServedDirectlyByBot()) {
+        return window.location.origin.replace(/\/$/, "");
+      }
       const host = document.getElementById('botApiHost')?.value.trim() || localStorage.getItem("bot_api_host") || "http://fi17.bot-hosting.cloud:25184";
       return host.replace(/\/$/, "");
     }
@@ -3522,7 +3535,9 @@
       updateInviteLink();
 
       const savedApiHost = localStorage.getItem("bot_api_host");
-      if (savedApiHost) {
+      if (isServedDirectlyByBot()) {
+        document.getElementById('botApiHost').value = window.location.origin;
+      } else if (savedApiHost) {
         document.getElementById('botApiHost').value = savedApiHost;
       }
       const savedApiKey = localStorage.getItem("bot_api_key");

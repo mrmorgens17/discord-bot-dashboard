@@ -31,7 +31,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.4.0"
+BOT_VERSION = "2.5.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -1526,11 +1526,14 @@ async def perform_github_update_check(trigger_restart=True):
         script_path = os.path.abspath(__file__)
         script_dir = os.path.dirname(script_path)
         req_path = os.path.join(script_dir, "requirements.txt")
+        html_path = os.path.join(script_dir, "index.html")
 
         main_changed = False
         req_changed = False
+        html_changed = False
         new_main_bytes = None
         new_req_bytes = None
+        new_html_bytes = None
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -1561,7 +1564,21 @@ async def perform_github_update_check(trigger_restart=True):
                     main_changed = True
                     new_main_bytes = remote_main
 
-                # 2) Optional requirements.txt prüfen
+                # 2) index.html (Dashboard) automatisch von GitHub synchronisieren
+                async with session.get(
+                    f"{base_raw_url}/index.html?t={cache_bust}",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as html_resp:
+                    if html_resp.status == 200:
+                        remote_html = await html_resp.read()
+                        if len(remote_html) > 2000 and b"</html>" in remote_html.lower():
+                            local_html = _read_local_file_bytes(html_path)
+                            if local_html is None or _normalized_sha256(remote_html) != _normalized_sha256(local_html):
+                                html_changed = True
+                                new_html_bytes = remote_html
+
+                # 3) Optional requirements.txt prüfen
                 async with session.get(
                     f"{base_raw_url}/requirements.txt?t={cache_bust}",
                     headers=headers,
@@ -1578,11 +1595,15 @@ async def perform_github_update_check(trigger_restart=True):
         except Exception as e:
             return False, f"Fehler beim Prüfen auf GitHub-Updates: {e}"
 
-        if not main_changed and not req_changed:
-            return False, "Bot ist bereits auf dem neuesten Stand."
+        if not main_changed and not req_changed and not html_changed:
+            return False, "Bot & Dashboard sind bereits auf dem neuesten Stand."
 
         # Dateien atomar schreiben (config.json wird niemals angefasst!)
         try:
+            if html_changed and new_html_bytes is not None:
+                _write_file_atomic(html_path, new_html_bytes)
+                print(f"🌐 Neue index.html (Dashboard) von GitHub ({repo}@{branch}) aktualisiert!")
+
             if req_changed and new_req_bytes is not None:
                 _write_file_atomic(req_path, new_req_bytes)
                 print("📦 Neue requirements.txt von GitHub geladen – installiere Pakete...")
@@ -1609,10 +1630,12 @@ async def perform_github_update_check(trigger_restart=True):
         except Exception as write_err:
             return False, f"Fehler beim Schreiben der Update-Dateien: {write_err}"
 
-        if trigger_restart:
+        # Nur wenn main.py oder requirements.txt geändert wurden, muss der Bot neu starten
+        if (main_changed or req_changed) and trigger_restart:
             asyncio.create_task(_restart_bot_process())
+            return True, f"Update von `{repo}` ({branch}) installiert – Bot startet jetzt neu!"
 
-        return True, f"Update von `{repo}` ({branch}) installiert – Bot startet jetzt neu!"
+        return True, f"Dashboard (`index.html`) von `{repo}` ({branch}) live aktualisiert (kein Neustart nötig)!"
 
 
 async def _restart_bot_process():
@@ -2851,7 +2874,37 @@ async def sync_guild_invites_cache(guild):
         pass
 
 
-# --- DASHBOARD API SERVER ---
+# --- DASHBOARD API SERVER & DIREKTE DASHBOARD-AUSLIEFERUNG ---
+async def handle_dashboard_index(request):
+    """Liefert index.html direkt über den Bot-Port aus (kein Mixed Content, kein CORS-Problem!)."""
+    html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+    if not os.path.exists(html_path):
+        # Versucht einmalig, index.html direkt von GitHub nachzuladen
+        await perform_github_update_check(trigger_restart=False)
+    if not os.path.exists(html_path):
+        return web.Response(
+            text="Dashboard (index.html) wird noch geladen – bitte in wenigen Sekunden neu laden.",
+            status=503,
+            content_type="text/plain",
+            charset="utf-8",
+        )
+    try:
+        with open(html_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        return web.Response(
+            text=content,
+            content_type="text/html",
+            charset="utf-8",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
+    except Exception as e:
+        return web.Response(text=f"Fehler beim Laden des Dashboards: {e}", status=500)
+
+
+async def handle_dashboard_redirect(request):
+    raise web.HTTPFound("/")
+
+
 async def handle_bot_info(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -4085,6 +4138,10 @@ async def start_api_server():
         return
 
     app = web.Application()
+
+    # Dashboard direkt ausliefern (http://fi17.bot-hosting.cloud:25184/)
+    app.router.add_route("GET", "/", handle_dashboard_index)
+    app.router.add_route("GET", "/index.html", handle_dashboard_redirect)
 
     # Öffentliche Bot-Info
     app.router.add_route("GET", "/api/bot-info", handle_bot_info)
