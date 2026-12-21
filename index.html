@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.14.1">
+  <meta name="dashboard-version" content="2.14.2">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -4526,7 +4526,9 @@
         if (info.bot_name) botDefaultName = info.bot_name;
         if (info.bot_avatar_url) botDefaultAvatar = info.bot_avatar_url;
         if (typeof info.twitch_client_id === 'string') {
-          botTwitchClientId = info.twitch_client_id.trim();
+          const cleanCid = info.twitch_client_id.trim();
+          const isPlaceholder = /^(DEINE_|YOUR_)/i.test(cleanCid) || /PLACEHOLDER/i.test(cleanCid);
+          botTwitchClientId = isPlaceholder ? "" : cleanCid;
           const f1 = document.getElementById('botOwnerTwitchClientIdInput');
           const f2 = document.getElementById('tcOwnerTwitchClientIdInput');
           if (f1 && !f1.value) f1.value = botTwitchClientId;

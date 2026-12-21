@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.14.1"
+BOT_VERSION = "2.14.2"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -4949,13 +4949,17 @@ async def handle_bot_info(request):
     if bot.user and bot.user.display_avatar:
         avatar_url = str(bot.user.display_avatar.url)
 
+    raw_twitch_cid = str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or "").strip()
+    if raw_twitch_cid.upper().startswith(("DEINE_", "YOUR_")) or "PLACEHOLDER" in raw_twitch_cid.upper():
+        raw_twitch_cid = ""
+
     return json_response(
         {
             "online": True,
             "bot_name": bot.user.name if bot.user else "Morgens-Bot",
             "bot_avatar_url": avatar_url,
             "client_id": str(bot.user.id) if bot.user else "",
-            "twitch_client_id": str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or "").strip(),
+            "twitch_client_id": raw_twitch_cid,
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
