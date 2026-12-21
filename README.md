@@ -4,6 +4,7 @@
 
 [![Bot einladen](https://img.shields.io/badge/Discord-Bot%20kostenlos%20einladen-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1409104997494&scope=bot%20applications.commands)
 [![Web Dashboard](https://img.shields.io/badge/Web--Dashboard-%C3%96ffnen-23A55A?style=for-the-badge&logo=googlechrome&logoColor=white)](http://fi17.bot-hosting.cloud:25184/)
+[![Support Discord](https://img.shields.io/badge/Support--Discord-Ticket%20%C3%B6ffnen-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/M2EQRjjmaH)
 [![Made by Mr_Morgens](https://img.shields.io/badge/Twitch-Mr__Morgens-9146FF?style=for-the-badge&logo=twitch&logoColor=white)](https://twitch.tv/Mr_Morgens)
 
 ---

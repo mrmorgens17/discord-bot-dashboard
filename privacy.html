@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Datenschutzerklärung (Privacy Policy) – Morgens Discord Bot</title>
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <style>
+    :root {
+      --bg: #0f111a;
+      --card: #191c28;
+      --border: #2a2e42;
+      --primary: #5865F2;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 28px 16px 60px;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .brand {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #fff;
+      text-decoration: none;
+    }
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 8px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.75rem; color: #fff; }
+    h2 { margin: 24px 0 8px; font-size: 1.15rem; color: #a5b4fc; }
+    p, li { color: var(--text); font-size: 0.95rem; }
+    ul { padding-left: 20px; }
+    .meta { color: var(--muted); font-size: 0.86rem; margin-bottom: 16px; }
+    a { color: #93c5fd; }
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.84rem;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <a class="brand" href="./index.html">🤖 Morgens Discord Bot</a>
+      <div class="nav-links">
+        <a class="btn" href="./terms.html">📜 Nutzungsbedingungen</a>
+        <a class="btn" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">🎧 Support-Server</a>
+        <a class="btn primary" href="./index.html">← Zum Dashboard</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h1>🔒 Datenschutzerklärung (Privacy Policy)</h1>
+      <div class="meta">Stand: 21. Dezember 2026 • Gilt für den Morgens Discord Bot (Bot-ID 1563209540726431846) &amp; das Web-Dashboard</div>
+
+      <h2>1. Grundsatz</h2>
+      <p>
+        Der Schutz deiner Daten ist uns wichtig. Der <strong>Morgens Discord Bot</strong> speichert ausschließlich technisch notwendige Daten, die für die aktivierten Funktionen auf deinem Discord-Server erforderlich sind. Es werden <strong>keine Daten verkauft</strong>, nicht zu Werbezwecken genutzt und nicht an unbefugte Dritte weitergegeben.
+      </p>
+
+      <h2>2. Welche Daten werden verarbeitet?</h2>
+      <ul>
+        <li><strong>Server-Konfigurationsdaten:</strong> Discord Server-IDs (Guild IDs), Kanal-IDs, Rollen-IDs sowie selbst festgelegte Einstellungen (z. B. Sprache, Zeitzone, Willkommens-/Abschiedstexte, Ticket-Einstellungen, Reaktionsrollen, Social-Alert-Ziele, Auto-Mod-Regeln, Custom Commands).</li>
+        <li><strong>Community- &amp; Moderationsdaten (nur bei aktiver Nutzung):</strong> Discord Benutzer-IDs und Anzeigenamen für Level/XP, Bestenlisten, Verwarnungen, AFK-Status, Erinnerungen, Einladungs-Zähler und offene Giveaways.</li>
+        <li><strong>Nachrichteninhalte:</strong> Nachrichten werden <strong>nicht dauerhaft gespeichert oder geloggt</strong>. Inhalte werden nur kurzzeitig im Arbeitsspeicher geprüft, wenn Auto-Mod, Wortfilter, AFK-Erkennung oder Custom Commands auf dem jeweiligen Server aktiv sind.</li>
+        <li><strong>Presence / Spotify-Status (optional):</strong> Wenn die Spotify-Rolle aktiviert ist, prüft der Bot ausschließlich live im Arbeitsspeicher, ob aktuell eine Spotify-Aktivität vorliegt, um die konfigurierte Rolle zuzuweisen oder zu entfernen. Es wird keine Hörhistorie gespeichert.</li>
+        <li><strong>Discord OAuth Login im Web-Dashboard:</strong> Beim Anmelden im Dashboard wird dein Discord Access-Token im Browser gespeichert und zur Prüfung deiner Server-Admin-Berechtigung genutzt.</li>
+        <li><strong>Twitch Chatbot (nur wenn explizit verbunden):</strong> Twitch-Kanalname, Bot-Benutzername, Chat-Befehle, Zitate, Zähler, Zuschauer-Watchtime-Minuten sowie der vom Server-Admin verknüpfte Twitch OAuth-Token (und optional ein StreamElements JWT-Token). Zugangs-Tokens werden serverseitig geschützt gespeichert und niemals an den Browser zurückgesendet.</li>
+      </ul>
+
+      <h2>3. Nutzung externer Dienste (APIs)</h2>
+      <p>Für einzelne auf Wunsch aktivierte Funktionen ruft der Bot Daten von externen öffentlichen Schnittstellen ab:</p>
+      <ul>
+        <li><strong>Discord API</strong> (Bot-Betrieb &amp; Dashboard-Login)</li>
+        <li><strong>Twitch API / IRC &amp; optional StreamElements API</strong> (Live-Alerts, Twitch Chatbot, Followage, Watchtime)</li>
+        <li><strong>YouTube / SoundCloud / Bluesky / Reddit / Kick / Epic Games / GamerPower / RSS</strong> (Musik-Wiedergabe &amp; Social-/Gratis-Spiele-Alerts)</li>
+        <li><strong>7TV &amp; BetterTTV</strong> (Emoji-Suche und Emoji-Upload bei Nutzung von <code>/steal</code> oder <code>/7tv</code>)</li>
+        <li><strong>Open-Meteo &amp; DuckDuckGo / Wikipedia</strong> (Live-Wetterdaten bei <code>/wetter</code> und Suchzusammenfassungen bei <code>/google</code>)</li>
+      </ul>
+
+      <h2>4. Speicherdauer &amp; Löschung deiner Daten</h2>
+      <p>
+        Server-Einstellungen und Community-Daten werden so lange gespeichert, wie der Bot auf dem Server genutzt wird. Du kannst jederzeit die vollständige Löschung deiner personenbezogenen Daten oder der Daten deines Discord-Servers beantragen, indem du ein kurzes Ticket auf unserem Support-Discord eröffnest: <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">https://discord.gg/M2EQRjjmaH</a>.
+      </p>
+
+      <h2>5. Rechte der Nutzer (DSGVO)</h2>
+      <p>
+        Du hast jederzeit das Recht auf Auskunft, Berichtigung und Löschung der zu deiner Discord-ID gespeicherten Daten. Kontaktiere uns dafür einfach über den Support-Server (<a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">https://discord.gg/M2EQRjjmaH</a>).
+      </p>
+
+      <hr style="border: 0; border-top: 1px solid var(--border); margin: 26px 0;">
+
+      <h2>🇬🇧 English Summary (Privacy Policy)</h2>
+      <p>
+        <strong>Morgens Discord Bot</strong> only stores technical data strictly required for enabled features on your Discord server (such as Guild/Channel/Role/User IDs, server configuration, XP/levels, warnings, reminders, and optionally connected Twitch chatbot settings/tokens). Message contents are never logged permanently and are only inspected in memory for active Auto-Mod or command triggers. Spotify presence is checked in memory only to assign/remove the configured listener role. We never sell or share user data with third parties. To request data access or deletion at any time, open a ticket in our official Support Discord: <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">https://discord.gg/M2EQRjjmaH</a>.
+      </p>
+    </div>
+
+    <div class="footer">
+      © 2026 Morgens Discord Bot • <a href="./terms.html">Nutzungsbedingungen</a> • <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">Support-Discord</a>
+    </div>
+  </div>
+</body>
+</html>
