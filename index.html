@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="dashboard-version" content="2.5.0">
+  <meta name="dashboard-version" content="2.6.0">
   <title>Discord Bot Control Panel</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
@@ -2388,6 +2388,19 @@
       }
     };
 
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function safeHexColor(val, fallback = "#5865F2") {
+      return /^#[0-9a-fA-F]{6}$/.test(String(val || "").trim()) ? String(val).trim() : fallback;
+    }
+
     function toggleNavGroup(groupId) {
       const grp = document.getElementById(groupId);
       if (grp) grp.classList.toggle('collapsed');
@@ -2521,10 +2534,11 @@
         const div = document.createElement('div');
         div.className = 'status-box';
         const displayName = item.label || item.target;
-        const safeId = String(item.id || "").replace(/'/g, "");
+        const safeId = String(item.id || "").replace(/[^a-zA-Z0-9_-]/g, "");
+        const safeColor = safeHexColor(item.color, "#ffffff");
         div.innerHTML = `
           <div style="overflow: hidden; text-overflow: ellipsis;">
-            <strong>Quelle:</strong> <span style="color: ${item.color || '#fff'}; font-weight: 600;"></span> |
+            <strong>Quelle:</strong> <span style="color: ${safeColor}; font-weight: 600;"></span> |
             <strong>Discord-Ziel:</strong> <span style="color: var(--primary); font-weight: 600;"></span>
           </div>
           <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeSocialAlert('${safeId}')">
@@ -3136,7 +3150,7 @@
           container.appendChild(div);
         });
       } catch (e) {
-        container.innerHTML = `<span style="color: var(--danger);">❌ ${e.message}</span>`;
+        container.innerHTML = `<span style="color: var(--danger);">❌ ${escapeHtml(e.message)}</span>`;
       }
     }
 
@@ -3329,7 +3343,7 @@
           }
         }
       } catch (e) {
-        if (lbContainer) lbContainer.innerHTML = `<span style="color: var(--danger);">❌ ${e.message}</span>`;
+        if (lbContainer) lbContainer.innerHTML = `<span style="color: var(--danger);">❌ ${escapeHtml(e.message)}</span>`;
       }
     }
 
@@ -3906,10 +3920,31 @@
         console.warn("Konnte Daten nicht vom Bot abrufen:", e);
         const errLabel = e.message || "Bot offline / Port prüfen";
         allChannelSelects.forEach(sel => {
-          if (sel) sel.innerHTML = `<option value="">${errLabel}</option>`;
+          if (sel) {
+            sel.innerHTML = "";
+            const opt = document.createElement('option');
+            opt.value = "";
+            opt.textContent = errLabel;
+            sel.appendChild(opt);
+          }
+        });
+        voiceChannelSelects.forEach(sel => {
+          if (sel) {
+            sel.innerHTML = "";
+            const opt = document.createElement('option');
+            opt.value = "";
+            opt.textContent = errLabel;
+            sel.appendChild(opt);
+          }
         });
         roleSelects.forEach(sel => {
-          if (sel) sel.innerHTML = `<option value="">${errLabel}</option>`;
+          if (sel) {
+            sel.innerHTML = "";
+            const opt = document.createElement('option');
+            opt.value = "";
+            opt.textContent = errLabel;
+            sel.appendChild(opt);
+          }
         });
       }
     }
@@ -4091,13 +4126,16 @@
         div.className = 'status-box';
         div.innerHTML = `
           <div>
-            <strong>Kanal:</strong> <span style="color: var(--twitch); font-weight: 600;">${item.twitch_channel}</span> | 
-            <strong>Discord-Ziel:</strong> <span style="color: var(--primary); font-weight: 600;">#${item.channel_name || item.alert_channel_id}</span>
+            <strong>Kanal:</strong> <span style="color: var(--twitch); font-weight: 600;"></span> | 
+            <strong>Discord-Ziel:</strong> <span style="color: var(--primary); font-weight: 600;"></span>
           </div>
           <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchMonitor(${idx})">
             <i class="fa-solid fa-trash"></i>
           </button>
         `;
+        const spans = div.querySelectorAll('span');
+        if (spans[0]) spans[0].textContent = item.twitch_channel || "";
+        if (spans[1]) spans[1].textContent = `#${item.channel_name || item.alert_channel_id || ""}`;
         container.appendChild(div);
       });
       updateSocialSidebarDots();
@@ -4463,16 +4501,20 @@
         div.className = 'status-box';
         div.innerHTML = `
           <div>
-            <strong>Nachricht:</strong> <code>${item.message_id}</code> | 
-            <strong>Emoji:</strong> ${item.emoji} | 
-            <strong>Rolle:</strong> <span style="color: var(--primary); font-weight: 600;">${item.role_name || item.role_id}</span>
+            <strong>Nachricht:</strong> <code></code> | 
+            <strong>Emoji:</strong> <span class="rr-emoji"></span> | 
+            <strong>Rolle:</strong> <span class="rr-role" style="color: var(--primary); font-weight: 600;"></span>
           </div>
           <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeReactionRole(${idx})">
             <i class="fa-solid fa-trash"></i>
           </button>
         `;
+        div.querySelector('code').textContent = item.message_id || "";
+        div.querySelector('.rr-emoji').textContent = item.emoji || "";
+        div.querySelector('.rr-role').textContent = item.role_name || item.role_id || "";
         container.appendChild(div);
       });
+      updateAllSidebarDots();
     }
 
     async function syncReactionRolesToBot(previousRoles = null) {
@@ -4562,7 +4604,13 @@
       currentConfig.blocked_words.forEach((word, index) => {
         const tag = document.createElement('div');
         tag.className = 'tag';
-        tag.innerHTML = `${word} <i class="fa-solid fa-xmark" onclick="removeBadWord(${index})"></i>`;
+        const wordSpan = document.createElement('span');
+        wordSpan.textContent = word;
+        const removeIcon = document.createElement('i');
+        removeIcon.className = 'fa-solid fa-xmark';
+        removeIcon.onclick = () => removeBadWord(index);
+        tag.appendChild(wordSpan);
+        tag.appendChild(removeIcon);
         list.appendChild(tag);
       });
     }

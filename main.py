@@ -7,13 +7,15 @@ import hmac
 import json
 import time
 import shutil
+import socket
 import hashlib
 import random
 import asyncio
+import ipaddress
 import xml.etree.ElementTree as ET
 from collections import deque
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse, quote
+from urllib.parse import urlparse, quote, urljoin
 import aiohttp
 import discord
 from discord import app_commands
@@ -31,11 +33,45 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.5.0"
+BOT_VERSION = "2.6.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
 AUTO_UPDATE_CHECK_MINUTES = 5
+
+# Sicherheits- & Missbrauchsschutz-Limits (Quotas pro Server & API-Rate-Limits)
+MAX_TWITCH_MONITORS_PER_GUILD = 15
+MAX_SOCIAL_ALERTS_PER_GUILD = 25
+MAX_REACTION_ROLES_PER_GUILD = 50
+MAX_BLOCKED_WORDS_PER_GUILD = 200
+MAX_CUSTOM_COMMANDS_PER_GUILD = 50
+MAX_SCHEDULED_MESSAGES_PER_GUILD = 15
+MAX_ACTIVE_GIVEAWAYS_PER_GUILD = 10
+MAX_API_BODY_BYTES = 256 * 1024
+
+RATE_LIMIT_WINDOW_SECONDS = 60
+RATE_LIMIT_GENERAL_MAX = 60
+RATE_LIMIT_SENSITIVE_MAX = 15
+SENSITIVE_RATE_LIMIT_PATHS = {
+    "/api/send-message",
+    "/api/send-poll",
+    "/api/giveaway/start",
+    "/api/tickets/post-panel",
+}
+
+DEFAULT_ALLOWED_CORS_ORIGINS = {
+    "https://mrmorgens17.github.io",
+    "http://fi17.bot-hosting.cloud:25184",
+    "https://fi17.bot-hosting.cloud:25184",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://localhost:25184",
+    "http://127.0.0.1:25184",
+    "null",
+}
+
+# In-Memory Rate-Limit-Buckets: (ip, bucket_name) -> deque[timestamps]
+api_rate_limit_buckets = {}
 
 SUPPORTED_SOCIAL_PLATFORMS = {
     "tiktok": {"label": "TikTok", "color": "#FE2C55", "emoji": "🎵"},
@@ -150,10 +186,188 @@ INVALID_TWITCH_MARKERS = (
 )
 
 CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
 }
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+def get_allowed_cors_origins():
+    origins = set(DEFAULT_ALLOWED_CORS_ORIGINS)
+    env_origins = os.environ.get("ALLOWED_ORIGINS", "")
+    for o in env_origins.split(","):
+        if o.strip():
+            origins.add(o.strip().rstrip("/"))
+    cfg_origins = get_config().get("allowed_origins", [])
+    if isinstance(cfg_origins, list):
+        for o in cfg_origins:
+            if isinstance(o, str) and o.strip():
+                origins.add(o.strip().rstrip("/"))
+    return origins
+
+
+def _check_rate_limit(client_ip: str, path: str) -> bool:
+    """Gibt True zurück, wenn Anfrage erlaubt ist, sonst False (HTTP 429)."""
+    now = time.monotonic()
+    is_sensitive = path in SENSITIVE_RATE_LIMIT_PATHS
+    bucket_name = "sensitive" if is_sensitive else "general"
+    max_req = RATE_LIMIT_SENSITIVE_MAX if is_sensitive else RATE_LIMIT_GENERAL_MAX
+    key = (client_ip, bucket_name)
+
+    if len(api_rate_limit_buckets) > 2000:
+        for old_key in list(api_rate_limit_buckets.keys()):
+            q = api_rate_limit_buckets[old_key]
+            while q and now - q[0] > RATE_LIMIT_WINDOW_SECONDS:
+                q.popleft()
+            if not q:
+                api_rate_limit_buckets.pop(old_key, None)
+
+    q = api_rate_limit_buckets.setdefault(key, deque())
+    while q and now - q[0] > RATE_LIMIT_WINDOW_SECONDS:
+        q.popleft()
+
+    if len(q) >= max_req:
+        return False
+    q.append(now)
+    return True
+
+
+@web.middleware
+async def security_and_ratelimit_middleware(request, handler):
+    origin = (request.headers.get("Origin") or "").strip().rstrip("/")
+    allowed_origins = get_allowed_cors_origins()
+    same_origin_http = f"http://{request.host}"
+    same_origin_https = f"https://{request.host}"
+
+    cors_allow = None
+    if origin and (origin in allowed_origins or origin in (same_origin_http, same_origin_https)):
+        cors_allow = origin
+
+    # Rate-Limiting für alle /api/ Aufrufe (außer OPTIONS Preflight)
+    if request.path.startswith("/api/") and request.method != "OPTIONS":
+        client_ip = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or (request.remote or "unknown")
+        if not _check_rate_limit(client_ip, request.path):
+            resp = web.json_response(
+                {"error": "Zu viele Anfragen in kurzer Zeit. Bitte warte kurz und versuche es erneut."},
+                status=429,
+                headers=CORS_HEADERS,
+            )
+            if cors_allow:
+                resp.headers["Access-Control-Allow-Origin"] = cors_allow
+                resp.headers["Vary"] = "Origin"
+            for hk, hv in SECURITY_HEADERS.items():
+                resp.headers[hk] = hv
+            return resp
+
+    try:
+        resp = await handler(request)
+    except web.HTTPException as http_ex:
+        if cors_allow:
+            http_ex.headers["Access-Control-Allow-Origin"] = cors_allow
+            http_ex.headers["Vary"] = "Origin"
+        for hk, hv in SECURITY_HEADERS.items():
+            http_ex.headers[hk] = hv
+        raise
+
+    if cors_allow:
+        resp.headers["Access-Control-Allow-Origin"] = cors_allow
+        resp.headers["Vary"] = "Origin"
+    for hk, hv in SECURITY_HEADERS.items():
+        resp.headers[hk] = hv
+    return resp
+
+
+def _is_public_ip_str(ip_str: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return (
+        ip_obj.is_global
+        and not ip_obj.is_private
+        and not ip_obj.is_loopback
+        and not ip_obj.is_link_local
+        and not ip_obj.is_multicast
+        and not ip_obj.is_reserved
+        and not ip_obj.is_unspecified
+    )
+
+
+async def is_safe_public_url(raw_url: str):
+    """SSRF-Schutz: Erlaubt nur öffentliche HTTP(S)-URLs auf Standard-Ports (blockiert lokale/private IPs)."""
+    url = str(raw_url or "").strip()
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False, "Ungültige URL."
+
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False, "Nur http:// und https:// URLs sind erlaubt."
+
+    hostname = (parsed.hostname or "").strip().lower()
+    if not hostname:
+        return False, "URL enthält keinen gültigen Hostnamen."
+
+    if hostname in ("localhost", "ip6-localhost") or hostname.endswith((".local", ".internal", ".localhost")):
+        return False, "Lokale oder interne Hostnamen sind aus Sicherheitsgründen blockiert."
+
+    if parsed.port not in (None, 80, 443):
+        return False, "Nur Standard-Web-Ports (80/443) sind für externe Feeds erlaubt."
+
+    # Wenn direkt eine IP-Adresse angegeben wurde
+    try:
+        ipaddress.ip_address(hostname)
+        if not _is_public_ip_str(hostname):
+            return False, "Private oder lokale IP-Adressen sind aus Sicherheitsgründen blockiert."
+        return True, None
+    except ValueError:
+        pass
+
+    # DNS-Auflösung im Hintergrund-Thread prüfen
+    try:
+        addr_infos = await asyncio.to_thread(socket.getaddrinfo, hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+    except Exception:
+        return False, f"Host '{hostname}' konnte nicht aufgelöst werden."
+
+    if not addr_infos:
+        return False, f"Keine IP-Adresse für '{hostname}' gefunden."
+
+    for info in addr_infos:
+        sockaddr = info[4]
+        if not sockaddr or not _is_public_ip_str(sockaddr[0]):
+            return False, "Zieladresse verweist auf ein privates oder internes Netzwerk (SSRF-Schutz)."
+
+    return True, None
+
+
+async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, max_redirects=3):
+    """Führt GET mit SSRF-Prüfung auf jeder Weiterleitung durch."""
+    current_url = url
+    for _ in range(max_redirects + 1):
+        safe, _ = await is_safe_public_url(current_url)
+        if not safe:
+            return None, 0
+        async with session.get(
+            current_url,
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=timeout_sec),
+            allow_redirects=False,
+        ) as resp:
+            if resp.status in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("Location")
+                if not loc:
+                    return None, resp.status
+                current_url = urljoin(current_url, loc)
+                continue
+            if resp.status != 200:
+                return None, resp.status
+            return await resp.text(), 200
+    return None, 0
 
 
 # --- KONFIGURATION (MULTI-SERVER + IN-MEMORY CACHE + SICHERES SPEICHERN) ---
@@ -241,19 +455,21 @@ def default_guild_config():
 def load_server_data():
     global server_data_cache
     if not os.path.exists(SERVER_DATA_FILE):
-        server_data_cache = {"guilds": {}}
+        server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
         return server_data_cache
     try:
         with open(SERVER_DATA_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             data.setdefault("guilds", {})
+            data.setdefault("active_giveaways", [])
+            data.setdefault("active_reminders", [])
             server_data_cache = data
         else:
-            server_data_cache = {"guilds": {}}
+            server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
     except Exception as e:
         print(f"⚠️ Konnte {SERVER_DATA_FILE} nicht lesen: {e}")
-        server_data_cache = {"guilds": {}}
+        server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
     return server_data_cache
 
 
@@ -852,7 +1068,11 @@ try:
 except Exception:
     pass
 
-bot = MorgensBot(command_prefix="!", intents=intents)
+bot = MorgensBot(
+    command_prefix="!",
+    intents=intents,
+    allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True, replied_user=True),
+)
 
 
 # --- MULTI-SERVER MUSIK-BOT (YOUTUBE & SOUNDCLOUD) ---
@@ -1992,32 +2212,38 @@ async def slash_invites(interaction: discord.Interaction, mitglied: discord.Memb
     await interaction.response.send_message(embed=embed)
 
 
-@bot.tree.command(name="remind", description="Erstellt eine persönliche Erinnerung nach X Minuten")
+@bot.tree.command(name="remind", description="Erstellt eine neustart-feste persönliche Erinnerung nach X Minuten")
 @app_commands.describe(minuten="In wie vielen Minuten soll ich dich erinnern? (1–10080)", nachricht="Woran soll ich dich erinnern?")
 async def slash_remind(interaction: discord.Interaction, minuten: app_commands.Range[int, 1, 10080], nachricht: str):
+    remind_at = int(time.time()) + (minuten * 60)
+    clean_msg = nachricht.strip()[:1000]
+    reminders_list = server_data_cache.setdefault("active_reminders", [])
+
+    # Pro Nutzer maximal 10 aktive persönliche Erinnerungen (Anti-Spam)
+    user_active = [r for r in reminders_list if str(r.get("user_id")) == str(interaction.user.id)]
+    if len(user_active) >= 10:
+        await interaction.response.send_message(
+            "❌ Du hast bereits 10 aktive Erinnerungen. Warte bitte, bis eine davon ausgelöst wurde.",
+            ephemeral=True,
+        )
+        return
+
+    reminders_list.append(
+        {
+            "id": f"{interaction.user.id}_{int(time.time() * 1000)}",
+            "guild_id": str(interaction.guild_id) if interaction.guild_id else "",
+            "channel_id": str(interaction.channel_id),
+            "user_id": str(interaction.user.id),
+            "message": clean_msg,
+            "remind_at": remind_at,
+        }
+    )
+    save_server_data()
+
     await interaction.response.send_message(
-        f"⏰ Alles klar {interaction.user.mention}! Ich erinnere dich in **{minuten} Minute(n)** an: **{nachricht}**",
+        f"⏰ Alles klar {interaction.user.mention}! Ich erinnere dich <t:{remind_at}:R> (auch nach einem Bot-Neustart) an: **{clean_msg}**",
         ephemeral=True,
     )
-    channel = interaction.channel
-    user_mention = interaction.user.mention
-
-    async def _send_reminder():
-        try:
-            await asyncio.sleep(minuten * 60)
-            if channel:
-                embed = discord.Embed(
-                    title="⏰ Erinnerung!",
-                    description=nachricht,
-                    color=0x5865F2,
-                )
-                await channel.send(content=user_mention, embed=embed)
-        except Exception as ex:
-            print(f"⚠️ Fehler beim Senden einer Erinnerung: {ex}")
-
-    task = asyncio.create_task(_send_reminder())
-    active_giveaway_tasks.add(task)
-    task.add_done_callback(active_giveaway_tasks.discard)
 
 
 @bot.tree.command(name="afk", description="Setzt deinen AFK-Status (Bot antwortet automatisch bei Erwähnungen)")
@@ -2227,7 +2453,11 @@ async def check_twitch_live_status():
                     )
                     embed.set_thumbnail(url="https://static-cdn.jtvnw.net/jtv_user_pictures/twitch-profile_image-large.png")
 
-                    await discord_channel.send(content=msg_template.replace("{streamer}", channel_name), embed=embed)
+                    await discord_channel.send(
+                        content=msg_template.replace("{streamer}", channel_name),
+                        embed=embed,
+                        allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
+                    )
                     state["is_online"] = True
                     state["offline_streak"] = 0
                     state["last_alert_at"] = now
@@ -2574,10 +2804,10 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
                 "thumbnail": f"https://cdn.akamai.steamstatic.com/steam/apps/{raw}/header.jpg",
             }
         if re.match(r"^https?://", raw, re.IGNORECASE):
-            async with session.get(raw, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                if resp.status != 200:
-                    return None
-                return parse_rss_or_atom_latest(await resp.text())
+            body_text, status = await safe_http_get_text(session, raw, headers=headers, timeout_sec=10)
+            if status != 200 or not body_text:
+                return None
+            return parse_rss_or_atom_latest(body_text)
         return None
 
     if platform == "kick":
@@ -2611,14 +2841,14 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
             "thumbnail": thumb,
         }
 
-    # RSS, Podcast sowie TikTok / X / Instagram via RSS-Feed-URL
+    # RSS, Podcast sowie TikTok / X / Instagram via RSS-Feed-URL (mit SSRF-Schutz)
     feed_url = resolved_url or str(target).strip()
     if not re.match(r"^https?://", feed_url, re.IGNORECASE):
         return None
-    async with session.get(feed_url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-        if resp.status != 200:
-            return None
-        return parse_rss_or_atom_latest(await resp.text())
+    body_text, status = await safe_http_get_text(session, feed_url, headers=headers, timeout_sec=10)
+    if status != 200 or not body_text:
+        return None
+    return parse_rss_or_atom_latest(body_text)
 
 
 @tasks.loop(seconds=180)
@@ -2749,7 +2979,11 @@ async def check_social_alerts():
                     if latest.get("thumbnail"):
                         embed.set_thumbnail(url=latest["thumbnail"])
 
-                    await discord_channel.send(content=content_text, embed=embed)
+                    await discord_channel.send(
+                        content=content_text,
+                        embed=embed,
+                        allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
+                    )
 
                     if platform == "kick":
                         social_alerts_state[state_key] = {"is_online": True, "last_seen_id": latest.get("id", "")}
@@ -2863,6 +3097,118 @@ async def check_scheduled_messages():
 
 @check_scheduled_messages.before_loop
 async def before_scheduled_messages():
+    await bot.wait_until_ready()
+
+
+@tasks.loop(seconds=20)
+async def process_persistent_timers():
+    """Wertet abgelaufene Giveaways & persönliche /remind-Erinnerungen neustart-fest aus."""
+    now = int(time.time())
+    dirty = False
+
+    # 1) Persistente Giveaways auswerten
+    giveaways = server_data_cache.setdefault("active_giveaways", [])
+    remaining_giveaways = []
+    for gw in list(giveaways):
+        if not isinstance(gw, dict):
+            dirty = True
+            continue
+        ends_at = parse_int(gw.get("ends_at")) or 0
+        if ends_at > now:
+            remaining_giveaways.append(gw)
+            continue
+
+        dirty = True
+        guild_id = parse_int(gw.get("guild_id"))
+        channel_id = parse_int(gw.get("channel_id"))
+        message_id = parse_int(gw.get("message_id"))
+        prize = str(gw.get("prize") or "Überraschung")
+        winners_count = max(1, parse_int(gw.get("winners_count", 1)) or 1)
+
+        guild = bot.get_guild(guild_id) if guild_id else None
+        if not guild or not channel_id or not message_id:
+            continue
+
+        channel = guild.get_channel(channel_id)
+        if not channel:
+            try:
+                channel = await bot.fetch_channel(channel_id)
+            except Exception:
+                continue
+
+        try:
+            refreshed_msg = await channel.fetch_message(message_id)
+            reaction = discord.utils.get(refreshed_msg.reactions, emoji="🎉")
+            if not reaction:
+                await channel.send(f"😢 Niemand hat am Gewinnspiel für **{prize}** teilgenommen.")
+                continue
+
+            users = [u async for u in reaction.users() if not u.bot]
+            if not users:
+                await channel.send(f"😢 Niemand hat am Gewinnspiel für **{prize}** teilgenommen.")
+                continue
+
+            winners = random.sample(users, min(len(users), winners_count))
+            winner_mentions = ", ".join([w.mention for w in winners])
+            await channel.send(
+                f"🎉 Herzlichen Glückwunsch {winner_mentions}! Ihr habt **{prize}** gewonnen! 🎁",
+                allowed_mentions=discord.AllowedMentions(users=True, everyone=False, roles=False),
+            )
+        except discord.NotFound:
+            print(f"⚠️ Giveaway-Nachricht {message_id} wurde vor Ablauf gelöscht.")
+        except discord.Forbidden:
+            print(f"❌ Fehlende Berechtigung beim Auswerten des Giveaways in Kanal {channel_id}.")
+        except Exception as ex:
+            print(f"❌ Fehler beim Beenden des Giveaways {message_id}: {ex}")
+
+    if len(remaining_giveaways) != len(giveaways):
+        server_data_cache["active_giveaways"] = remaining_giveaways
+
+    # 2) Persistente persönliche Erinnerungen (/remind) auslösen
+    reminders = server_data_cache.setdefault("active_reminders", [])
+    remaining_reminders = []
+    for rem in list(reminders):
+        if not isinstance(rem, dict):
+            dirty = True
+            continue
+        remind_at = parse_int(rem.get("remind_at")) or 0
+        if remind_at > now:
+            remaining_reminders.append(rem)
+            continue
+
+        dirty = True
+        channel_id = parse_int(rem.get("channel_id"))
+        user_id = parse_int(rem.get("user_id"))
+        msg_text = str(rem.get("message") or "").strip()
+        if not channel_id or not user_id or not msg_text:
+            continue
+
+        channel = bot.get_channel(channel_id)
+        if not channel:
+            try:
+                channel = await bot.fetch_channel(channel_id)
+            except Exception:
+                continue
+
+        try:
+            embed = discord.Embed(title="⏰ Erinnerung!", description=msg_text, color=0x5865F2)
+            await channel.send(
+                content=f"<@{user_id}>",
+                embed=embed,
+                allowed_mentions=discord.AllowedMentions(users=True, everyone=False, roles=False),
+            )
+        except Exception as rem_err:
+            print(f"⚠️ Konnte Erinnerung für User {user_id} nicht senden: {rem_err}")
+
+    if len(remaining_reminders) != len(reminders):
+        server_data_cache["active_reminders"] = remaining_reminders
+
+    if dirty:
+        save_server_data()
+
+
+@process_persistent_timers.before_loop
+async def before_persistent_timers():
     await bot.wait_until_ready()
 
 
@@ -3093,7 +3439,11 @@ async def handle_send_message(request):
         if title:
             embed.title = title
 
-        await channel.send(content=content or None, embed=embed)
+        await channel.send(
+            content=content or None,
+            embed=embed,
+            allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
+        )
         return json_response({"success": True})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
@@ -3178,6 +3528,11 @@ async def handle_save_twitch(request):
     monitors = data.get("twitch_monitors", [])
     if not isinstance(monitors, list):
         return json_response({"error": "twitch_monitors muss eine Liste sein."}, status=400)
+    if len(monitors) > MAX_TWITCH_MONITORS_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_TWITCH_MONITORS_PER_GUILD} Twitch-Überwachungen pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned_monitors = []
     seen_channels = set()
@@ -3240,6 +3595,11 @@ async def handle_save_social_alerts(request):
     raw_alerts = data.get("social_alerts", [])
     if not isinstance(raw_alerts, list):
         return json_response({"error": "social_alerts muss eine Liste sein."}, status=400)
+    if len(raw_alerts) > MAX_SOCIAL_ALERTS_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_SOCIAL_ALERTS_PER_GUILD} Social Alerts pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned_alerts = []
     seen_keys = set()
@@ -3284,6 +3644,9 @@ async def handle_save_social_alerts(request):
                         {"error": f"Für {meta_name} wird eine gültige RSS/Atom-Feed-URL (https://...) benötigt."},
                         status=400,
                     )
+                safe_url, ssrf_err = await is_safe_public_url(target)
+                if not safe_url:
+                    return json_response({"error": f"URL abgelehnt ({ssrf_err})"}, status=400)
                 resolved_url = target
             elif platform == "game_updates":
                 if not re.fullmatch(r"\d+", target) and not re.match(r"^https?://", target, re.IGNORECASE):
@@ -3291,6 +3654,10 @@ async def handle_save_social_alerts(request):
                         {"error": "Für Spiel-Updates bitte eine Steam App-ID (z. B. 730) oder eine Patch-RSS-URL angeben."},
                         status=400,
                     )
+                if re.match(r"^https?://", target, re.IGNORECASE):
+                    safe_url, ssrf_err = await is_safe_public_url(target)
+                    if not safe_url:
+                        return json_response({"error": f"URL abgelehnt ({ssrf_err})"}, status=400)
 
             dedupe_key = (platform, (resolved_url or target).lower(), str(ch_id))
             if dedupe_key in seen_keys:
@@ -3438,6 +3805,11 @@ async def handle_save_reaction_roles(request):
     reaction_roles = data.get("reaction_roles", [])
     if not isinstance(reaction_roles, list):
         return json_response({"error": "reaction_roles muss eine Liste sein."}, status=400)
+    if len(reaction_roles) > MAX_REACTION_ROLES_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_REACTION_ROLES_PER_GUILD} Reaktionsrollen pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned_rr = []
     for item in reaction_roles:
@@ -3482,6 +3854,11 @@ async def handle_save_automod(request):
     raw_words = data.get("blocked_words", [])
     if not isinstance(raw_words, list):
         return json_response({"error": "blocked_words muss eine Liste sein."}, status=400)
+    if len(raw_words) > MAX_BLOCKED_WORDS_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_BLOCKED_WORDS_PER_GUILD} blockierte Wörter pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned_words = [str(w).lower().strip() for w in raw_words if str(w).strip()]
 
@@ -3773,6 +4150,11 @@ async def handle_save_custom_commands(request):
     raw = data.get("custom_commands", [])
     if not isinstance(raw, list):
         return json_response({"error": "custom_commands muss eine Liste sein."}, status=400)
+    if len(raw) > MAX_CUSTOM_COMMANDS_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_CUSTOM_COMMANDS_PER_GUILD} benutzerdefinierte Befehle pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned = []
     seen = set()
@@ -3954,6 +4336,11 @@ async def handle_save_reminders(request):
     raw = data.get("scheduled_messages", [])
     if not isinstance(raw, list):
         return json_response({"error": "scheduled_messages muss eine Liste sein."}, status=400)
+    if len(raw) > MAX_SCHEDULED_MESSAGES_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_SCHEDULED_MESSAGES_PER_GUILD} geplante Nachrichten pro Server erlaubt."},
+            status=400,
+        )
 
     cleaned = []
     for item in raw:
@@ -4084,48 +4471,48 @@ async def handle_start_giveaway(request):
     if not winners_count or winners_count < 1 or winners_count > 50:
         return json_response({"error": "Anzahl der Gewinner muss zwischen 1 und 50 liegen."}, status=400)
 
+    active_for_guild = [
+        g for g in server_data_cache.get("active_giveaways", [])
+        if isinstance(g, dict) and str(g.get("guild_id")) == str(guild.id)
+    ]
+    if len(active_for_guild) >= MAX_ACTIVE_GIVEAWAYS_PER_GUILD:
+        return json_response(
+            {"error": f"Maximal {MAX_ACTIVE_GIVEAWAYS_PER_GUILD} gleichzeitig laufende Giveaways pro Server erlaubt."},
+            status=400,
+        )
+
     try:
         channel = await fetch_guild_text_channel(guild, channel_id)
         if not channel:
             return json_response({"error": "Kanal nicht gefunden oder gehört nicht zu diesem Server."}, status=404)
 
+        ends_at = int(time.time()) + (duration * 60)
         embed = discord.Embed(
             title=f"🎉 GEWINNSPIEL: {prize} 🎉",
-            description=f"Reagiere mit 🎉, um teilzunehmen!\n\n**Dauer:** {duration} Minute(n)\n**Gewinner:** {winners_count}",
+            description=(
+                f"Reagiere mit 🎉, um teilzunehmen!\n\n"
+                f"**Endet:** <t:{ends_at}:R> (<t:{ends_at}:t>)\n"
+                f"**Gewinner:** {winners_count}"
+            ),
             color=0xFEE75C,
         )
         msg = await channel.send(embed=embed)
         await msg.add_reaction("🎉")
 
-        async def end_giveaway():
-            try:
-                await asyncio.sleep(duration * 60)
-                refreshed_msg = await channel.fetch_message(msg.id)
-                reaction = discord.utils.get(refreshed_msg.reactions, emoji="🎉")
-                if not reaction:
-                    await channel.send(f"😢 Niemand hat am Gewinnspiel für **{prize}** teilgenommen.")
-                    return
+        server_data_cache.setdefault("active_giveaways", []).append(
+            {
+                "id": str(msg.id),
+                "guild_id": str(guild.id),
+                "channel_id": str(channel.id),
+                "message_id": str(msg.id),
+                "prize": prize,
+                "winners_count": winners_count,
+                "ends_at": ends_at,
+            }
+        )
+        save_server_data()
 
-                users = [u async for u in reaction.users() if not u.bot]
-                if not users:
-                    await channel.send(f"😢 Niemand hat am Gewinnspiel für **{prize}** teilgenommen.")
-                    return
-
-                winners = random.sample(users, min(len(users), winners_count))
-                winner_mentions = ", ".join([w.mention for w in winners])
-                await channel.send(f"🎉 Herzlichen Glückwunsch {winner_mentions}! Du hast **{prize}** gewonnen! 🎁")
-            except discord.NotFound:
-                print(f"⚠️ Giveaway-Nachricht {msg.id} wurde vor Ablauf gelöscht.")
-            except discord.Forbidden:
-                print(f"❌ Fehlende Berechtigung beim Auswerten des Giveaways in Kanal {channel_id}.")
-            except Exception as ex:
-                print(f"❌ Fehler beim Beenden des Giveaways: {ex}")
-
-        task = asyncio.create_task(end_giveaway())
-        active_giveaway_tasks.add(task)
-        task.add_done_callback(active_giveaway_tasks.discard)
-
-        return json_response({"success": True})
+        return json_response({"success": True, "ends_at": ends_at})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
@@ -4137,7 +4524,10 @@ async def start_api_server():
     if api_server_started:
         return
 
-    app = web.Application()
+    app = web.Application(
+        client_max_size=MAX_API_BODY_BYTES,
+        middlewares=[security_and_ratelimit_middleware],
+    )
 
     # Dashboard direkt ausliefern (http://fi17.bot-hosting.cloud:25184/)
     app.router.add_route("GET", "/", handle_dashboard_index)
@@ -4240,6 +4630,8 @@ async def on_ready():
         update_stat_channels_loop.start()
     if not check_scheduled_messages.is_running():
         check_scheduled_messages.start()
+    if not process_persistent_timers.is_running():
+        process_persistent_timers.start()
 
     for g in list(bot.guilds):
         await sync_guild_invites_cache(g)
