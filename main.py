@@ -33,7 +33,8 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.14.2"
+BOT_VERSION = "2.14.3"
+DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -4950,8 +4951,8 @@ async def handle_bot_info(request):
         avatar_url = str(bot.user.display_avatar.url)
 
     raw_twitch_cid = str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or "").strip()
-    if raw_twitch_cid.upper().startswith(("DEINE_", "YOUR_")) or "PLACEHOLDER" in raw_twitch_cid.upper():
-        raw_twitch_cid = ""
+    if not raw_twitch_cid or raw_twitch_cid.upper().startswith(("DEINE_", "YOUR_")) or "PLACEHOLDER" in raw_twitch_cid.upper():
+        raw_twitch_cid = DEFAULT_TWITCH_CLIENT_ID
 
     return json_response(
         {
