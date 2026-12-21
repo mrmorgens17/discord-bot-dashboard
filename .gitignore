@@ -4,6 +4,7 @@ config.json
 # Laufzeit-Statusdateien (werden automatisch vom Bot erzeugt)
 twitch_state.json
 social_state.json
+server_data.json
 
 # Umgebungsvariablen
 .env

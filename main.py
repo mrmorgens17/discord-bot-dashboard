@@ -1,5 +1,7 @@
 import os
 import re
+import ast
+import sys
 import html
 import hmac
 import json
@@ -10,6 +12,7 @@ import random
 import asyncio
 import xml.etree.ElementTree as ET
 from collections import deque
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, quote
 import aiohttp
 import discord
@@ -25,10 +28,14 @@ except ImportError:
 CONFIG_FILE = "config.json"
 TWITCH_STATE_FILE = "twitch_state.json"
 SOCIAL_STATE_FILE = "social_state.json"
+SERVER_DATA_FILE = "server_data.json"
 
-# Versionsnummer & Start-ID (für den automatischen "Aktualisieren"-Button im Dashboard)
-BOT_VERSION = "2.1.0"
+# Versionsnummer, Start-ID & automatischer GitHub-Updater
+BOT_VERSION = "2.4.0"
 BOT_BOOT_ID = str(int(time.time()))
+DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
+DEFAULT_GITHUB_BRANCH = "main"
+AUTO_UPDATE_CHECK_MINUTES = 5
 
 SUPPORTED_SOCIAL_PLATFORMS = {
     "tiktok": {"label": "TikTok", "color": "#FE2C55", "emoji": "🎵"},
@@ -94,6 +101,7 @@ config_lock = asyncio.Lock()
 api_server_started = False
 api_runner = None
 legacy_migrated = False
+update_lock = asyncio.Lock()
 
 # Persistenter Live-Status pro "<guild_id>:<streamer>" (überlebt Bot-Neustarts)
 twitch_streamers_state = {}
@@ -101,12 +109,20 @@ twitch_streamers_state = {}
 # Persistenter Status für Social Alerts (YouTube, Bluesky, Reddit, RSS, Kick, Podcast, Spiel-Updates, etc.)
 social_alerts_state = {}
 
+# Persistente Server-Laufzeitdaten (XP/Level, Wöchentliche Aktivität, Starboard, etc.)
+server_data_cache = {}
+xp_cooldowns = {}
+LINK_PATTERN = re.compile(r"(https?://\S+|www\.\S+|discord\.gg/\S+)", re.IGNORECASE)
+
 # OAuth-Token-Cache: sha256(token) -> {"expires_at": float, "manageable_guilds": set[str]}
 oauth_guild_cache = {}
 
-# Verhindert Doppelklick beim Schließen von Tickets & hält Referenzen auf Giveaway-Tasks
+# Verhindert Doppelklick beim Schließen von Tickets & hält Referenzen auf Giveaway-/Reminder-Tasks
 closing_ticket_channels = set()
 active_giveaway_tasks = set()
+
+# Invite-Cache für den Einladungs-Tracker: guild_id (int) -> {code: uses}
+guild_invites_cache = {}
 
 # Multi-Server Musik-Player: guild_id (int) -> GuildMusicPlayer
 music_players = {}
@@ -143,13 +159,150 @@ CORS_HEADERS = {
 # --- KONFIGURATION (MULTI-SERVER + IN-MEMORY CACHE + SICHERES SPEICHERN) ---
 def default_guild_config():
     return {
+        "prefix": "!",
         "twitch_monitors": [],
         "social_alerts": [],
         "welcome": {},
+        "goodbye": {
+            "enabled": False,
+            "channel_id": "",
+            "title": "👋 Auf Wiedersehen!",
+            "message": "{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.",
+            "color": "#ED4245",
+        },
         "tickets": {},
         "reaction_roles": [],
         "blocked_words": [],
+        "automod_settings": {
+            "block_links": False,
+            "block_caps": False,
+        },
+        "levels": {
+            "enabled": False,
+            "channel_id": "",
+            "message": "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!",
+            "xp_per_message": 15,
+            "role_rewards": [],
+        },
+        "starboard": {
+            "enabled": False,
+            "channel_id": "",
+            "emoji": "⭐",
+            "threshold": 3,
+        },
+        "honeypot": {
+            "enabled": False,
+            "channel_id": "",
+            "action": "timeout",
+            "log_channel_id": "",
+        },
+        "member_of_week": {
+            "enabled": False,
+            "channel_id": "",
+            "role_id": "",
+        },
+        "custom_commands": [],
+        "warnings_config": {
+            "log_channel_id": "",
+            "auto_action": "none",
+            "threshold": 3,
+        },
+        "suggestions": {
+            "enabled": False,
+            "channel_id": "",
+            "auto_thread": True,
+        },
+        "invite_tracker": {
+            "enabled": False,
+            "channel_id": "",
+        },
+        "temp_voice": {
+            "enabled": False,
+            "hub_channel_id": "",
+            "name_template": "🔊 {user}s Kanal",
+            "user_limit": 0,
+        },
+        "stat_channels": {
+            "enabled": False,
+            "members_channel_id": "",
+            "members_template": "👥 Mitglieder: {count}",
+            "bots_channel_id": "",
+            "bots_template": "🤖 Bots: {count}",
+            "channels_channel_id": "",
+            "channels_template": "💬 Kanäle: {count}",
+        },
+        "scheduled_messages": [],
+        "afk_settings": {
+            "enabled": True,
+        },
     }
+
+
+def load_server_data():
+    global server_data_cache
+    if not os.path.exists(SERVER_DATA_FILE):
+        server_data_cache = {"guilds": {}}
+        return server_data_cache
+    try:
+        with open(SERVER_DATA_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            data.setdefault("guilds", {})
+            server_data_cache = data
+        else:
+            server_data_cache = {"guilds": {}}
+    except Exception as e:
+        print(f"⚠️ Konnte {SERVER_DATA_FILE} nicht lesen: {e}")
+        server_data_cache = {"guilds": {}}
+    return server_data_cache
+
+
+def save_server_data():
+    tmp_file = f"{SERVER_DATA_FILE}.tmp"
+    try:
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(server_data_cache, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_file, SERVER_DATA_FILE)
+        return True
+    except Exception as e:
+        print(f"⚠️ Konnte {SERVER_DATA_FILE} nicht speichern: {e}")
+        try:
+            if os.path.exists(tmp_file):
+                os.remove(tmp_file)
+        except OSError:
+            pass
+        return False
+
+
+def get_guild_runtime_data(guild_id):
+    guilds = server_data_cache.setdefault("guilds", {})
+    gdata = guilds.setdefault(str(guild_id), {})
+    gdata.setdefault("levels", {})
+    gdata.setdefault("weekly", {})
+    gdata.setdefault("starboard_posted", [])
+    gdata.setdefault("warnings", {})
+    gdata.setdefault("invites", {})
+    gdata.setdefault("afk", {})
+    gdata.setdefault("temp_voice_ids", [])
+    gdata.setdefault("scheduled_last_sent", {})
+    return gdata
+
+
+def calc_level_from_xp(xp: int) -> int:
+    if xp <= 0:
+        return 0
+    return int((xp / 100) ** 0.5)
+
+
+def calc_xp_for_level(level: int) -> int:
+    if level <= 0:
+        return 0
+    return level * level * 100
+
+
+def current_iso_week_key() -> str:
+    iso = datetime.now(timezone.utc).isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
 
 
 def load_config():
@@ -1321,6 +1474,587 @@ async def slash_stop(interaction: discord.Interaction):
     await interaction.response.send_message("⏹️ Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.")
 
 
+# --- AUTOMATISCHER GITHUB SELF-UPDATER (OHNE config.json ANZUFASSEN) ---
+def get_github_update_settings():
+    cfg = get_config()
+    enabled = cfg.get("auto_update", True)
+    repo = str(os.environ.get("GITHUB_REPO") or cfg.get("github_repo") or DEFAULT_GITHUB_REPO).strip()
+    repo = re.sub(r"^https?://(www\.)?github\.com/", "", repo, flags=re.IGNORECASE).strip("/").removesuffix(".git")
+    branch = str(os.environ.get("GITHUB_BRANCH") or cfg.get("github_branch") or DEFAULT_GITHUB_BRANCH).strip() or "main"
+    return bool(enabled), repo, branch
+
+
+def _normalized_sha256(raw_bytes):
+    return hashlib.sha256(raw_bytes.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _read_local_file_bytes(path):
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _write_file_atomic(path, raw_bytes):
+    tmp_path = f"{path}.update.tmp"
+    normalized = raw_bytes.replace(b"\r\n", b"\n")
+    with open(tmp_path, "wb") as f:
+        f.write(normalized)
+    os.replace(tmp_path, path)
+
+
+async def perform_github_update_check(trigger_restart=True):
+    """Prüft GitHub auf neue main.py / requirements.txt, validiert Python-Syntax und startet bei Bedarf sauber neu."""
+    enabled, repo, branch = get_github_update_settings()
+    if not enabled or not repo or "/" not in repo:
+        return False, "Auto-Update ist deaktiviert oder kein gültiges GitHub-Repo konfiguriert."
+
+    if update_lock.locked():
+        return False, "Ein Update-Vorgang läuft bereits."
+
+    async with update_lock:
+        base_raw_url = f"https://raw.githubusercontent.com/{repo}/{branch}"
+        cache_bust = int(time.time())
+        headers = {
+            "User-Agent": "MorgensDiscordBot-AutoUpdater/1.0",
+            "Cache-Control": "no-cache",
+        }
+
+        script_path = os.path.abspath(__file__)
+        script_dir = os.path.dirname(script_path)
+        req_path = os.path.join(script_dir, "requirements.txt")
+
+        main_changed = False
+        req_changed = False
+        new_main_bytes = None
+        new_req_bytes = None
+
+        try:
+            async with aiohttp.ClientSession() as session:
+                # 1) main.py von GitHub abrufen
+                async with session.get(
+                    f"{base_raw_url}/main.py?t={cache_bust}",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=15),
+                ) as resp:
+                    if resp.status != 200:
+                        return False, f"GitHub-Abruf für main.py fehlgeschlagen (HTTP {resp.status})."
+                    remote_main = await resp.read()
+
+                local_main = _read_local_file_bytes(script_path)
+                if local_main is None or _normalized_sha256(remote_main) != _normalized_sha256(local_main):
+                    # Sicherheitsprüfung: gültige, vollständige Python-Datei mit bot.run()?
+                    if len(remote_main) < 2000:
+                        return False, "Heruntergeladene main.py ist zu klein – Update zur Sicherheit abgebrochen."
+                    try:
+                        remote_text = remote_main.decode("utf-8")
+                        if "bot.run(" not in remote_text:
+                            return False, "Heruntergeladene main.py scheint unvollständig – Update abgebrochen."
+                        ast.parse(remote_text)
+                    except Exception as syntax_err:
+                        print(f"❌ GitHub-Update abgebrochen (Syntaxfehler in neuer main.py): {syntax_err}")
+                        return False, f"Syntaxfehler in GitHub main.py – Update abgebrochen: {syntax_err}"
+
+                    main_changed = True
+                    new_main_bytes = remote_main
+
+                # 2) Optional requirements.txt prüfen
+                async with session.get(
+                    f"{base_raw_url}/requirements.txt?t={cache_bust}",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as req_resp:
+                    if req_resp.status == 200:
+                        remote_req = await req_resp.read()
+                        local_req = _read_local_file_bytes(req_path)
+                        if remote_req.strip() and (
+                            local_req is None or _normalized_sha256(remote_req) != _normalized_sha256(local_req)
+                        ):
+                            req_changed = True
+                            new_req_bytes = remote_req
+        except Exception as e:
+            return False, f"Fehler beim Prüfen auf GitHub-Updates: {e}"
+
+        if not main_changed and not req_changed:
+            return False, "Bot ist bereits auf dem neuesten Stand."
+
+        # Dateien atomar schreiben (config.json wird niemals angefasst!)
+        try:
+            if req_changed and new_req_bytes is not None:
+                _write_file_atomic(req_path, new_req_bytes)
+                print("📦 Neue requirements.txt von GitHub geladen – installiere Pakete...")
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-m",
+                    "pip",
+                    "install",
+                    "-r",
+                    req_path,
+                    "--quiet",
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                _, stderr_data = await proc.communicate()
+                if proc.returncode != 0:
+                    print(f"⚠️ pip install Warnung: {stderr_data.decode('utf-8', errors='ignore')[:300]}")
+                else:
+                    print("✅ Pakete aus requirements.txt erfolgreich aktualisiert.")
+
+            if main_changed and new_main_bytes is not None:
+                _write_file_atomic(script_path, new_main_bytes)
+                print(f"⬆️ Neue main.py von GitHub ({repo}@{branch}) installiert!")
+        except Exception as write_err:
+            return False, f"Fehler beim Schreiben der Update-Dateien: {write_err}"
+
+        if trigger_restart:
+            asyncio.create_task(_restart_bot_process())
+
+        return True, f"Update von `{repo}` ({branch}) installiert – Bot startet jetzt neu!"
+
+
+async def _restart_bot_process():
+    global api_runner, api_server_started
+    await asyncio.sleep(1.5)
+    print("🔄 Starte Bot nach GitHub-Update sauber neu...")
+    try:
+        if api_runner is not None:
+            await api_runner.cleanup()
+            api_runner = None
+            api_server_started = False
+    except Exception as e:
+        print(f"⚠️ Fehler beim Schließen der API vor Neustart: {e}")
+
+    try:
+        for vc in list(bot.voice_clients):
+            await vc.disconnect(force=True)
+    except Exception:
+        pass
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+
+
+@tasks.loop(minutes=AUTO_UPDATE_CHECK_MINUTES)
+async def check_github_auto_update():
+    updated, msg = await perform_github_update_check(trigger_restart=True)
+    if updated:
+        print(f"🚀 Auto-Updater: {msg}")
+
+
+@check_github_auto_update.before_loop
+async def before_github_auto_update():
+    await bot.wait_until_ready()
+    await asyncio.sleep(30)
+
+
+@bot.tree.command(name="update", description="Prüft GitHub sofort auf neue Bot-Updates (nur für den Bot-Besitzer)")
+async def slash_update(interaction: discord.Interaction):
+    try:
+        app_info = await bot.application_info()
+        allowed_ids = set()
+        if app_info.owner:
+            allowed_ids.add(app_info.owner.id)
+        if getattr(app_info, "team", None) and app_info.team:
+            for tm in app_info.team.members:
+                allowed_ids.add(tm.id)
+    except Exception:
+        allowed_ids = set()
+
+    if interaction.user.id not in allowed_ids:
+        await interaction.response.send_message("❌ Nur der Bot-Besitzer darf Bot-Updates auslösen.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    updated, msg = await perform_github_update_check(trigger_restart=True)
+    if updated:
+        await interaction.followup.send(f"✅ {msg}", ephemeral=True)
+    else:
+        await interaction.followup.send(f"ℹ️ {msg}", ephemeral=True)
+
+
+# --- LEVEL-, BESTENLISTEN- & MITGLIED-DER-WOCHE SLASH-COMMANDS ---
+@bot.tree.command(name="rank", description="Zeigt dein aktuelles Level und deine XP auf diesem Server an")
+@app_commands.describe(mitglied="Optional: Ein anderes Mitglied prüfen")
+async def slash_rank(interaction: discord.Interaction, mitglied: discord.Member = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+
+    target = mitglied or interaction.user
+    gdata = get_guild_runtime_data(guild.id)
+    levels_map = gdata.get("levels", {})
+    entry = levels_map.get(str(target.id), {"xp": 0, "level": 0, "messages": 0})
+    xp = int(entry.get("xp", 0))
+    level = calc_level_from_xp(xp)
+    next_level_xp = calc_xp_for_level(level + 1)
+    curr_level_xp = calc_xp_for_level(level)
+    progress = max(0, xp - curr_level_xp)
+    needed = max(1, next_level_xp - curr_level_xp)
+    filled = min(10, int((progress / needed) * 10))
+    bar = "🟦" * filled + "⬛" * (10 - filled)
+
+    sorted_users = sorted(levels_map.items(), key=lambda kv: int(kv[1].get("xp", 0)), reverse=True)
+    rank_pos = next((idx for idx, (uid, _) in enumerate(sorted_users, start=1) if uid == str(target.id)), len(sorted_users) + 1)
+
+    embed = discord.Embed(
+        title=f"🏆 Rang von {target.display_name}",
+        description=f"{bar} **{progress}/{needed} XP** bis Level **{level + 1}**",
+        color=0x5865F2,
+    )
+    embed.add_field(name="📊 Rang", value=f"#{rank_pos}", inline=True)
+    embed.add_field(name="⭐ Level", value=str(level), inline=True)
+    embed.add_field(name="✨ Gesamt-XP", value=str(xp), inline=True)
+    if target.display_avatar:
+        embed.set_thumbnail(url=target.display_avatar.url)
+    await interaction.response.send_message(embed=embed)
+
+
+@bot.tree.command(name="leaderboard", description="Zeigt die Top 10 XP-Bestenliste dieses Servers")
+async def slash_leaderboard(interaction: discord.Interaction):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(guild.id)
+    levels_map = gdata.get("levels", {})
+    if not levels_map:
+        await interaction.response.send_message("📭 Es wurden auf diesem Server noch keine XP gesammelt.", ephemeral=True)
+        return
+
+    sorted_users = sorted(levels_map.items(), key=lambda kv: int(kv[1].get("xp", 0)), reverse=True)[:10]
+    medals = ["🥇", "🥈", "🥉"]
+    lines = []
+    for idx, (uid, info) in enumerate(sorted_users, start=1):
+        prefix = medals[idx - 1] if idx <= 3 else f"`#{idx}`"
+        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        name = member.display_name if member else info.get("name", f"User {uid}")
+        xp = int(info.get("xp", 0))
+        lvl = calc_level_from_xp(xp)
+        lines.append(f"{prefix} **{name}** — Level **{lvl}** (`{xp} XP`)")
+
+    embed = discord.Embed(
+        title=f"🏆 Bestenliste • {guild.name}",
+        description="\n".join(lines),
+        color=0xFEE75C,
+    )
+    await interaction.response.send_message(embed=embed)
+
+
+@bot.tree.command(name="mitglied-der-woche", description="Zeigt die aktivsten Mitglieder dieser Woche an")
+async def slash_member_of_week(interaction: discord.Interaction):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(guild.id)
+    week_key = current_iso_week_key()
+    weekly_bucket = gdata.get("weekly", {}).get(week_key, {})
+    if not weekly_bucket:
+        await interaction.response.send_message("📭 Diese Woche wurden noch keine Nachrichten erfasst.", ephemeral=True)
+        return
+
+    top = sorted(weekly_bucket.items(), key=lambda kv: int(kv[1].get("messages", 0)), reverse=True)[:5]
+    medals = ["👑", "🥈", "🥉", "4️⃣", "5️⃣"]
+    lines = []
+    for idx, (uid, info) in enumerate(top, start=1):
+        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        name = member.display_name if member else info.get("name", f"User {uid}")
+        count = int(info.get("messages", 0))
+        lines.append(f"{medals[idx - 1]} **{name}** — **{count}** Nachrichten")
+
+    embed = discord.Embed(
+        title=f"🌟 Mitglied der Woche ({week_key})",
+        description="\n".join(lines),
+        color=0x23A55A,
+    )
+    await interaction.response.send_message(embed=embed)
+
+
+# --- AUSBAUSTUFE 2 SLASH-COMMANDS (/warn, /warnings, /clearwarns, /vorschlag, /invites, /remind, /afk, /help) ---
+@bot.tree.command(name="warn", description="Verwarnt ein Mitglied auf diesem Server (nur Moderatoren)")
+@app_commands.describe(mitglied="Das Mitglied, das verwarnt werden soll", grund="Grund für die Verwarnung")
+async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member, grund: str):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.moderate_members or perms.kick_members):
+        await interaction.response.send_message("❌ Du benötigst Moderations-Rechte für diesen Befehl.", ephemeral=True)
+        return
+    if mitglied.bot:
+        await interaction.response.send_message("❌ Bots können nicht verwarnt werden.", ephemeral=True)
+        return
+
+    g_cfg = get_guild_config(guild.id)
+    w_cfg = g_cfg.get("warnings_config", {}) if isinstance(g_cfg.get("warnings_config"), dict) else {}
+    gdata = get_guild_runtime_data(guild.id)
+    warns_map = gdata.setdefault("warnings", {})
+    user_warns = warns_map.setdefault(str(mitglied.id), [])
+    user_warns.append(
+        {
+            "reason": grund.strip()[:250],
+            "mod": interaction.user.display_name,
+            "user_name": mitglied.display_name,
+            "at": int(time.time()),
+        }
+    )
+    save_server_data()
+
+    count = len(user_warns)
+    threshold = max(1, parse_int(w_cfg.get("threshold", 3)) or 3)
+    auto_action = str(w_cfg.get("auto_action", "none") or "none").lower()
+    punishment_note = ""
+
+    if count >= threshold and auto_action != "none":
+        try:
+            if auto_action == "timeout_1h":
+                await mitglied.timeout(timedelta(hours=1), reason=f"Automatisches Warnsystem ({count} Verwarnungen)")
+                punishment_note = "\n⏳ **Automatische Strafe:** 1 Stunde Timeout!"
+            elif auto_action == "timeout_24h":
+                await mitglied.timeout(timedelta(hours=24), reason=f"Automatisches Warnsystem ({count} Verwarnungen)")
+                punishment_note = "\n⏳ **Automatische Strafe:** 24 Stunden Timeout!"
+            elif auto_action == "kick":
+                await mitglied.kick(reason=f"Automatisches Warnsystem ({count} Verwarnungen)")
+                punishment_note = "\n👢 **Automatische Strafe:** Vom Server gekickt!"
+        except discord.Forbidden:
+            punishment_note = "\n⚠️ Automatische Strafe fehlgeschlagen (fehlende Bot-Rechte)."
+        except Exception as ex:
+            punishment_note = f"\n⚠️ Automatische Strafe fehlgeschlagen: {ex}"
+
+    embed = discord.Embed(
+        title="⚠️ Verwarnung ausgesprochen",
+        description=(
+            f"**Mitglied:** {mitglied.mention}\n"
+            f"**Moderator:** {interaction.user.mention}\n"
+            f"**Grund:** {grund}\n"
+            f"**Verwarnungen gesamt:** `{count}`{punishment_note}"
+        ),
+        color=0xF0B232,
+    )
+    await interaction.response.send_message(embed=embed)
+
+    log_cid = parse_int(w_cfg.get("log_channel_id"))
+    if log_cid and log_cid != interaction.channel_id:
+        log_ch = guild.get_channel(log_cid)
+        if log_ch:
+            try:
+                await log_ch.send(embed=embed)
+            except Exception:
+                pass
+
+
+@bot.tree.command(name="warnings", description="Zeigt alle Verwarnungen eines Mitglieds an")
+@app_commands.describe(mitglied="Optional: Mitglied prüfen (Standard: du selbst)")
+async def slash_warnings(interaction: discord.Interaction, mitglied: discord.Member = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    target = mitglied or interaction.user
+    gdata = get_guild_runtime_data(guild.id)
+    user_warns = gdata.get("warnings", {}).get(str(target.id), [])
+    if not user_warns:
+        await interaction.response.send_message(f"✅ **{target.display_name}** hat keine Verwarnungen.", ephemeral=True)
+        return
+
+    lines = []
+    for idx, w in enumerate(user_warns[-15:], start=1):
+        lines.append(f"`{idx}.` **{w.get('reason', '-')}** _(von {w.get('mod', 'Mod')})_")
+    embed = discord.Embed(
+        title=f"⚠️ Verwarnungen von {target.display_name} ({len(user_warns)})",
+        description="\n".join(lines),
+        color=0xF0B232,
+    )
+    await interaction.response.send_message(embed=embed)
+
+
+@bot.tree.command(name="clearwarns", description="Löscht alle Verwarnungen eines Mitglieds (nur Moderatoren)")
+@app_commands.describe(mitglied="Mitglied, dessen Verwarnungen gelöscht werden sollen")
+async def slash_clearwarns(interaction: discord.Interaction, mitglied: discord.Member):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.moderate_members or perms.kick_members):
+        await interaction.response.send_message("❌ Du benötigst Moderations-Rechte für diesen Befehl.", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(guild.id)
+    warns_map = gdata.setdefault("warnings", {})
+    removed = len(warns_map.pop(str(mitglied.id), []))
+    save_server_data()
+    await interaction.response.send_message(f"🗑️ **{removed}** Verwarnung(en) von {mitglied.mention} wurden gelöscht.")
+
+
+@bot.tree.command(name="vorschlag", description="Reicht einen Community-Vorschlag in der Vorschlagsbox ein")
+@app_commands.describe(text="Dein Vorschlag für den Server")
+async def slash_suggestion(interaction: discord.Interaction, text: str):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    g_cfg = get_guild_config(guild.id)
+    s_cfg = g_cfg.get("suggestions", {}) if isinstance(g_cfg.get("suggestions"), dict) else {}
+    if not s_cfg.get("enabled") or not s_cfg.get("channel_id"):
+        await interaction.response.send_message("❌ Die Vorschlagsbox ist auf diesem Server noch nicht aktiviert.", ephemeral=True)
+        return
+
+    cid = parse_int(s_cfg.get("channel_id"))
+    ch = guild.get_channel(cid) if cid else None
+    if not ch:
+        await interaction.response.send_message("❌ Vorschlags-Kanal nicht gefunden.", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="💡 Neuer Community-Vorschlag",
+        description=text.strip()[:2000],
+        color=0x5865F2,
+    )
+    embed.set_author(
+        name=interaction.user.display_name,
+        icon_url=interaction.user.display_avatar.url if interaction.user.display_avatar else None,
+    )
+    embed.add_field(name="Status", value="🟡 Offen – stimmt unten ab!", inline=True)
+
+    try:
+        msg = await ch.send(embed=embed)
+        await msg.add_reaction("👍")
+        await msg.add_reaction("👎")
+        if s_cfg.get("auto_thread", True):
+            try:
+                await msg.create_thread(name=f"Diskussion: {text.strip()[:70]}")
+            except Exception:
+                pass
+        await interaction.response.send_message(f"✅ Dein Vorschlag wurde in {ch.mention} gepostet!", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Dem Bot fehlen Berechtigungen im Vorschlags-Kanal.", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Fehler beim Posten des Vorschlags: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="invites", description="Zeigt an, wie viele Mitglieder jemand eingeladen hat")
+@app_commands.describe(mitglied="Optional: Mitglied prüfen (Standard: du selbst)")
+async def slash_invites(interaction: discord.Interaction, mitglied: discord.Member = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    target = mitglied or interaction.user
+    gdata = get_guild_runtime_data(guild.id)
+    entry = gdata.get("invites", {}).get(str(target.id), {})
+    tracked = int(entry.get("count", 0))
+
+    live_uses = None
+    try:
+        invites = await guild.invites()
+        live_uses = sum(inv.uses or 0 for inv in invites if inv.inviter and inv.inviter.id == target.id)
+    except Exception:
+        pass
+
+    count_display = max(tracked, live_uses) if live_uses is not None else tracked
+    embed = discord.Embed(
+        title=f"📨 Einladungen von {target.display_name}",
+        description=f"{target.mention} hat bisher **{count_display}** Mitglied(er) auf **{guild.name}** eingeladen!",
+        color=0x5865F2,
+    )
+    await interaction.response.send_message(embed=embed)
+
+
+@bot.tree.command(name="remind", description="Erstellt eine persönliche Erinnerung nach X Minuten")
+@app_commands.describe(minuten="In wie vielen Minuten soll ich dich erinnern? (1–10080)", nachricht="Woran soll ich dich erinnern?")
+async def slash_remind(interaction: discord.Interaction, minuten: app_commands.Range[int, 1, 10080], nachricht: str):
+    await interaction.response.send_message(
+        f"⏰ Alles klar {interaction.user.mention}! Ich erinnere dich in **{minuten} Minute(n)** an: **{nachricht}**",
+        ephemeral=True,
+    )
+    channel = interaction.channel
+    user_mention = interaction.user.mention
+
+    async def _send_reminder():
+        try:
+            await asyncio.sleep(minuten * 60)
+            if channel:
+                embed = discord.Embed(
+                    title="⏰ Erinnerung!",
+                    description=nachricht,
+                    color=0x5865F2,
+                )
+                await channel.send(content=user_mention, embed=embed)
+        except Exception as ex:
+            print(f"⚠️ Fehler beim Senden einer Erinnerung: {ex}")
+
+    task = asyncio.create_task(_send_reminder())
+    active_giveaway_tasks.add(task)
+    task.add_done_callback(active_giveaway_tasks.discard)
+
+
+@bot.tree.command(name="afk", description="Setzt deinen AFK-Status (Bot antwortet automatisch bei Erwähnungen)")
+@app_commands.describe(grund="Optionaler Grund für deine Abwesenheit")
+async def slash_afk(interaction: discord.Interaction, grund: str = "Gerade nicht am Platz"):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    g_cfg = get_guild_config(guild.id)
+    afk_cfg = g_cfg.get("afk_settings", {"enabled": True})
+    if isinstance(afk_cfg, dict) and not afk_cfg.get("enabled", True):
+        await interaction.response.send_message("❌ Das AFK-System ist auf diesem Server deaktiviert.", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(guild.id)
+    gdata.setdefault("afk", {})[str(interaction.user.id)] = {
+        "reason": grund.strip()[:200] or "Gerade nicht am Platz",
+        "since": int(time.time()),
+        "name": interaction.user.display_name,
+    }
+    save_server_data()
+    await interaction.response.send_message(f"💤 {interaction.user.mention} ist jetzt **AFK**: {grund}")
+
+
+@bot.tree.command(name="help", description="Zeigt alle verfügbaren Bot-Befehle auf diesem Server an")
+async def slash_help(interaction: discord.Interaction):
+    guild = interaction.guild
+    g_cfg = get_guild_config(guild.id) if guild else default_guild_config()
+    prefix = g_cfg.get("prefix", "!")
+    custom_cmds = g_cfg.get("custom_commands", [])
+
+    embed = discord.Embed(
+        title="📘 Bot-Hilfe & Befehlsübersicht",
+        description="Hier sind alle aktiven Befehle auf diesem Server:",
+        color=0x5865F2,
+    )
+    embed.add_field(
+        name="🎵 Musik-Bot (YouTube & SoundCloud)",
+        value="`/play` • `/skip` • `/pause` • `/resume` • `/queue` • `/volume` • `/stop`",
+        inline=False,
+    )
+    embed.add_field(
+        name="🏆 Level & Community",
+        value="`/rank` • `/leaderboard` • `/mitglied-der-woche` • `/vorschlag` • `/invites`",
+        inline=False,
+    )
+    embed.add_field(
+        name="🛡️ Moderation & Hilfsprogramme",
+        value="`/warn` • `/warnings` • `/clearwarns` • `/remind` • `/afk` • `/help`",
+        inline=False,
+    )
+    if isinstance(custom_cmds, list) and custom_cmds:
+        triggers = ", ".join(f"`{prefix}{c.get('trigger')}`" for c in custom_cmds[:20] if isinstance(c, dict) and c.get("trigger"))
+        if triggers:
+            embed.add_field(name=f"⚡ Benutzerdefinierte Befehle ({prefix})", value=triggers, inline=False)
+
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
 # --- MULTI-SERVER MULTI-TWITCH MONITOR TASK ---
 @tasks.loop(seconds=60)
 async def check_twitch_live_status():
@@ -2014,6 +2748,109 @@ async def before_social_alerts_check():
     await bot.wait_until_ready()
 
 
+# --- STATISTIKKANÄLE & GEPLANTE ERINNERUNGEN (HINTERGRUND-TASKS) ---
+async def refresh_guild_stat_channels(guild):
+    g_cfg = get_guild_config(guild.id)
+    sc = g_cfg.get("stat_channels", {})
+    if not isinstance(sc, dict) or not sc.get("enabled"):
+        return
+
+    bot_count = sum(1 for m in guild.members if m.bot) if guild.members else 0
+    member_count = guild.member_count or len(guild.members)
+    channel_count = len(guild.channels)
+
+    targets = [
+        (sc.get("members_channel_id"), sc.get("members_template") or "👥 Mitglieder: {count}", member_count),
+        (sc.get("bots_channel_id"), sc.get("bots_template") or "🤖 Bots: {count}", bot_count),
+        (sc.get("channels_channel_id"), sc.get("channels_template") or "💬 Kanäle: {count}", channel_count),
+    ]
+
+    for ch_id_raw, tpl, val in targets:
+        cid = parse_int(ch_id_raw)
+        if not cid:
+            continue
+        ch = guild.get_channel(cid)
+        if not ch:
+            continue
+        desired_name = str(tpl).replace("{count}", str(val))[:100]
+        if ch.name != desired_name:
+            try:
+                await ch.edit(name=desired_name, reason="Statistikkanal aktualisiert")
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+
+
+@tasks.loop(minutes=10)
+async def update_stat_channels_loop():
+    for guild in list(bot.guilds):
+        try:
+            await refresh_guild_stat_channels(guild)
+        except Exception as e:
+            print(f"⚠️ Statistikkanal-Fehler auf '{guild.name}': {e}")
+
+
+@update_stat_channels_loop.before_loop
+async def before_stat_channels_loop():
+    await bot.wait_until_ready()
+
+
+@tasks.loop(minutes=5)
+async def check_scheduled_messages():
+    now = int(time.time())
+    dirty = False
+    for guild in list(bot.guilds):
+        g_cfg = get_guild_config(guild.id)
+        schedules = g_cfg.get("scheduled_messages", [])
+        if not isinstance(schedules, list) or not schedules:
+            continue
+
+        gdata = get_guild_runtime_data(guild.id)
+        last_sent_map = gdata.setdefault("scheduled_last_sent", {})
+
+        for item in schedules:
+            if not isinstance(item, dict):
+                continue
+            sid = str(item.get("id") or "")
+            cid = parse_int(item.get("channel_id"))
+            msg_text = str(item.get("message") or "").strip()
+            interval_hours = max(1, parse_int(item.get("interval_hours", 168)) or 168)
+            if not sid or not cid or not msg_text:
+                continue
+
+            last_sent = int(last_sent_map.get(sid, 0) or 0)
+            if last_sent == 0:
+                # Beim erstmaligen Anlegen erst nach Ablauf des Intervalls oder sofort? Setze Startzeitpunkt auf jetzt - (interval - 60s) nur bei explizitem Test, sonst normal nach Intervall
+                last_sent_map[sid] = now
+                dirty = True
+                continue
+
+            if (now - last_sent) >= interval_hours * 3600:
+                ch = guild.get_channel(cid)
+                if ch:
+                    try:
+                        await ch.send(msg_text.replace("{server}", guild.name))
+                        last_sent_map[sid] = now
+                        dirty = True
+                    except Exception as e:
+                        print(f"⚠️ Geplante Nachricht auf '{guild.name}' fehlgeschlagen: {e}")
+
+    if dirty:
+        save_server_data()
+
+
+@check_scheduled_messages.before_loop
+async def before_scheduled_messages():
+    await bot.wait_until_ready()
+
+
+async def sync_guild_invites_cache(guild):
+    try:
+        invites = await guild.invites()
+        guild_invites_cache[guild.id] = {inv.code: (inv.uses or 0) for inv in invites}
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+
+
 # --- DASHBOARD API SERVER ---
 async def handle_bot_info(request):
     if request.method == "OPTIONS":
@@ -2056,31 +2893,118 @@ async def handle_guild_data(request):
     channels = [{"id": str(c.id), "name": c.name} for c in guild.text_channels]
     channels.sort(key=lambda x: x["name"].lower())
 
+    voice_channels = [{"id": str(c.id), "name": c.name} for c in guild.voice_channels]
+    voice_channels.sort(key=lambda x: x["name"].lower())
+
     roles = [
         {"id": str(r.id), "name": r.name}
         for r in reversed(guild.roles)
         if r.name != "@everyone"
     ]
 
+    emojis = [
+        {
+            "id": str(e.id),
+            "name": e.name,
+            "animated": bool(e.animated),
+            "url": str(e.url),
+            "code": f"<{'a' if e.animated else ''}:{e.name}:{e.id}>",
+        }
+        for e in guild.emojis
+    ]
+
     g_cfg = get_guild_config(guild.id)
     saved_config = {
+        "prefix": g_cfg.get("prefix", "!"),
         "twitch_monitors": g_cfg.get("twitch_monitors", []),
         "social_alerts": g_cfg.get("social_alerts", []),
         "welcome": g_cfg.get("welcome", {}),
+        "goodbye": g_cfg.get("goodbye", {}),
         "tickets": g_cfg.get("tickets", {}),
         "reaction_roles": g_cfg.get("reaction_roles", []),
         "blocked_words": g_cfg.get("blocked_words", []),
+        "automod_settings": g_cfg.get("automod_settings", {"block_links": False, "block_caps": False}),
+        "levels": g_cfg.get("levels", {}),
+        "starboard": g_cfg.get("starboard", {}),
+        "honeypot": g_cfg.get("honeypot", {}),
+        "member_of_week": g_cfg.get("member_of_week", {}),
+        "custom_commands": g_cfg.get("custom_commands", []),
+        "warnings_config": g_cfg.get("warnings_config", {}),
+        "suggestions": g_cfg.get("suggestions", {}),
+        "invite_tracker": g_cfg.get("invite_tracker", {}),
+        "temp_voice": g_cfg.get("temp_voice", {}),
+        "stat_channels": g_cfg.get("stat_channels", {}),
+        "scheduled_messages": g_cfg.get("scheduled_messages", []),
+        "afk_settings": g_cfg.get("afk_settings", {"enabled": True}),
     }
 
     return json_response(
         {
             "bot_in_guild": True,
             "guild_name": guild.name,
+            "member_count": guild.member_count,
+            "bot_nickname": guild.me.nick or "" if guild.me else "",
             "channels": channels,
+            "voice_channels": voice_channels,
             "roles": roles,
+            "emojis": emojis,
             "config": saved_config,
         }
     )
+
+
+async def handle_guild_leaderboard(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+
+    guild_id_int = parse_int(request.match_info.get("guild_id"))
+    if not guild_id_int:
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+
+    auth_err = await verify_guild_access(request, str(guild_id_int))
+    if auth_err:
+        return auth_err
+
+    guild = bot.get_guild(guild_id_int)
+    if not guild:
+        return json_response({"error": "Bot ist nicht auf diesem Server."}, status=404)
+
+    gdata = get_guild_runtime_data(guild.id)
+    levels_map = gdata.get("levels", {})
+    sorted_xp = sorted(levels_map.items(), key=lambda kv: int(kv[1].get("xp", 0)), reverse=True)[:25]
+    leaderboard = []
+    for idx, (uid, info) in enumerate(sorted_xp, start=1):
+        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        xp = int(info.get("xp", 0))
+        leaderboard.append(
+            {
+                "rank": idx,
+                "user_id": uid,
+                "name": member.display_name if member else info.get("name", f"User {uid}"),
+                "avatar": str(member.display_avatar.url) if member and member.display_avatar else "",
+                "xp": xp,
+                "level": calc_level_from_xp(xp),
+                "messages": int(info.get("messages", 0)),
+            }
+        )
+
+    week_key = current_iso_week_key()
+    weekly_bucket = gdata.get("weekly", {}).get(week_key, {})
+    sorted_weekly = sorted(weekly_bucket.items(), key=lambda kv: int(kv[1].get("messages", 0)), reverse=True)[:10]
+    weekly_top = []
+    for idx, (uid, info) in enumerate(sorted_weekly, start=1):
+        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        weekly_top.append(
+            {
+                "rank": idx,
+                "user_id": uid,
+                "name": member.display_name if member else info.get("name", f"User {uid}"),
+                "avatar": str(member.display_avatar.url) if member and member.display_avatar else "",
+                "messages": int(info.get("messages", 0)),
+            }
+        )
+
+    return json_response({"week": week_key, "leaderboard": leaderboard, "weekly_top": weekly_top})
 
 
 async def handle_send_message(request):
@@ -2511,7 +3435,514 @@ async def handle_save_automod(request):
     if not await save_guild_section(guild.id, "blocked_words", cleaned_words):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    print(f"🛡️ Auto-Mod Blacklist für Server '{guild.name}' aktualisiert: {len(cleaned_words)} Wörter")
+    if isinstance(data.get("automod_settings"), dict):
+        am = data["automod_settings"]
+        am_cfg = {
+            "block_links": bool(am.get("block_links", False)),
+            "block_caps": bool(am.get("block_caps", False)),
+        }
+        if not await save_guild_section(guild.id, "automod_settings", am_cfg):
+            return json_response({"error": "Fehler beim Speichern der Auto-Mod-Regeln."}, status=500)
+
+    print(f"🛡️ Auto-Mod für Server '{guild.name}' aktualisiert: {len(cleaned_words)} Wörter")
+    return json_response({"success": True})
+
+
+async def handle_save_settings(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    prefix = str(data.get("prefix", "!") or "!").strip()[:5] or "!"
+    if not await save_guild_section(guild.id, "prefix", prefix):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"⚙️ Server-Prefix für '{guild.name}' auf '{prefix}' gesetzt.")
+    return json_response({"success": True, "prefix": prefix})
+
+
+async def handle_save_personalizer(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    nickname = str(data.get("nickname", "") or "").strip()[:32]
+    try:
+        if guild.me:
+            await guild.me.edit(nick=nickname or None, reason="Bot Personalizer im Dashboard")
+        return json_response({"success": True, "nickname": nickname})
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlt die Berechtigung 'Nickname ändern' auf diesem Server."}, status=403)
+    except Exception as e:
+        return json_response({"error": str(e)}, status=500)
+
+
+async def handle_save_goodbye(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id_str = str(data.get("channel_id", "") or "").strip()
+    if channel_id_str:
+        cid = parse_int(channel_id_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Abschieds-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    goodbye_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": channel_id_str,
+        "title": str(data.get("title", "👋 Auf Wiedersehen!") or "👋 Auf Wiedersehen!"),
+        "message": str(
+            data.get("message", "{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.")
+            or "{user} hat **{server}** verlassen."
+        ),
+        "color": color_to_hex(data.get("color", "#ED4245"), default="#ED4245"),
+    }
+    if not await save_guild_section(guild.id, "goodbye", goodbye_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"👋 Abschieds-Einstellungen für '{guild.name}' gespeichert.")
+    return json_response({"success": True})
+
+
+async def handle_save_levels(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id_str = str(data.get("channel_id", "") or "").strip()
+    if channel_id_str:
+        cid = parse_int(channel_id_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Level-Up-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    xp_per_msg = parse_int(data.get("xp_per_message", 15)) or 15
+    xp_per_msg = max(5, min(100, xp_per_msg))
+
+    raw_rewards = data.get("role_rewards", [])
+    cleaned_rewards = []
+    if isinstance(raw_rewards, list):
+        for r in raw_rewards:
+            if not isinstance(r, dict):
+                continue
+            lvl = parse_int(r.get("level"))
+            rid = parse_int(r.get("role_id"))
+            if not lvl or lvl < 1 or not rid:
+                continue
+            role = guild.get_role(rid)
+            if not role:
+                return json_response({"error": f"Rolle {rid} gehört nicht zu Server '{guild.name}'."}, status=400)
+            cleaned_rewards.append({"level": lvl, "role_id": str(rid), "role_name": role.name})
+        cleaned_rewards.sort(key=lambda x: x["level"])
+
+    levels_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": channel_id_str,
+        "message": str(
+            data.get("message", "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!")
+            or "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!"
+        ),
+        "xp_per_message": xp_per_msg,
+        "role_rewards": cleaned_rewards,
+    }
+    if not await save_guild_section(guild.id, "levels", levels_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"⭐ Level-System für '{guild.name}' gespeichert (aktiv={levels_cfg['enabled']}).")
+    return json_response({"success": True})
+
+
+async def handle_save_starboard(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id_str = str(data.get("channel_id", "") or "").strip()
+    if channel_id_str:
+        cid = parse_int(channel_id_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Starboard-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    threshold = parse_int(data.get("threshold", 3)) or 3
+    threshold = max(1, min(50, threshold))
+    emoji = str(data.get("emoji", "⭐") or "⭐").strip() or "⭐"
+
+    sb_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": channel_id_str,
+        "emoji": emoji,
+        "threshold": threshold,
+    }
+    if not await save_guild_section(guild.id, "starboard", sb_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"⭐ Starboard für '{guild.name}' gespeichert.")
+    return json_response({"success": True})
+
+
+async def handle_save_honeypot(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id_str = str(data.get("channel_id", "") or "").strip()
+    if channel_id_str:
+        cid = parse_int(channel_id_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Honeypot-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    log_channel_id = str(data.get("log_channel_id", "") or "").strip()
+    if log_channel_id:
+        lcid = parse_int(log_channel_id)
+        if not lcid or not await fetch_guild_text_channel(guild, lcid):
+            return json_response({"error": "Log-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    action = str(data.get("action", "timeout") or "timeout").strip().lower()
+    if action not in ("timeout", "kick", "ban"):
+        action = "timeout"
+
+    hp_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": channel_id_str,
+        "action": action,
+        "log_channel_id": log_channel_id,
+    }
+    if not await save_guild_section(guild.id, "honeypot", hp_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"🍯 Honeypot-Schutz für '{guild.name}' gespeichert (Aktion={action}).")
+    return json_response({"success": True})
+
+
+async def handle_save_member_of_week(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id_str = str(data.get("channel_id", "") or "").strip()
+    if channel_id_str:
+        cid = parse_int(channel_id_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Ankündigungs-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    role_id_str = str(data.get("role_id", "") or "").strip()
+    if role_id_str:
+        rid = parse_int(role_id_str)
+        if not rid or not guild.get_role(rid):
+            return json_response({"error": "Belohnungsrolle gehört nicht zu diesem Server."}, status=400)
+
+    mow_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": channel_id_str,
+        "role_id": role_id_str,
+    }
+    if not await save_guild_section(guild.id, "member_of_week", mow_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"🌟 Mitglied-der-Woche für '{guild.name}' gespeichert.")
+    return json_response({"success": True})
+
+
+async def handle_guild_warnings(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    guild_id_int = parse_int(request.match_info.get("guild_id"))
+    if not guild_id_int:
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+    auth_err = await verify_guild_access(request, str(guild_id_int))
+    if auth_err:
+        return auth_err
+    guild = bot.get_guild(guild_id_int)
+    if not guild:
+        return json_response({"error": "Bot ist nicht auf diesem Server."}, status=404)
+
+    gdata = get_guild_runtime_data(guild.id)
+    warns_map = gdata.get("warnings", {})
+    entries = []
+    for uid, wlist in warns_map.items():
+        if not isinstance(wlist, list) or not wlist:
+            continue
+        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        uname = member.display_name if member else wlist[-1].get("user_name", f"User {uid}")
+        for w in wlist:
+            entries.append(
+                {
+                    "user_id": uid,
+                    "user_name": uname,
+                    "reason": w.get("reason", ""),
+                    "mod": w.get("mod", ""),
+                    "at": int(w.get("at", 0) or 0),
+                }
+            )
+    entries.sort(key=lambda x: x["at"], reverse=True)
+    return json_response({"warnings": entries[:50]})
+
+
+async def handle_save_custom_commands(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    raw = data.get("custom_commands", [])
+    if not isinstance(raw, list):
+        return json_response({"error": "custom_commands muss eine Liste sein."}, status=400)
+
+    cleaned = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        trigger = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!/")
+        response_text = str(item.get("response", "") or "").strip()
+        if not trigger or not response_text or trigger in seen:
+            continue
+        seen.add(trigger)
+        cleaned.append(
+            {
+                "trigger": trigger[:32],
+                "response": response_text[:1800],
+                "as_embed": bool(item.get("as_embed", False)),
+                "color": color_to_hex(item.get("color", "#5865F2"), default="#5865F2"),
+            }
+        )
+    if not await save_guild_section(guild.id, "custom_commands", cleaned):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    print(f"⚡ Benutzerdefinierte Befehle für '{guild.name}' gespeichert: {len(cleaned)}")
+    return json_response({"success": True, "custom_commands": cleaned})
+
+
+async def handle_save_warnings_config(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    log_cid = str(data.get("log_channel_id", "") or "").strip()
+    if log_cid:
+        cid = parse_int(log_cid)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Warn-Log-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    action = str(data.get("auto_action", "none") or "none").lower()
+    if action not in ("none", "timeout_1h", "timeout_24h", "kick"):
+        action = "none"
+    threshold = max(1, min(20, parse_int(data.get("threshold", 3)) or 3))
+
+    cfg_obj = {"log_channel_id": log_cid, "auto_action": action, "threshold": threshold}
+    if not await save_guild_section(guild.id, "warnings_config", cfg_obj):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True})
+
+
+async def handle_save_suggestions(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid_str = str(data.get("channel_id", "") or "").strip()
+    if cid_str:
+        cid = parse_int(cid_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Vorschlags-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    s_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": cid_str,
+        "auto_thread": bool(data.get("auto_thread", True)),
+    }
+    if not await save_guild_section(guild.id, "suggestions", s_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True})
+
+
+async def handle_save_invites(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid_str = str(data.get("channel_id", "") or "").strip()
+    if cid_str:
+        cid = parse_int(cid_str)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Einladungs-Log-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    inv_cfg = {"enabled": bool(data.get("enabled", False)), "channel_id": cid_str}
+    if not await save_guild_section(guild.id, "invite_tracker", inv_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    if inv_cfg["enabled"]:
+        await sync_guild_invites_cache(guild)
+    return json_response({"success": True})
+
+
+async def handle_save_temp_voice(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    hub_str = str(data.get("hub_channel_id", "") or "").strip()
+    if hub_str:
+        hid = parse_int(hub_str)
+        hub_ch = guild.get_channel(hid) if hid else None
+        if not hub_ch or not isinstance(hub_ch, discord.VoiceChannel):
+            return json_response({"error": "Bitte wähle einen gültigen Sprachkanal dieses Servers aus."}, status=400)
+
+    user_limit = parse_int(data.get("user_limit", 0))
+    if user_limit is None or user_limit < 0:
+        user_limit = 0
+    user_limit = min(99, user_limit)
+
+    tv_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "hub_channel_id": hub_str,
+        "name_template": str(data.get("name_template", "🔊 {user}s Kanal") or "🔊 {user}s Kanal")[:80],
+        "user_limit": user_limit,
+    }
+    if not await save_guild_section(guild.id, "temp_voice", tv_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True})
+
+
+async def handle_save_stat_channels(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    for field in ("members_channel_id", "bots_channel_id", "channels_channel_id"):
+        cid_str = str(data.get(field, "") or "").strip()
+        if cid_str:
+            cid = parse_int(cid_str)
+            if not cid or not guild.get_channel(cid):
+                return json_response({"error": f"Kanal in '{field}' gehört nicht zu diesem Server."}, status=400)
+
+    sc_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "members_channel_id": str(data.get("members_channel_id", "") or "").strip(),
+        "members_template": str(data.get("members_template", "👥 Mitglieder: {count}") or "👥 Mitglieder: {count}")[:80],
+        "bots_channel_id": str(data.get("bots_channel_id", "") or "").strip(),
+        "bots_template": str(data.get("bots_template", "🤖 Bots: {count}") or "🤖 Bots: {count}")[:80],
+        "channels_channel_id": str(data.get("channels_channel_id", "") or "").strip(),
+        "channels_template": str(data.get("channels_template", "💬 Kanäle: {count}") or "💬 Kanäle: {count}")[:80],
+    }
+    if not await save_guild_section(guild.id, "stat_channels", sc_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    if sc_cfg["enabled"]:
+        await refresh_guild_stat_channels(guild)
+    return json_response({"success": True})
+
+
+async def handle_save_reminders(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    raw = data.get("scheduled_messages", [])
+    if not isinstance(raw, list):
+        return json_response({"error": "scheduled_messages muss eine Liste sein."}, status=400)
+
+    cleaned = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        cid = parse_int(item.get("channel_id"))
+        msg_text = str(item.get("message", "") or "").strip()
+        interval_hours = max(1, min(720, parse_int(item.get("interval_hours", 168)) or 168))
+        if not cid or not msg_text:
+            continue
+        ch = await fetch_guild_text_channel(guild, cid)
+        if not ch:
+            return json_response({"error": f"Kanal {cid} gehört nicht zu diesem Server."}, status=400)
+        sid = str(item.get("id") or hashlib.sha1(f"{cid}:{msg_text}:{interval_hours}".encode("utf-8")).hexdigest()[:10])
+        cleaned.append(
+            {
+                "id": sid,
+                "channel_id": str(cid),
+                "channel_name": ch.name,
+                "message": msg_text[:1800],
+                "interval_hours": interval_hours,
+            }
+        )
+
+    if not await save_guild_section(guild.id, "scheduled_messages", cleaned):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True, "scheduled_messages": cleaned})
+
+
+async def handle_save_afk(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    afk_cfg = {"enabled": bool(data.get("enabled", True))}
+    if not await save_guild_section(guild.id, "afk_settings", afk_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
     return json_response({"success": True})
 
 
@@ -2662,6 +4093,10 @@ async def start_api_server():
     # Basis-Routen (per Discord OAuth pro Server geschützt)
     app.router.add_route("GET", "/api/guild/{guild_id}", handle_guild_data)
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}", handle_guild_data)
+    app.router.add_route("GET", "/api/guild/{guild_id}/leaderboard", handle_guild_leaderboard)
+    app.router.add_route("OPTIONS", "/api/guild/{guild_id}/leaderboard", handle_guild_leaderboard)
+    app.router.add_route("GET", "/api/guild/{guild_id}/warnings", handle_guild_warnings)
+    app.router.add_route("OPTIONS", "/api/guild/{guild_id}/warnings", handle_guild_warnings)
     app.router.add_route("POST", "/api/send-message", handle_send_message)
     app.router.add_route("OPTIONS", "/api/send-message", handle_send_message)
     app.router.add_route("POST", "/api/send-poll", handle_send_poll)
@@ -2674,12 +4109,42 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/social-alerts/save", handle_save_social_alerts)
     app.router.add_route("POST", "/api/welcome/save", handle_save_welcome)
     app.router.add_route("OPTIONS", "/api/welcome/save", handle_save_welcome)
+    app.router.add_route("POST", "/api/goodbye/save", handle_save_goodbye)
+    app.router.add_route("OPTIONS", "/api/goodbye/save", handle_save_goodbye)
     app.router.add_route("POST", "/api/tickets/save", handle_save_tickets)
     app.router.add_route("OPTIONS", "/api/tickets/save", handle_save_tickets)
     app.router.add_route("POST", "/api/reaction-roles/save", handle_save_reaction_roles)
     app.router.add_route("OPTIONS", "/api/reaction-roles/save", handle_save_reaction_roles)
     app.router.add_route("POST", "/api/automod/save", handle_save_automod)
     app.router.add_route("OPTIONS", "/api/automod/save", handle_save_automod)
+    app.router.add_route("POST", "/api/settings/save", handle_save_settings)
+    app.router.add_route("OPTIONS", "/api/settings/save", handle_save_settings)
+    app.router.add_route("POST", "/api/personalizer/save", handle_save_personalizer)
+    app.router.add_route("OPTIONS", "/api/personalizer/save", handle_save_personalizer)
+    app.router.add_route("POST", "/api/levels/save", handle_save_levels)
+    app.router.add_route("OPTIONS", "/api/levels/save", handle_save_levels)
+    app.router.add_route("POST", "/api/starboard/save", handle_save_starboard)
+    app.router.add_route("OPTIONS", "/api/starboard/save", handle_save_starboard)
+    app.router.add_route("POST", "/api/honeypot/save", handle_save_honeypot)
+    app.router.add_route("OPTIONS", "/api/honeypot/save", handle_save_honeypot)
+    app.router.add_route("POST", "/api/member-of-week/save", handle_save_member_of_week)
+    app.router.add_route("OPTIONS", "/api/member-of-week/save", handle_save_member_of_week)
+    app.router.add_route("POST", "/api/custom-commands/save", handle_save_custom_commands)
+    app.router.add_route("OPTIONS", "/api/custom-commands/save", handle_save_custom_commands)
+    app.router.add_route("POST", "/api/warnings/save", handle_save_warnings_config)
+    app.router.add_route("OPTIONS", "/api/warnings/save", handle_save_warnings_config)
+    app.router.add_route("POST", "/api/suggestions/save", handle_save_suggestions)
+    app.router.add_route("OPTIONS", "/api/suggestions/save", handle_save_suggestions)
+    app.router.add_route("POST", "/api/invites/save", handle_save_invites)
+    app.router.add_route("OPTIONS", "/api/invites/save", handle_save_invites)
+    app.router.add_route("POST", "/api/temp-voice/save", handle_save_temp_voice)
+    app.router.add_route("OPTIONS", "/api/temp-voice/save", handle_save_temp_voice)
+    app.router.add_route("POST", "/api/stat-channels/save", handle_save_stat_channels)
+    app.router.add_route("OPTIONS", "/api/stat-channels/save", handle_save_stat_channels)
+    app.router.add_route("POST", "/api/reminders/save", handle_save_reminders)
+    app.router.add_route("OPTIONS", "/api/reminders/save", handle_save_reminders)
+    app.router.add_route("POST", "/api/afk/save", handle_save_afk)
+    app.router.add_route("OPTIONS", "/api/afk/save", handle_save_afk)
 
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)
@@ -2712,6 +4177,27 @@ async def on_ready():
         check_twitch_live_status.start()
     if not check_social_alerts.is_running():
         check_social_alerts.start()
+    if not check_github_auto_update.is_running():
+        check_github_auto_update.start()
+    if not update_stat_channels_loop.is_running():
+        update_stat_channels_loop.start()
+    if not check_scheduled_messages.is_running():
+        check_scheduled_messages.start()
+
+    for g in list(bot.guilds):
+        await sync_guild_invites_cache(g)
+
+
+@bot.event
+async def on_invite_create(invite):
+    if invite.guild:
+        await sync_guild_invites_cache(invite.guild)
+
+
+@bot.event
+async def on_invite_delete(invite):
+    if invite.guild:
+        await sync_guild_invites_cache(invite.guild)
 
 
 @bot.event
@@ -2753,6 +4239,51 @@ async def on_voice_state_update(member, before, after):
                 except Exception:
                     pass
 
+    # Temporäre Sprachkanäle (Join-to-Create)
+    if not member.bot:
+        g_cfg = get_guild_config(guild.id)
+        tv_cfg = g_cfg.get("temp_voice", {}) if isinstance(g_cfg.get("temp_voice"), dict) else {}
+        gdata = get_guild_runtime_data(guild.id)
+        temp_ids = gdata.setdefault("temp_voice_ids", [])
+
+        # 1) Nutzer betritt Hub-Kanal -> eigenen temporären Kanal erstellen & verschieben
+        if tv_cfg.get("enabled") and after.channel:
+            hub_id = parse_int(tv_cfg.get("hub_channel_id"))
+            if hub_id and after.channel.id == hub_id:
+                tpl = str(tv_cfg.get("name_template") or "🔊 {user}s Kanal")
+                ch_name = tpl.replace("{user}", member.display_name)[:90]
+                user_limit = max(0, min(99, parse_int(tv_cfg.get("user_limit", 0)) or 0))
+                overwrites = {
+                    member: discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True, speak=True),
+                    guild.me: discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True),
+                }
+                try:
+                    new_vc = await guild.create_voice_channel(
+                        name=ch_name,
+                        category=after.channel.category,
+                        user_limit=user_limit,
+                        overwrites=overwrites,
+                        reason=f"Temporärer Kanal für {member.display_name}",
+                    )
+                    temp_ids.append(str(new_vc.id))
+                    save_server_data()
+                    await member.move_to(new_vc)
+                except Exception as tv_err:
+                    print(f"⚠️ Temporärer Sprachkanal fehlgeschlagen auf '{guild.name}': {tv_err}")
+
+        # 2) Nutzer verlässt einen temporären Kanal -> wenn leer, löschen!
+        if before.channel and str(before.channel.id) in temp_ids:
+            if len(before.channel.members) == 0:
+                try:
+                    await before.channel.delete(reason="Temporärer Sprachkanal ist leer")
+                except Exception:
+                    pass
+                try:
+                    temp_ids.remove(str(before.channel.id))
+                    save_server_data()
+                except ValueError:
+                    pass
+
 
 # Rückwärtskompatibilität für bereits vor dem Update geöffnete Tickets mit custom_id="close_<channel_id>"
 @bot.event
@@ -2763,37 +4294,251 @@ async def on_interaction(interaction: discord.Interaction):
             await close_ticket_channel(interaction)
 
 
-# Auto-Moderation: Wortfilter pro Server
+# Auto-Moderation, Honeypot, XP/Level-System & Wöchentliche Aktivität pro Server
 @bot.event
 async def on_message(message):
     if message.author.bot or not message.guild:
         return
 
     g_cfg = get_guild_config(message.guild.id)
-    blocked = g_cfg.get("blocked_words", [])
-    msg_lower = message.content.lower()
 
+    # 1) Honeypot-Spamschutz (Admins ausgenommen, damit Einrichtung sicher bleibt)
+    hp_cfg = g_cfg.get("honeypot", {})
+    if isinstance(hp_cfg, dict) and hp_cfg.get("enabled") and hp_cfg.get("channel_id"):
+        hp_cid = parse_int(hp_cfg.get("channel_id"))
+        if hp_cid and message.channel.id == hp_cid:
+            is_admin = bool(getattr(message.author, "guild_permissions", None) and message.author.guild_permissions.administrator)
+            if not is_admin:
+                try:
+                    await message.delete()
+                except Exception:
+                    pass
+
+                action = str(hp_cfg.get("action", "timeout")).lower()
+                action_result = "Nachricht gelöscht"
+                try:
+                    if action == "ban":
+                        await message.author.ban(reason="Honeypot-Spamschutz ausgelöst", delete_message_days=1)
+                        action_result = "Gebannt"
+                    elif action == "kick":
+                        await message.author.kick(reason="Honeypot-Spamschutz ausgelöst")
+                        action_result = "Gekickt"
+                    else:
+                        await message.author.timeout(timedelta(hours=24), reason="Honeypot-Spamschutz ausgelöst")
+                        action_result = "24h Timeout"
+                except discord.Forbidden:
+                    action_result = f"Aktion '{action}' fehlgeschlagen (fehlende Rechte)"
+                except Exception as hp_err:
+                    action_result = f"Fehler: {hp_err}"
+
+                log_cid = parse_int(hp_cfg.get("log_channel_id"))
+                if log_cid:
+                    log_ch = message.guild.get_channel(log_cid)
+                    if log_ch:
+                        try:
+                            embed = discord.Embed(
+                                title="🍯 Honeypot-Spamschutz ausgelöst!",
+                                description=(
+                                    f"**Nutzer:** {message.author.mention} (`{message.author.id}`)\n"
+                                    f"**Kanal:** {message.channel.mention}\n"
+                                    f"**Aktion:** {action_result}\n"
+                                    f"**Nachricht:** ```{(message.content or '(leer)')[:300]}```"
+                                ),
+                                color=0xED4245,
+                            )
+                            await log_ch.send(embed=embed)
+                        except Exception:
+                            pass
+                return
+
+    # 2) Auto-Moderation: Wortfilter + Anti-Link + Anti-Caps
+    blocked = g_cfg.get("blocked_words", [])
+    am_cfg = g_cfg.get("automod_settings", {}) if isinstance(g_cfg.get("automod_settings"), dict) else {}
+    msg_content = message.content or ""
+    msg_lower = msg_content.lower()
+
+    violated_reason = None
     for word in blocked:
         if word and word in msg_lower:
+            violated_reason = "ein unerlaubtes Wort"
+            break
+
+    if not violated_reason and am_cfg.get("block_links") and LINK_PATTERN.search(msg_content):
+        is_mod = bool(getattr(message.author, "guild_permissions", None) and message.author.guild_permissions.manage_messages)
+        if not is_mod:
+            violated_reason = "einen unerlaubten Link"
+
+    if not violated_reason and am_cfg.get("block_caps"):
+        letters = [c for c in msg_content if c.isalpha()]
+        if len(letters) >= 12:
+            upper_ratio = sum(1 for c in letters if c.isupper()) / len(letters)
+            if upper_ratio >= 0.75:
+                is_mod = bool(getattr(message.author, "guild_permissions", None) and message.author.guild_permissions.manage_messages)
+                if not is_mod:
+                    violated_reason = "zu viele Großbuchstaben (Caps-Spam)"
+
+    if violated_reason:
+        try:
+            await message.delete()
+            warn = await message.channel.send(
+                f"⚠️ {message.author.mention}, deine Nachricht enthielt {violated_reason} und wurde entfernt."
+            )
+            await asyncio.sleep(4)
             try:
-                await message.delete()
-                warn = await message.channel.send(
-                    f"⚠️ {message.author.mention}, deine Nachricht enthielt ein unerlaubtes Wort und wurde entfernt."
-                )
-                await asyncio.sleep(4)
+                await warn.delete()
+            except (discord.NotFound, discord.Forbidden):
+                pass
+            return
+        except discord.Forbidden:
+            print(f"❌ Fehlende Berechtigung zum Löschen von Nachrichten auf Server '{message.guild.name}'!")
+        except discord.NotFound:
+            return
+        except Exception as e:
+            print(f"❌ Fehler bei Auto-Mod auf Server '{message.guild.name}': {e}")
+
+    # 3) XP / Level-System & Wöchentliche Aktivität
+    levels_cfg = g_cfg.get("levels", {}) if isinstance(g_cfg.get("levels"), dict) else {}
+    mow_cfg = g_cfg.get("member_of_week", {}) if isinstance(g_cfg.get("member_of_week"), dict) else {}
+    data_dirty = False
+
+    if mow_cfg.get("enabled") or levels_cfg.get("enabled"):
+        gdata = get_guild_runtime_data(message.guild.id)
+        uid = str(message.author.id)
+
+        # Wöchentliche Aktivität zählen (automatisch nach Kalenderwoche gruppiert)
+        if mow_cfg.get("enabled"):
+            week_key = current_iso_week_key()
+            weekly_all = gdata.setdefault("weekly", {})
+            # Maximal die letzten 4 Wochen behalten
+            if len(weekly_all) > 4:
+                for old_wk in sorted(weekly_all.keys())[:-4]:
+                    weekly_all.pop(old_wk, None)
+            wk_bucket = weekly_all.setdefault(week_key, {})
+            u_wk = wk_bucket.setdefault(uid, {"messages": 0, "name": message.author.display_name})
+            u_wk["messages"] = int(u_wk.get("messages", 0)) + 1
+            u_wk["name"] = message.author.display_name
+            data_dirty = True
+
+        # XP mit 60-Sekunden-Cooldown vergeben
+        if levels_cfg.get("enabled"):
+            cd_key = (message.guild.id, message.author.id)
+            now_ts = time.time()
+            if now_ts - xp_cooldowns.get(cd_key, 0) >= 60:
+                xp_cooldowns[cd_key] = now_ts
+                base_xp = parse_int(levels_cfg.get("xp_per_message", 15)) or 15
+                gained = max(5, base_xp) + random.randint(0, 5)
+                levels_map = gdata.setdefault("levels", {})
+                u_lvl = levels_map.setdefault(uid, {"xp": 0, "level": 0, "messages": 0, "name": message.author.display_name})
+                old_level = calc_level_from_xp(int(u_lvl.get("xp", 0)))
+                new_xp = int(u_lvl.get("xp", 0)) + gained
+                new_level = calc_level_from_xp(new_xp)
+                u_lvl["xp"] = new_xp
+                u_lvl["level"] = new_level
+                u_lvl["messages"] = int(u_lvl.get("messages", 0)) + 1
+                u_lvl["name"] = message.author.display_name
+                data_dirty = True
+
+                if new_level > old_level:
+                    # Level-Up Nachricht senden
+                    lvl_tpl = levels_cfg.get("message") or "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!"
+                    lvl_text = (
+                        lvl_tpl
+                        .replace("{user}", message.author.mention)
+                        .replace("{level}", str(new_level))
+                        .replace("{xp}", str(new_xp))
+                        .replace("{server}", message.guild.name)
+                    )
+                    target_cid = parse_int(levels_cfg.get("channel_id"))
+                    target_ch = message.guild.get_channel(target_cid) if target_cid else message.channel
+                    if target_ch:
+                        try:
+                            await target_ch.send(lvl_text)
+                        except Exception:
+                            pass
+
+                    # Rollen-Belohnungen prüfen
+                    for reward in levels_cfg.get("role_rewards", []):
+                        if not isinstance(reward, dict):
+                            continue
+                        if parse_int(reward.get("level")) == new_level:
+                            r_id = parse_int(reward.get("role_id"))
+                            role = message.guild.get_role(r_id) if r_id else None
+                            if role and role not in message.author.roles:
+                                try:
+                                    await message.author.add_roles(role, reason=f"Level {new_level} Belohnung")
+                                except Exception:
+                                    pass
+
+    if data_dirty:
+        save_server_data()
+
+    # 4) AFK-Status prüfen (Rückkehr & Erwähnungen)
+    afk_cfg = g_cfg.get("afk_settings", {"enabled": True})
+    if not isinstance(afk_cfg, dict) or afk_cfg.get("enabled", True):
+        gdata_afk = get_guild_runtime_data(message.guild.id)
+        afk_map = gdata_afk.setdefault("afk", {})
+        author_uid = str(message.author.id)
+        if author_uid in afk_map:
+            since = int(afk_map[author_uid].get("since", 0) or 0)
+            if int(time.time()) - since >= 5:
+                afk_map.pop(author_uid, None)
+                save_server_data()
                 try:
-                    await warn.delete()
-                except (discord.NotFound, discord.Forbidden):
+                    back_msg = await message.channel.send(f"👋 Willkommen zurück {message.author.mention}, dein AFK-Status wurde entfernt!")
+                    await asyncio.sleep(5)
+                    await back_msg.delete()
+                except Exception:
                     pass
-                return
-            except discord.Forbidden:
-                print(f"❌ Fehlende Berechtigung zum Löschen von Nachrichten auf Server '{message.guild.name}'!")
-                break
-            except discord.NotFound:
-                return
-            except Exception as e:
-                print(f"❌ Fehler bei Auto-Mod auf Server '{message.guild.name}': {e}")
-                break
+
+        for mentioned in message.mentions[:3]:
+            if mentioned.bot or mentioned.id == message.author.id:
+                continue
+            m_afk = afk_map.get(str(mentioned.id))
+            if m_afk:
+                try:
+                    await message.channel.send(
+                        f"💤 **{mentioned.display_name}** ist aktuell AFK: _{m_afk.get('reason', 'Abwesend')}_",
+                        delete_after=10,
+                    )
+                except Exception:
+                    pass
+
+    # 5) Vorschlagsbox Auto-Reaktionen, wenn direkt im Vorschlagskanal geschrieben wird
+    s_cfg = g_cfg.get("suggestions", {})
+    if isinstance(s_cfg, dict) and s_cfg.get("enabled") and s_cfg.get("channel_id"):
+        scid = parse_int(s_cfg.get("channel_id"))
+        if scid and message.channel.id == scid:
+            try:
+                await message.add_reaction("👍")
+                await message.add_reaction("👎")
+            except Exception:
+                pass
+
+    # 6) Benutzerdefinierte Befehle (!befehl pro Server)
+    prefix = str(g_cfg.get("prefix", "!") or "!")
+    if msg_content.startswith(prefix):
+        typed = msg_content[len(prefix):].strip().split(" ", 1)[0].lower()
+        if typed:
+            for ccmd in g_cfg.get("custom_commands", []):
+                if isinstance(ccmd, dict) and str(ccmd.get("trigger", "")).lower() == typed:
+                    reply_text = (
+                        str(ccmd.get("response", ""))
+                        .replace("{user}", message.author.mention)
+                        .replace("{server}", message.guild.name)
+                        .replace("{count}", str(message.guild.member_count))
+                    )
+                    try:
+                        if ccmd.get("as_embed"):
+                            emb = discord.Embed(
+                                description=reply_text,
+                                color=parse_color(ccmd.get("color", "#5865F2")),
+                            )
+                            await message.channel.send(embed=emb)
+                        else:
+                            await message.channel.send(reply_text)
+                    except Exception:
+                        pass
+                    return
 
     await bot.process_commands(message)
 
@@ -2839,6 +4584,54 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
                         print(f"❌ Berechtigungsfehler auf '{guild.name}': Bot-Rolle muss über '{role.name}' stehen!")
                     except Exception as e:
                         print(f"❌ Fehler bei Reaktionsrolle (add): {e}")
+
+    # Starboard-Prüfung
+    sb_cfg = g_cfg.get("starboard", {})
+    if isinstance(sb_cfg, dict) and sb_cfg.get("enabled") and sb_cfg.get("channel_id"):
+        sb_emoji = str(sb_cfg.get("emoji", "⭐") or "⭐").strip()
+        sb_channel_id = parse_int(sb_cfg.get("channel_id"))
+        sb_threshold = max(1, parse_int(sb_cfg.get("threshold", 3)) or 3)
+        if sb_channel_id and payload.channel_id != sb_channel_id and (
+            incoming_emoji == sb_emoji or payload.emoji.name == sb_emoji
+        ):
+            gdata = get_guild_runtime_data(guild.id)
+            posted_ids = gdata.setdefault("starboard_posted", [])
+            msg_id_str = str(payload.message_id)
+            if msg_id_str not in posted_ids:
+                src_ch = guild.get_channel(payload.channel_id)
+                sb_ch = guild.get_channel(sb_channel_id)
+                if src_ch and sb_ch:
+                    try:
+                        msg = await src_ch.fetch_message(payload.message_id)
+                        matching_react = next(
+                            (r for r in msg.reactions if str(r.emoji).strip() == sb_emoji or getattr(r.emoji, "name", "") == sb_emoji),
+                            None,
+                        )
+                        if matching_react and matching_react.count >= sb_threshold:
+                            embed = discord.Embed(
+                                description=msg.content or "_(Anhang / Bild)_",
+                                color=0xFEE75C,
+                                timestamp=msg.created_at,
+                            )
+                            embed.set_author(
+                                name=msg.author.display_name,
+                                icon_url=msg.author.display_avatar.url if msg.author.display_avatar else None,
+                            )
+                            embed.add_field(name="Original", value=f"[Zur Nachricht springen]({msg.jump_url})", inline=False)
+                            if msg.attachments:
+                                first_att = msg.attachments[0]
+                                if first_att.content_type and first_att.content_type.startswith("image/"):
+                                    embed.set_image(url=first_att.url)
+                            await sb_ch.send(
+                                content=f"{sb_emoji} **{matching_react.count}** • {src_ch.mention}",
+                                embed=embed,
+                            )
+                            posted_ids.append(msg_id_str)
+                            if len(posted_ids) > 500:
+                                del posted_ids[:-500]
+                            save_server_data()
+                    except Exception as sb_err:
+                        print(f"⚠️ Starboard-Fehler auf '{guild.name}': {sb_err}")
 
 
 @bot.event
@@ -2887,9 +4680,7 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
 @bot.event
 async def on_member_join(member):
     g_cfg = get_guild_config(member.guild.id)
-    w_cfg = g_cfg.get("welcome", {})
-    if not isinstance(w_cfg, dict):
-        return
+    w_cfg = g_cfg.get("welcome", {}) if isinstance(g_cfg.get("welcome"), dict) else {}
 
     channel_id = w_cfg.get("channel_id")
     role_id = w_cfg.get("role_id")
@@ -2909,6 +4700,71 @@ async def on_member_join(member):
 
     # 2. Begrüßungsnachricht posten
     channel_id_int = parse_int(channel_id)
+    channel = member.guild.get_channel(channel_id_int) if channel_id_int else None
+    if channel:
+        title = w_cfg.get("title", "Willkommen!")
+        raw_msg = w_cfg.get("message", "Hey {user}, willkommen auf {server}!")
+        msg = (
+            raw_msg
+            .replace("{user}", member.mention)
+            .replace("{server}", member.guild.name)
+            .replace("{count}", str(member.guild.member_count))
+        )
+
+        color_int = parse_color(w_cfg.get("color", "#5865F2"), default=0x5865F2)
+
+        embed = discord.Embed(title=title, description=msg, color=color_int)
+        if member.avatar:
+            embed.set_thumbnail(url=member.avatar.url)
+
+        try:
+            await channel.send(embed=embed)
+        except discord.Forbidden:
+            print(f"❌ Fehlende Berechtigung zum Senden der Willkommensnachricht auf '{member.guild.name}'.")
+        except Exception as e:
+            print(f"❌ Fehler beim Senden der Willkommensnachricht: {e}")
+
+    # 3. Einladungs-Tracker
+    inv_cfg = g_cfg.get("invite_tracker", {})
+    if isinstance(inv_cfg, dict) and inv_cfg.get("enabled"):
+        try:
+            old_map = guild_invites_cache.get(member.guild.id, {})
+            new_invites = await member.guild.invites()
+            used_invite = None
+            for inv in new_invites:
+                if (inv.uses or 0) > old_map.get(inv.code, 0):
+                    used_invite = inv
+                    break
+            guild_invites_cache[member.guild.id] = {inv.code: (inv.uses or 0) for inv in new_invites}
+
+            if used_invite and used_invite.inviter:
+                inviter = used_invite.inviter
+                gdata = get_guild_runtime_data(member.guild.id)
+                inv_map = gdata.setdefault("invites", {})
+                inv_entry = inv_map.setdefault(str(inviter.id), {"count": 0, "name": inviter.display_name})
+                inv_entry["count"] = int(inv_entry.get("count", 0)) + 1
+                inv_entry["name"] = inviter.display_name
+                save_server_data()
+
+                inv_cid = parse_int(inv_cfg.get("channel_id"))
+                inv_ch = member.guild.get_channel(inv_cid) if inv_cid else None
+                if inv_ch:
+                    await inv_ch.send(
+                        f"📨 {member.mention} wurde von **{inviter.display_name}** eingeladen "
+                        f"(Code `{used_invite.code}` • jetzt **{inv_entry['count']}** Einladungen)!"
+                    )
+        except Exception as inv_err:
+            print(f"⚠️ Einladungs-Tracker auf '{member.guild.name}': {inv_err}")
+
+
+@bot.event
+async def on_member_remove(member):
+    g_cfg = get_guild_config(member.guild.id)
+    gb_cfg = g_cfg.get("goodbye", {})
+    if not isinstance(gb_cfg, dict) or not gb_cfg.get("enabled"):
+        return
+
+    channel_id_int = parse_int(gb_cfg.get("channel_id"))
     if not channel_id_int:
         return
 
@@ -2916,32 +4772,32 @@ async def on_member_join(member):
     if not channel:
         return
 
-    title = w_cfg.get("title", "Willkommen!")
-    raw_msg = w_cfg.get("message", "Hey {user}, willkommen auf {server}!")
+    title = gb_cfg.get("title", "👋 Auf Wiedersehen!")
+    raw_msg = gb_cfg.get("message", "{user} hat **{server}** verlassen.")
     msg = (
         raw_msg
-        .replace("{user}", member.mention)
+        .replace("{user}", member.display_name)
         .replace("{server}", member.guild.name)
         .replace("{count}", str(member.guild.member_count))
     )
-
-    color_int = parse_color(w_cfg.get("color", "#5865F2"), default=0x5865F2)
+    color_int = parse_color(gb_cfg.get("color", "#ED4245"), default=0xED4245)
 
     embed = discord.Embed(title=title, description=msg, color=color_int)
-    if member.avatar:
-        embed.set_thumbnail(url=member.avatar.url)
+    if member.display_avatar:
+        embed.set_thumbnail(url=member.display_avatar.url)
 
     try:
         await channel.send(embed=embed)
     except discord.Forbidden:
-        print(f"❌ Fehlende Berechtigung zum Senden der Willkommensnachricht auf '{member.guild.name}'.")
+        print(f"❌ Fehlende Berechtigung zum Senden der Abschiedsnachricht auf '{member.guild.name}'.")
     except Exception as e:
-        print(f"❌ Fehler beim Senden der Willkommensnachricht: {e}")
+        print(f"❌ Fehler beim Senden der Abschiedsnachricht: {e}")
 
 
 # --- START & FEHLERPRÜFUNG ---
 load_twitch_state()
 load_social_state()
+load_server_data()
 loaded = load_config()
 if loaded is None:
     print(f"❌ FEHLER: '{CONFIG_FILE}' konnte nicht geladen werden. Bitte prüfe die JSON-Syntax.")

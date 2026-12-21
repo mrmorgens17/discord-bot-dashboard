@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="dashboard-version" content="2.1.0">
+  <meta name="dashboard-version" content="2.4.0">
   <title>Discord Bot Control Panel</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
@@ -473,6 +473,66 @@
     .update-toast-close:hover {
       color: #fff;
     }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: #12141c;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .emoji-card {
+      background: #12141c;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+
+    .emoji-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+    }
+
+    .emoji-card img {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+    }
+
+    .stage-pill {
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: rgba(88, 101, 242, 0.18);
+      color: #9ba5ff;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -483,34 +543,154 @@
       <i class="fa-solid fa-robot"></i> Bot Dashboard
     </div>
     <ul class="nav-tabs">
+      <!-- TOP MENÜ -->
       <li class="nav-item active" id="btn-tab-discord" onclick="switchTab('discord')">
-        <i class="fa-brands fa-discord"></i> Discord & Server
+        <i class="fa-solid fa-table-cells-large"></i> Dashboard
       </li>
-      <li class="nav-item" id="btn-tab-sendmessage" onclick="switchTab('sendmessage')">
-        <i class="fa-solid fa-paper-plane"></i> Nachricht senden
+      <li class="nav-item" id="btn-tab-leaderboard" onclick="switchTab('leaderboard'); loadLeaderboard();">
+        <i class="fa-solid fa-trophy"></i> Bestenliste
       </li>
-      <li class="nav-item" id="btn-tab-polls" onclick="switchTab('polls')">
-        <i class="fa-solid fa-square-poll-vertical"></i> Umfragen
+      <li class="nav-item" id="btn-tab-personalizer" onclick="switchTab('personalizer')">
+        <i class="fa-regular fa-face-smile"></i> Bot Personalizer
       </li>
-      <li class="nav-item" id="btn-tab-giveaways" onclick="switchTab('giveaways')">
-        <i class="fa-solid fa-gift"></i> Gewinnspiele
+      <li class="nav-item" id="btn-tab-emojis" onclick="switchTab('emojis')">
+        <i class="fa-regular fa-face-laugh-beam"></i> Emojis
       </li>
-      <li class="nav-item" id="btn-tab-reactionroles" onclick="switchTab('reactionroles')">
-        <i class="fa-solid fa-icons"></i> Reaktionsrollen
+      <li class="nav-item" id="btn-tab-settings" onclick="switchTab('settings')">
+        <i class="fa-solid fa-gear"></i> Einstellungen
       </li>
-      <li class="nav-item" id="btn-tab-welcome" onclick="switchTab('welcome')">
-        <i class="fa-solid fa-door-open"></i> Begrüßung
+
+      <!-- GRUNDLAGEN -->
+      <li class="nav-group" id="group-grundlagen">
+        <div class="nav-group-header" onclick="toggleNavGroup('group-grundlagen')">
+          <span>GRUNDLAGEN</span>
+          <i class="fa-solid fa-chevron-up"></i>
+        </div>
+        <ul class="nav-group-list">
+          <li class="social-nav-item" id="btn-tab-welcome" onclick="switchTab('welcome')">
+            <span class="status-dot" id="dot-welcome"></span>
+            <i class="fa-solid fa-hand-sparkles platform-icon"></i>
+            <span class="social-nav-label">Willkommen & Abschied</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-reactionroles" onclick="switchTab('reactionroles')">
+            <span class="status-dot" id="dot-reactionroles"></span>
+            <i class="fa-solid fa-icons platform-icon"></i>
+            <span class="social-nav-label">Reaktionsrollen</span>
+            <span class="alert-count-pill" id="count-reactionroles"></span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-automod" onclick="switchTab('automod')">
+            <span class="status-dot" id="dot-automod"></span>
+            <i class="fa-solid fa-shield-halved platform-icon"></i>
+            <span class="social-nav-label">Moderator</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-levels" onclick="switchTab('levels')">
+            <span class="status-dot" id="dot-levels"></span>
+            <i class="fa-solid fa-trophy platform-icon"></i>
+            <span class="social-nav-label">Ebenen</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-starboard" onclick="switchTab('starboard')">
+            <span class="status-dot" id="dot-starboard"></span>
+            <i class="fa-regular fa-star platform-icon"></i>
+            <span class="social-nav-label">Starboard</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-honeypot" onclick="switchTab('honeypot')">
+            <span class="status-dot" id="dot-honeypot"></span>
+            <i class="fa-solid fa-user-shield platform-icon"></i>
+            <span class="social-nav-label">Honeypot-Moderator</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-memberofweek" onclick="switchTab('memberofweek'); loadLeaderboard();">
+            <span class="status-dot" id="dot-memberofweek"></span>
+            <i class="fa-solid fa-award platform-icon"></i>
+            <span class="social-nav-label">Mitglied der Woche</span>
+          </li>
+        </ul>
       </li>
-      <li class="nav-item" id="btn-tab-tickets" onclick="switchTab('tickets')">
-        <i class="fa-solid fa-ticket-simple"></i> Ticketsystem
+
+      <!-- SERVERVERWALTUNG -->
+      <li class="nav-group" id="group-serververwaltung">
+        <div class="nav-group-header" onclick="toggleNavGroup('group-serververwaltung')">
+          <span>SERVERVERWALTUNG</span>
+          <i class="fa-solid fa-chevron-up"></i>
+        </div>
+        <ul class="nav-group-list">
+          <li class="social-nav-item" id="btn-tab-tickets" onclick="switchTab('tickets')">
+            <span class="status-dot" id="dot-tickets"></span>
+            <i class="fa-solid fa-ticket-simple platform-icon"></i>
+            <span class="social-nav-label">Ticketing</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-customcommands" onclick="switchTab('customcommands')">
+            <span class="status-dot" id="dot-customcommands"></span>
+            <i class="fa-solid fa-terminal platform-icon"></i>
+            <span class="social-nav-label">Benutzerdefinierte Befehle</span>
+            <span class="alert-count-pill" id="count-customcommands"></span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-invites" onclick="switchTab('invites')">
+            <span class="status-dot" id="dot-invites"></span>
+            <i class="fa-solid fa-user-plus platform-icon"></i>
+            <span class="social-nav-label">Einladungs-Tracker</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-warnings" onclick="switchTab('warnings'); loadGuildWarnings();">
+            <span class="status-dot" id="dot-warnings"></span>
+            <i class="fa-solid fa-gavel platform-icon"></i>
+            <span class="social-nav-label">Warnsystem</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-suggestions" onclick="switchTab('suggestions')">
+            <span class="status-dot" id="dot-suggestions"></span>
+            <i class="fa-solid fa-lightbulb platform-icon"></i>
+            <span class="social-nav-label">Vorschlagsbox</span>
+          </li>
+        </ul>
       </li>
-      <li class="nav-item" id="btn-tab-automod" onclick="switchTab('automod')">
-        <i class="fa-solid fa-shield-halved"></i> Auto-Moderation
+
+      <!-- HILFSPROGRAMME -->
+      <li class="nav-group" id="group-hilfsprogramme">
+        <div class="nav-group-header" onclick="toggleNavGroup('group-hilfsprogramme')">
+          <span>HILFSPROGRAMME</span>
+          <i class="fa-solid fa-chevron-up"></i>
+        </div>
+        <ul class="nav-group-list">
+          <li class="social-nav-item" id="btn-tab-polls" onclick="switchTab('polls')">
+            <span class="status-dot active"></span>
+            <i class="fa-solid fa-square-poll-vertical platform-icon"></i>
+            <span class="social-nav-label">Umfragen</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-sendmessage" onclick="switchTab('sendmessage')">
+            <span class="status-dot active"></span>
+            <i class="fa-solid fa-paper-plane platform-icon"></i>
+            <span class="social-nav-label">Nachrichten einbetten</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-giveaways" onclick="switchTab('giveaways')">
+            <span class="status-dot active"></span>
+            <i class="fa-solid fa-gift platform-icon"></i>
+            <span class="social-nav-label">Gewinnspiele</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-reminders" onclick="switchTab('reminders')">
+            <span class="status-dot" id="dot-reminders"></span>
+            <i class="fa-solid fa-stopwatch platform-icon"></i>
+            <span class="social-nav-label">Erinnerungen</span>
+            <span class="alert-count-pill" id="count-reminders"></span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-stats" onclick="switchTab('stats')">
+            <span class="status-dot" id="dot-stats"></span>
+            <i class="fa-solid fa-chart-line platform-icon"></i>
+            <span class="social-nav-label">Statistikkanäle</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-tempvoice" onclick="switchTab('tempvoice')">
+            <span class="status-dot" id="dot-tempvoice"></span>
+            <i class="fa-solid fa-volume-high platform-icon"></i>
+            <span class="social-nav-label">Temporäre Kanäle</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-afk" onclick="switchTab('afk')">
+            <span class="status-dot" id="dot-afk"></span>
+            <i class="fa-solid fa-moon platform-icon"></i>
+            <span class="social-nav-label">AFK-Status & Hilfe</span>
+          </li>
+        </ul>
       </li>
 
       <!-- SOCIAL ALERTS GRUPPE -->
       <li class="nav-group" id="socialAlertsGroup">
-        <div class="nav-group-header" onclick="toggleSocialAlertsGroup()">
+        <div class="nav-group-header" onclick="toggleNavGroup('socialAlertsGroup')">
           <span>SOCIAL ALERTS</span>
           <i class="fa-solid fa-chevron-up"></i>
         </div>
@@ -1019,6 +1199,50 @@
             </div>
           </div>
         </div>
+
+        <!-- ABSCHIEDSNACHRICHT -->
+        <div class="card" style="margin-top: 24px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-door-closed" style="color: var(--danger);"></i> Abschieds-Nachricht (Auf Wiedersehen)</span>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Abschiedsnachricht aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Sendet automatisch eine Nachricht, wenn ein Mitglied den Server verlässt.</div>
+            </div>
+            <input type="checkbox" id="goodbyeEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Abschieds-Kanal auswählen</label>
+            <select id="goodbyeChannelSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Embed-Titel</label>
+            <input type="text" id="goodbyeTitle" value="👋 Auf Wiedersehen!">
+          </div>
+
+          <div class="form-group">
+            <label>Abschiedstext (Verfügbar: {user}, {server}, {count})</label>
+            <textarea id="goodbyeMessage" rows="3">{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.</textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Embed-Farbe</label>
+            <input type="color" id="goodbyeColor" value="#ED4245" style="height: 44px; padding: 2px;">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
+            <button class="btn btn-primary" onclick="saveGoodbyeSettings()">
+              💾 Abschiedsnachricht speichern
+            </button>
+            <span id="goodbyeSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
       </div>
 
       <!-- TICKETSYSTEM TAB -->
@@ -1290,12 +1514,29 @@
         </div>
       </div>
 
-      <!-- AUTO-MOD TAB -->
+      <!-- AUTO-MOD / MODERATOR TAB -->
       <div id="tab-automod" class="tab-pane" style="display: none;">
         <div class="card">
           <div class="card-title">
-            <span><i class="fa-solid fa-shield-halved"></i> Wortfilter & Auto-Moderation</span>
+            <span><i class="fa-solid fa-shield-halved" style="color: var(--primary);"></i> Moderator & Auto-Moderation</span>
           </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Anti-Link-Filter aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Löscht Links & Discord-Invites von normalen Mitgliedern (Moderatoren ausgenommen).</div>
+            </div>
+            <input type="checkbox" id="automodBlockLinks">
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Anti-Caps-Filter aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Löscht Nachrichten ab 12 Buchstaben, die zu über 75% aus GROSSBUCHSTABEN bestehen.</div>
+            </div>
+            <input type="checkbox" id="automodBlockCaps">
+          </div>
+
           <div class="form-group">
             <label>Neues verbotenes Wort hinzufügen</label>
             <div style="display: flex; gap: 10px;">
@@ -1308,9 +1549,653 @@
 
           <div style="margin-top: 20px; display: flex; align-items: center; gap: 12px;">
             <button class="btn btn-primary" onclick="saveAutoModSettings()">
-              💾 Blacklist auf Bot speichern
+              💾 Moderator-Einstellungen speichern
             </button>
             <span id="automodSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BESTENLISTE TAB -->
+      <div id="tab-leaderboard" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i> Server-Bestenliste (XP & Level)</span>
+            <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="loadLeaderboard()">
+              <i class="fa-solid fa-rotate"></i> Aktualisieren
+            </button>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Zeigt die Top 25 aktivsten Mitglieder dieses Servers (Befehle in Discord: <code>/rank</code> &amp; <code>/leaderboard</code>).
+          </p>
+          <div id="leaderboardList" style="display: flex; flex-direction: column; gap: 8px;">
+            <span style="color: var(--text-muted); font-size: 0.9rem;">Bitte wähle oben zuerst einen Server aus.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOT PERSONALIZER TAB -->
+      <div id="tab-personalizer" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-regular fa-face-smile" style="color: var(--primary);"></i> Bot Personalizer</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px;">
+            Passe an, wie der Bot auf deinem Discord-Server heißt (Server-Nickname).
+          </p>
+          <div class="form-group">
+            <label>Bot-Nickname auf diesem Server (leer lassen für Standardnamen)</label>
+            <input type="text" id="botServerNickname" maxlength="32" placeholder="z. B. Community Helper">
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="savePersonalizerSettings()">
+              💾 Nickname übernehmen
+            </button>
+            <span id="personalizerSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- EMOJIS TAB -->
+      <div id="tab-emojis" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-regular fa-face-laugh-beam" style="color: var(--warning);"></i> Server-Emojis</span>
+            <span id="emojiCountBadge" class="status-badge connected" style="display: none;">0 Emojis</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 12px;">
+            Klicke auf ein Emoji, um dessen Discord-Code (z. B. für Reaktionsrollen oder Nachrichten) direkt in die Zwischenablage zu kopieren!
+          </p>
+          <div id="serverEmojisGrid" class="emoji-grid">
+            <span style="color: var(--text-muted); font-size: 0.9rem;">Bitte wähle oben zuerst einen Server aus.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- EINSTELLUNGEN TAB -->
+      <div id="tab-settings" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-gear" style="color: var(--primary);"></i> Allgemeine Server-Einstellungen</span>
+          </div>
+          <div class="form-group">
+            <label>Befehls-Prefix für diesen Server (für benutzerdefinierte Befehle)</label>
+            <input type="text" id="serverPrefixInput" maxlength="5" value="!" style="max-width: 140px;">
+            <small style="color: var(--text-muted);">Standard ist <code>!</code> (Slash-Commands funktionieren immer mit <code>/</code>).</small>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveGeneralSettings()">
+              💾 Einstellungen speichern
+            </button>
+            <span id="settingsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- EBENEN (LEVEL-SYSTEM) TAB -->
+      <div id="tab-levels" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i> Ebenen &amp; XP-System</span>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>XP &amp; Level-System aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Vergibt XP für aktive Chat-Nachrichten (60s Cooldown) und schaltet <code>/rank</code> &amp; <code>/leaderboard</code> frei.</div>
+            </div>
+            <input type="checkbox" id="levelsEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Level-Up Ankündigungs-Kanal (Optional – leer = aktueller Chat-Kanal)</label>
+            <select id="levelsChannelSelect">
+              <option value="">-- Im aktuellen Kanal posten --</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>XP pro Nachricht (5–100)</label>
+            <input type="number" id="levelsXpPerMsg" min="5" max="100" value="15" style="max-width: 160px;">
+          </div>
+
+          <div class="form-group">
+            <label>Level-Up Nachricht (Platzhalter: {user}, {level}, {xp}, {server})</label>
+            <input type="text" id="levelsMessage" value="🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!">
+          </div>
+
+          <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+          <label>Rollen-Belohnungen pro Level (Optional)</label>
+          <div style="display: grid; grid-template-columns: 120px 1fr auto; gap: 10px; margin: 10px 0;">
+            <input type="number" id="levelRewardNum" min="1" placeholder="Level">
+            <select id="levelRewardRoleSelect">
+              <option value="">-- Rolle wählen --</option>
+            </select>
+            <button class="btn btn-primary" onclick="addLevelReward()"><i class="fa-solid fa-plus"></i> Hinzufügen</button>
+          </div>
+          <div id="levelRewardsList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px;"></div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveLevelsSettings()">
+              💾 Level-System speichern
+            </button>
+            <span id="levelsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STARBOARD TAB -->
+      <div id="tab-starboard" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-regular fa-star" style="color: var(--warning);"></i> Starboard</span>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Starboard aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Besonders lustige oder beliebte Nachrichten mit genug ⭐-Reaktionen werden im Starboard-Kanal gesammelt.</div>
+            </div>
+            <input type="checkbox" id="starboardEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Starboard Ziel-Kanal</label>
+            <select id="starboardChannelSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div>
+              <label>Emoji</label>
+              <input type="text" id="starboardEmoji" value="⭐">
+            </div>
+            <div>
+              <label>Mindestanzahl Reaktionen</label>
+              <input type="number" id="starboardThreshold" min="1" max="50" value="3">
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveStarboardSettings()">
+              💾 Starboard speichern
+            </button>
+            <span id="starboardSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- HONEYPOT-MODERATOR TAB -->
+      <div id="tab-honeypot" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-user-shield" style="color: var(--danger);"></i> Honeypot-Moderator (Spam-Falle)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Erstelle einen Kanal (z. B. <code>#nicht-schreiben-botfalle</code>), der nur als Köder für Spam-/Scam-Bots dient. Wer dort hineinschreibt (außer Admins), wird sofort bestraft!
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Honeypot-Spamschutz aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Löscht Nachrichten im Fallen-Kanal und führt die gewählte Aktion aus.</div>
+            </div>
+            <input type="checkbox" id="honeypotEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Honeypot-Kanal (Fallen-Kanal)</label>
+            <select id="honeypotChannelSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Aktion bei Auslösung</label>
+            <select id="honeypotActionSelect">
+              <option value="timeout">⏳ 24 Stunden Timeout (Empfohlen)</option>
+              <option value="kick">👢 Vom Server kicken</option>
+              <option value="ban">🔨 Vom Server bannen (inkl. 1 Tag Nachrichten löschen)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Mod-Log-Kanal (Optional)</label>
+            <select id="honeypotLogChannelSelect">
+              <option value="">-- Kein Log-Kanal --</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveHoneypotSettings()">
+              💾 Honeypot-Schutz speichern
+            </button>
+            <span id="honeypotSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MITGLIED DER WOCHE TAB -->
+      <div id="tab-memberofweek" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-award" style="color: var(--success);"></i> Mitglied der Woche</span>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Wöchentliche Aktivitätszählung aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Zählt Nachrichten pro Kalenderwoche (automatischer Reset jeden Montag) – abrufbar per <code>/mitglied-der-woche</code>.</div>
+            </div>
+            <input type="checkbox" id="mowEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Ankündigungs-Kanal (Optional)</label>
+            <select id="mowChannelSelect">
+              <option value="">-- Optionaler Kanal --</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Belohnungsrolle (Optional)</label>
+            <select id="mowRoleSelect">
+              <option value="">-- Keine Rolle --</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+            <button class="btn btn-primary" onclick="saveMemberOfWeekSettings()">
+              💾 Einstellungen speichern
+            </button>
+            <span id="mowSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktuelle Top-Mitglieder dieser Woche</label>
+          <div id="weeklyTopList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
+            <span style="color: var(--text-muted); font-size: 0.88rem;">Noch keine Daten geladen.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BENUTZERDEFINIERTE BEFEHLE TAB -->
+      <div id="tab-customcommands" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-terminal" style="color: var(--primary);"></i> Benutzerdefinierte Befehle</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Erstelle eigene Chat-Befehle mit deinem Server-Prefix (Standard: <code>!</code>, z. B. <code>!regeln</code> oder <code>!socials</code>). Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{count}</code>.
+          </p>
+
+          <div class="form-group">
+            <label>Befehlsname (ohne Prefix)</label>
+            <input type="text" id="ccTriggerInput" placeholder="z. B. socials">
+          </div>
+
+          <div class="form-group">
+            <label>Antwort-Text</label>
+            <textarea id="ccResponseInput" rows="3" placeholder="Folge uns auf Twitch: https://twitch.tv/Mr_Morgens"></textarea>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Als schickes Embed senden</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Wenn deaktiviert, antwortet der Bot als normale Chat-Nachricht.</div>
+            </div>
+            <input type="checkbox" id="ccAsEmbed">
+          </div>
+
+          <div class="form-group">
+            <label>Embed-Farbe</label>
+            <input type="color" id="ccColorInput" value="#5865F2" style="height: 44px; padding: 2px;">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn btn-primary" onclick="addCustomCommand()">
+              <i class="fa-solid fa-plus"></i> Befehl hinzufügen &amp; speichern
+            </button>
+            <span id="ccSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktive benutzerdefinierte Befehle</label>
+          <div id="customCommandsList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- EINLADUNGS-TRACKER TAB -->
+      <div id="tab-invites" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-user-plus" style="color: var(--primary);"></i> Einladungs-Tracker</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Erkennt automatisch, wer ein neues Mitglied eingeladen hat, zählt alle Einladungen und schaltet <code>/invites</code> frei.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Einladungs-Tracker aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Benötigt die Bot-Berechtigung „Server verwalten“, um Invite-Nutzungen auszulesen.</div>
+            </div>
+            <input type="checkbox" id="invitesEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Einladungs-Log-Kanal (Optional)</label>
+            <select id="invitesChannelSelect">
+              <option value="">-- Kein Log-Kanal --</option>
+            </select>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveInvitesSettings()">
+              💾 Einladungs-Tracker speichern
+            </button>
+            <span id="invitesSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- WARNSYSTEM TAB -->
+      <div id="tab-warnings" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-gavel" style="color: var(--warning);"></i> Warnsystem</span>
+            <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="loadGuildWarnings()">
+              <i class="fa-solid fa-rotate"></i> Verlauf laden
+            </button>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Moderatoren verwarnen Mitglieder per <code>/warn</code>, prüfen den Verlauf per <code>/warnings</code> und löschen ihn per <code>/clearwarns</code>.
+          </p>
+
+          <div class="form-group">
+            <label>Mod-Log-Kanal für Verwarnungen (Optional)</label>
+            <select id="warningsLogChannelSelect">
+              <option value="">-- Kein Log-Kanal --</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px;">
+            <div>
+              <label>Automatische Strafe ab Schwellenwert</label>
+              <select id="warningsAutoAction">
+                <option value="none">Keine automatische Strafe (nur loggen)</option>
+                <option value="timeout_1h">⏳ 1 Stunde Timeout</option>
+                <option value="timeout_24h">⏳ 24 Stunden Timeout</option>
+                <option value="kick">👢 Vom Server kicken</option>
+              </select>
+            </div>
+            <div>
+              <label>Ab wie vielen Warns?</label>
+              <input type="number" id="warningsThreshold" min="1" max="20" value="3">
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+            <button class="btn btn-primary" onclick="saveWarningsSettings()">
+              💾 Warnsystem speichern
+            </button>
+            <span id="warningsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Letzte Verwarnungen auf diesem Server</label>
+          <div id="warningsHistoryList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
+            <span style="color: var(--text-muted); font-size: 0.88rem;">Noch keine Verwarnungen vorhanden.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- VORSCHLAGSBOX TAB -->
+      <div id="tab-suggestions" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-lightbulb" style="color: var(--warning);"></i> Vorschlagsbox</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Mitglieder können per <code>/vorschlag</code> Ideen einreichen (inkl. automatischer 👍/👎-Abstimmung &amp; optionalem Diskussions-Thread). Direkte Nachrichten im Kanal erhalten ebenfalls automatisch 👍/👎.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Vorschlagsbox aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Aktiviert <code>/vorschlag</code> und automatische Abstimmungs-Reaktionen.</div>
+            </div>
+            <input type="checkbox" id="suggestionsEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Vorschlags-Kanal auswählen</label>
+            <select id="suggestionsChannelSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Automatischen Diskussions-Thread erstellen</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Erstellt unter jedem <code>/vorschlag</code> einen Thread zum Diskutieren.</div>
+            </div>
+            <input type="checkbox" id="suggestionsAutoThread" checked>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveSuggestionsSettings()">
+              💾 Vorschlagsbox speichern
+            </button>
+            <span id="suggestionsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ERINNERUNGEN & WÖCHENTLICHE NACHRICHTEN TAB -->
+      <div id="tab-reminders" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i> Erinnerungen &amp; Wöchentliche Nachrichten</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Plane wiederkehrende Server-Nachrichten (z. B. wöchentliche Events oder Hinweise). Persönliche Erinnerungen funktionieren jederzeit in Discord per <code>/remind</code>!
+          </p>
+
+          <div class="form-group">
+            <label>Ziel-Kanal</label>
+            <select id="reminderChannelSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Intervall</label>
+            <select id="reminderIntervalSelect">
+              <option value="1">Jede Stunde (1 Std.)</option>
+              <option value="6">Alle 6 Stunden</option>
+              <option value="24">Täglich (24 Std.)</option>
+              <option value="72">Alle 3 Tage (72 Std.)</option>
+              <option value="168" selected>Wöchentlich (7 Tage)</option>
+              <option value="336">Alle 2 Wochen (14 Tage)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Nachrichtentext (Platzhalter: {server})</label>
+            <textarea id="reminderMessageInput" rows="3" placeholder="z. B. 📅 Erinnerung: Jeden Freitag um 20 Uhr ist Community-Abend!"></textarea>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn btn-primary" onclick="addScheduledReminder()">
+              <i class="fa-solid fa-plus"></i> Geplante Nachricht hinzufügen
+            </button>
+            <span id="remindersSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktive geplante Nachrichten</label>
+          <div id="scheduledRemindersList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- STATISTIKKANÄLE TAB -->
+      <div id="tab-stats" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-chart-line" style="color: var(--success);"></i> Statistikkanäle</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Aktualisiert gewählte (am besten gesperrte) Sprachkanäle alle 10 Minuten automatisch mit der aktuellen Anzahl. Platzhalter: <code>{count}</code>.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Statistikkanäle aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Hält die gewählten Zähler-Kanäle automatisch aktuell.</div>
+            </div>
+            <input type="checkbox" id="statsEnabled">
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Mitglieder-Kanal (Sprachkanal)</label>
+              <select id="statsMembersChannelSelect"><option value="">-- Nicht genutzt --</option></select>
+            </div>
+            <div>
+              <label>Namensvorlage</label>
+              <input type="text" id="statsMembersTemplate" value="👥 Mitglieder: {count}">
+            </div>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Bots-Kanal (Sprachkanal)</label>
+              <select id="statsBotsChannelSelect"><option value="">-- Nicht genutzt --</option></select>
+            </div>
+            <div>
+              <label>Namensvorlage</label>
+              <input type="text" id="statsBotsTemplate" value="🤖 Bots: {count}">
+            </div>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Kanäle-Zähler (Sprachkanal)</label>
+              <select id="statsChannelsChannelSelect"><option value="">-- Nicht genutzt --</option></select>
+            </div>
+            <div>
+              <label>Namensvorlage</label>
+              <input type="text" id="statsChannelsTemplate" value="💬 Kanäle: {count}">
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveStatChannelsSettings()">
+              💾 Statistikkanäle speichern &amp; aktualisieren
+            </button>
+            <span id="statsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TEMPORÄRE SPRACHKANÄLE TAB -->
+      <div id="tab-tempvoice" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-volume-high" style="color: var(--primary);"></i> Temporäre Sprachkanäle (Join-to-Create)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Sobald ein Mitglied den ausgewählten Hub-Sprachkanal (z. B. <code>➕ Kanal erstellen</code>) betritt, erstellt der Bot automatisch einen eigenen Sprachkanal, verschiebt den Nutzer hinein und löscht den Kanal wieder, sobald niemand mehr drin ist!
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Temporäre Sprachkanäle aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Erstellt und bereinigt private Sprachkanäle vollautomatisch.</div>
+            </div>
+            <input type="checkbox" id="tempVoiceEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Hub-Sprachkanal („Join to Create“)</label>
+            <select id="tempVoiceHubSelect">
+              <option value="">Erst Server oben auswählen...</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px;">
+            <div>
+              <label>Kanalname-Vorlage (Platzhalter: {user})</label>
+              <input type="text" id="tempVoiceNameTemplate" value="🔊 {user}s Kanal">
+            </div>
+            <div>
+              <label>Nutzerlimit (0 = unbegrenzt)</label>
+              <input type="number" id="tempVoiceUserLimit" min="0" max="99" value="0">
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveTempVoiceSettings()">
+              💾 Temporäre Kanäle speichern
+            </button>
+            <span id="tempVoiceSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- AFK-STATUS & HILFE TAB -->
+      <div id="tab-afk" class="tab-pane" style="display: none;">
+        <div class="card" style="margin-bottom: 24px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-moon" style="color: var(--primary);"></i> AFK-Status</span>
+          </div>
+          <div class="toggle-row">
+            <div>
+              <strong>AFK-System aktivieren (<code>/afk</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Wenn ein AFK-Mitglied erwähnt wird, antwortet der Bot automatisch mit dem Grund. Sobald die Person wieder schreibt, endet AFK automatisch.</div>
+            </div>
+            <input type="checkbox" id="afkEnabled" checked>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn btn-primary" onclick="saveAfkSettings()">
+              💾 AFK-Einstellung speichern
+            </button>
+            <span id="afkSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-circle-question" style="color: var(--success);"></i> Befehlsübersicht (Hilfe / <code>/help</code>)</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
+              <strong>🎵 Musik-Bot (YouTube &amp; SoundCloud)</strong>
+              <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
+                <code>/play</code> – Link oder Suche abspielen<br>
+                <code>/skip</code> • <code>/pause</code> • <code>/resume</code><br>
+                <code>/queue</code> • <code>/volume</code> • <code>/stop</code>
+              </div>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
+              <strong>🏆 Level &amp; Community</strong>
+              <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
+                <code>/rank</code> – Dein Level &amp; XP<br>
+                <code>/leaderboard</code> – Top 10 Server-Ranking<br>
+                <code>/mitglied-der-woche</code> • <code>/vorschlag</code> • <code>/invites</code>
+              </div>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
+              <strong>🛡️ Moderation &amp; Hilfsprogramme</strong>
+              <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
+                <code>/warn</code> • <code>/warnings</code> • <code>/clearwarns</code><br>
+                <code>/remind</code> – Persönliche Erinnerung<br>
+                <code>/afk</code> • <code>/help</code> • <code>/update</code> (Owner)
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1503,9 +2388,13 @@
       }
     };
 
-    function toggleSocialAlertsGroup() {
-      const grp = document.getElementById('socialAlertsGroup');
+    function toggleNavGroup(groupId) {
+      const grp = document.getElementById(groupId);
       if (grp) grp.classList.toggle('collapsed');
+    }
+
+    function toggleSocialAlertsGroup() {
+      toggleNavGroup('socialAlertsGroup');
     }
 
     function switchTab(tabId) {
@@ -1972,17 +2861,608 @@
       }
     }
 
+    function updateAllSidebarDots() {
+      updateSocialSidebarDots();
+      const setDot = (id, active) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', Boolean(active));
+      };
+      const welcomeActive = Boolean(document.getElementById('welcomeChannelSelect')?.value || document.getElementById('goodbyeEnabled')?.checked);
+      setDot('dot-welcome', welcomeActive);
+
+      const rrCount = (currentConfig.reaction_roles || []).length;
+      setDot('dot-reactionroles', rrCount > 0);
+      const rrPill = document.getElementById('count-reactionroles');
+      if (rrPill) {
+        rrPill.innerText = rrCount > 0 ? String(rrCount) : "";
+        rrPill.classList.toggle('visible', rrCount > 0);
+      }
+
+      const modActive = (currentConfig.blocked_words || []).length > 0
+        || Boolean(document.getElementById('automodBlockLinks')?.checked)
+        || Boolean(document.getElementById('automodBlockCaps')?.checked);
+      setDot('dot-automod', modActive);
+      setDot('dot-levels', Boolean(document.getElementById('levelsEnabled')?.checked));
+      setDot('dot-starboard', Boolean(document.getElementById('starboardEnabled')?.checked));
+      setDot('dot-honeypot', Boolean(document.getElementById('honeypotEnabled')?.checked));
+      setDot('dot-memberofweek', Boolean(document.getElementById('mowEnabled')?.checked));
+      setDot('dot-tickets', Boolean(document.getElementById('ticketChannelSelect')?.value));
+
+      const ccCount = (currentCustomCommands || []).length;
+      setDot('dot-customcommands', ccCount > 0);
+      const ccPill = document.getElementById('count-customcommands');
+      if (ccPill) {
+        ccPill.innerText = ccCount > 0 ? String(ccCount) : "";
+        ccPill.classList.toggle('visible', ccCount > 0);
+      }
+
+      setDot('dot-invites', Boolean(document.getElementById('invitesEnabled')?.checked));
+      setDot('dot-warnings', Boolean(document.getElementById('warningsLogChannelSelect')?.value || (document.getElementById('warningsAutoAction')?.value && document.getElementById('warningsAutoAction')?.value !== 'none')));
+      setDot('dot-suggestions', Boolean(document.getElementById('suggestionsEnabled')?.checked));
+
+      const remCount = (currentScheduledReminders || []).length;
+      setDot('dot-reminders', remCount > 0);
+      const remPill = document.getElementById('count-reminders');
+      if (remPill) {
+        remPill.innerText = remCount > 0 ? String(remCount) : "";
+        remPill.classList.toggle('visible', remCount > 0);
+      }
+
+      setDot('dot-stats', Boolean(document.getElementById('statsEnabled')?.checked));
+      setDot('dot-tempvoice', Boolean(document.getElementById('tempVoiceEnabled')?.checked));
+      setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
+    }
+
+    let currentLevelRewards = [];
+    let currentCustomCommands = [];
+    let currentScheduledReminders = [];
+
+    function renderCustomCommands() {
+      const container = document.getElementById('customCommandsList');
+      if (!container) return;
+      container.innerHTML = "";
+      const prefix = document.getElementById('serverPrefixInput')?.value || "!";
+      if (!currentCustomCommands.length) {
+        container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine benutzerdefinierten Befehle angelegt.</span>';
+        updateAllSidebarDots();
+        return;
+      }
+      currentCustomCommands.forEach((cmd, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden;">
+            <strong style="color: var(--primary);"></strong>
+            ${cmd.as_embed ? '<span class="status-badge connected" style="margin-left: 6px;">Embed</span>' : ''}
+            <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 3px; word-break: break-word;"></div>
+          </div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeCustomCommand(${idx})">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+        div.querySelector('strong').innerText = `${prefix}${cmd.trigger}`;
+        div.querySelector('div div').innerText = cmd.response;
+        container.appendChild(div);
+      });
+      updateAllSidebarDots();
+    }
+
+    async function syncCustomCommands(nextList) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById('ccSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (statusSpan) { statusSpan.innerText = "Speichere..."; statusSpan.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/custom-commands/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, custom_commands: nextList })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          currentCustomCommands = Array.isArray(data.custom_commands) ? data.custom_commands : nextList;
+          renderCustomCommands();
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Befehle gespeichert!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 3500);
+          }
+        } else {
+          throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        }
+      } catch (e) {
+        if (statusSpan) { statusSpan.innerText = `❌ ${e.message}`; statusSpan.style.color = "#f87171"; }
+      }
+    }
+
+    function addCustomCommand() {
+      const trigger = document.getElementById('ccTriggerInput').value.trim().toLowerCase().replace(/^!+/, "").replace(/\s+/g, "");
+      const response = document.getElementById('ccResponseInput').value.trim();
+      if (!trigger) return alert("Bitte gib einen Befehlsnamen ein (z. B. socials).");
+      if (!response) return alert("Bitte gib einen Antwort-Text ein.");
+
+      const nextList = currentCustomCommands.filter(c => c.trigger !== trigger);
+      nextList.push({
+        trigger: trigger,
+        response: response,
+        as_embed: document.getElementById('ccAsEmbed').checked,
+        color: document.getElementById('ccColorInput').value
+      });
+      document.getElementById('ccTriggerInput').value = "";
+      document.getElementById('ccResponseInput').value = "";
+      syncCustomCommands(nextList);
+    }
+
+    function removeCustomCommand(idx) {
+      const nextList = currentCustomCommands.slice();
+      nextList.splice(idx, 1);
+      syncCustomCommands(nextList);
+    }
+
+    function formatIntervalLabel(hours) {
+      if (hours === 1) return "Stündlich";
+      if (hours === 6) return "Alle 6 Std.";
+      if (hours === 24) return "Täglich";
+      if (hours === 72) return "Alle 3 Tage";
+      if (hours === 168) return "Wöchentlich";
+      if (hours === 336) return "Alle 2 Wochen";
+      return `Alle ${hours} Std.`;
+    }
+
+    function renderScheduledReminders() {
+      const container = document.getElementById('scheduledRemindersList');
+      if (!container) return;
+      container.innerHTML = "";
+      if (!currentScheduledReminders.length) {
+        container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine geplanten Nachrichten angelegt.</span>';
+        updateAllSidebarDots();
+        return;
+      }
+      currentScheduledReminders.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden;">
+            <strong style="color: var(--primary);"></strong>
+            <span class="status-badge connected" style="margin-left: 6px;">${formatIntervalLabel(item.interval_hours)}</span>
+            <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px; word-break: break-word;"></div>
+          </div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeScheduledReminder(${idx})">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+        div.querySelector('strong').innerText = `#${item.channel_name || item.channel_id}`;
+        div.querySelector('div div').innerText = item.message;
+        container.appendChild(div);
+      });
+      updateAllSidebarDots();
+    }
+
+    async function syncScheduledReminders(nextList) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById('remindersSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (statusSpan) { statusSpan.innerText = "Speichere..."; statusSpan.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/reminders/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, scheduled_messages: nextList })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          currentScheduledReminders = Array.isArray(data.scheduled_messages) ? data.scheduled_messages : nextList;
+          renderScheduledReminders();
+          if (statusSpan) {
+            statusSpan.innerText = "✅ Geplante Nachrichten gespeichert!";
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 3500);
+          }
+        } else {
+          throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        }
+      } catch (e) {
+        if (statusSpan) { statusSpan.innerText = `❌ ${e.message}`; statusSpan.style.color = "#f87171"; }
+      }
+    }
+
+    function addScheduledReminder() {
+      const chSel = document.getElementById('reminderChannelSelect');
+      const channelId = chSel.value;
+      const channelName = chSel.options[chSel.selectedIndex]?.text.replace("# ", "") || channelId;
+      const intervalHours = parseInt(document.getElementById('reminderIntervalSelect').value, 10) || 168;
+      const message = document.getElementById('reminderMessageInput').value.trim();
+      if (!channelId) return alert("Bitte wähle einen Zielkanal aus.");
+      if (!message) return alert("Bitte gib einen Nachrichtentext ein.");
+
+      const nextList = currentScheduledReminders.slice();
+      nextList.push({
+        id: `rem_${Date.now()}`,
+        channel_id: channelId,
+        channel_name: channelName,
+        interval_hours: intervalHours,
+        message: message
+      });
+      document.getElementById('reminderMessageInput').value = "";
+      syncScheduledReminders(nextList);
+    }
+
+    function removeScheduledReminder(idx) {
+      const nextList = currentScheduledReminders.slice();
+      nextList.splice(idx, 1);
+      syncScheduledReminders(nextList);
+    }
+
+    async function loadGuildWarnings() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const container = document.getElementById('warningsHistoryList');
+      if (!guildId || !container) return;
+      container.innerHTML = '<span style="color: var(--text-muted);">Lade Verwarnungen...</span>';
+      try {
+        const resp = await apiFetch(`/api/guild/${guildId}/warnings`);
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Laden"));
+        const data = await resp.json();
+        container.innerHTML = "";
+        if (!data.warnings || !data.warnings.length) {
+          container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.88rem;">Noch keine Verwarnungen vorhanden.</span>';
+          return;
+        }
+        data.warnings.forEach(w => {
+          const div = document.createElement('div');
+          div.className = 'status-box';
+          const dateStr = w.at ? new Date(w.at * 1000).toLocaleString('de-DE') : "";
+          div.innerHTML = `
+            <div>
+              <strong></strong> <span style="color: var(--warning);">–</span> <span></span>
+              <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;"></div>
+            </div>
+          `;
+          div.querySelector('strong').innerText = w.user_name;
+          div.querySelectorAll('span')[1].innerText = w.reason;
+          div.querySelector('div div').innerText = `Moderator: ${w.mod || 'Unbekannt'}${dateStr ? ' • ' + dateStr : ''}`;
+          container.appendChild(div);
+        });
+      } catch (e) {
+        container.innerHTML = `<span style="color: var(--danger);">❌ ${e.message}</span>`;
+      }
+    }
+
+    function saveInvitesSettings() {
+      saveSimpleModule('/api/invites/save', {
+        enabled: document.getElementById('invitesEnabled').checked,
+        channel_id: document.getElementById('invitesChannelSelect').value
+      }, 'invitesSaveStatus', '✅ Einladungs-Tracker gespeichert!');
+    }
+
+    function saveWarningsSettings() {
+      saveSimpleModule('/api/warnings/save', {
+        log_channel_id: document.getElementById('warningsLogChannelSelect').value,
+        auto_action: document.getElementById('warningsAutoAction').value,
+        threshold: parseInt(document.getElementById('warningsThreshold').value, 10) || 3
+      }, 'warningsSaveStatus', '✅ Warnsystem gespeichert!');
+    }
+
+    function saveSuggestionsSettings() {
+      saveSimpleModule('/api/suggestions/save', {
+        enabled: document.getElementById('suggestionsEnabled').checked,
+        channel_id: document.getElementById('suggestionsChannelSelect').value,
+        auto_thread: document.getElementById('suggestionsAutoThread').checked
+      }, 'suggestionsSaveStatus', '✅ Vorschlagsbox gespeichert!');
+    }
+
+    function saveStatChannelsSettings() {
+      saveSimpleModule('/api/stat-channels/save', {
+        enabled: document.getElementById('statsEnabled').checked,
+        members_channel_id: document.getElementById('statsMembersChannelSelect').value,
+        members_template: document.getElementById('statsMembersTemplate').value,
+        bots_channel_id: document.getElementById('statsBotsChannelSelect').value,
+        bots_template: document.getElementById('statsBotsTemplate').value,
+        channels_channel_id: document.getElementById('statsChannelsChannelSelect').value,
+        channels_template: document.getElementById('statsChannelsTemplate').value
+      }, 'statsSaveStatus', '✅ Statistikkanäle gespeichert & aktualisiert!');
+    }
+
+    function saveTempVoiceSettings() {
+      saveSimpleModule('/api/temp-voice/save', {
+        enabled: document.getElementById('tempVoiceEnabled').checked,
+        hub_channel_id: document.getElementById('tempVoiceHubSelect').value,
+        name_template: document.getElementById('tempVoiceNameTemplate').value,
+        user_limit: parseInt(document.getElementById('tempVoiceUserLimit').value, 10) || 0
+      }, 'tempVoiceSaveStatus', '✅ Temporäre Kanäle gespeichert!');
+    }
+
+    function saveAfkSettings() {
+      saveSimpleModule('/api/afk/save', {
+        enabled: document.getElementById('afkEnabled').checked
+      }, 'afkSaveStatus', '✅ AFK-Einstellung gespeichert!');
+    }
+
+    function renderLevelRewards() {
+      const container = document.getElementById('levelRewardsList');
+      if (!container) return;
+      container.innerHTML = "";
+      if (!currentLevelRewards.length) {
+        container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Level-Rollen hinterlegt.</span>';
+        return;
+      }
+      currentLevelRewards.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div><strong>Level ${item.level}:</strong> <span style="color: var(--primary); font-weight: 600;"></span></div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeLevelReward(${idx})">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        `;
+        div.querySelector('span').innerText = `@ ${item.role_name || item.role_id}`;
+        container.appendChild(div);
+      });
+    }
+
+    function addLevelReward() {
+      const lvl = parseInt(document.getElementById('levelRewardNum').value, 10);
+      const roleSel = document.getElementById('levelRewardRoleSelect');
+      const roleId = roleSel.value;
+      const roleName = roleSel.options[roleSel.selectedIndex]?.text.replace(/^@\s*/, "") || roleId;
+      if (!Number.isInteger(lvl) || lvl < 1) return alert("Bitte gib ein gültiges Level (ab 1) ein.");
+      if (!roleId) return alert("Bitte wähle eine Rolle aus.");
+      currentLevelRewards = currentLevelRewards.filter(r => r.level !== lvl);
+      currentLevelRewards.push({ level: lvl, role_id: roleId, role_name: roleName });
+      currentLevelRewards.sort((a, b) => a.level - b.level);
+      document.getElementById('levelRewardNum').value = "";
+      renderLevelRewards();
+    }
+
+    function removeLevelReward(idx) {
+      currentLevelRewards.splice(idx, 1);
+      renderLevelRewards();
+    }
+
+    function renderServerEmojis(emojis) {
+      const grid = document.getElementById('serverEmojisGrid');
+      const badge = document.getElementById('emojiCountBadge');
+      if (!grid) return;
+      grid.innerHTML = "";
+      const list = Array.isArray(emojis) ? emojis : [];
+      if (badge) {
+        badge.style.display = 'inline-block';
+        badge.innerText = `${list.length} Emojis`;
+      }
+      if (!list.length) {
+        grid.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Dieser Server hat noch keine eigenen Emojis.</span>';
+        return;
+      }
+      list.forEach(em => {
+        const card = document.createElement('div');
+        card.className = 'emoji-card';
+        card.title = `Klicken zum Kopieren: ${em.code}`;
+        card.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(em.code);
+            card.style.borderColor = 'var(--success)';
+            setTimeout(() => { card.style.borderColor = ''; }, 900);
+          } catch (_) {
+            alert(`Emoji-Code: ${em.code}`);
+          }
+        };
+        card.innerHTML = `
+          <img src="${em.url}" alt="">
+          <div style="font-size: 0.82rem; font-weight: 600; text-align: center; word-break: break-all;"></div>
+          <code style="font-size: 0.7rem; color: var(--text-muted);">Klick = kopieren</code>
+        `;
+        card.querySelector('div').innerText = `:${em.name}:`;
+        grid.appendChild(card);
+      });
+    }
+
+    async function loadLeaderboard() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const lbContainer = document.getElementById('leaderboardList');
+      const wkContainer = document.getElementById('weeklyTopList');
+      if (!guildId) return;
+
+      if (lbContainer) lbContainer.innerHTML = '<span style="color: var(--text-muted);">Bestenliste wird geladen...</span>';
+      if (wkContainer) wkContainer.innerHTML = '<span style="color: var(--text-muted);">Wochen-Ranking wird geladen...</span>';
+
+      try {
+        const resp = await apiFetch(`/api/guild/${guildId}/leaderboard`);
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Konnte Bestenliste nicht laden"));
+        const data = await resp.json();
+
+        if (lbContainer) {
+          lbContainer.innerHTML = "";
+          if (!data.leaderboard || !data.leaderboard.length) {
+            lbContainer.innerHTML = '<span style="color: var(--text-muted);">Noch keine XP gesammelt. Aktiviere zuerst das Level-System unter Grundlagen → Ebenen!</span>';
+          } else {
+            const medals = ["🥇", "🥈", "🥉"];
+            data.leaderboard.forEach(row => {
+              const div = document.createElement('div');
+              div.className = 'status-box';
+              const rankBadge = row.rank <= 3 ? medals[row.rank - 1] : `#${row.rank}`;
+              div.innerHTML = `
+                <div class="profile-info">
+                  <strong style="min-width: 32px;">${rankBadge}</strong>
+                  <div>
+                    <div style="font-weight: 600;"></div>
+                    <small style="color: var(--text-muted);">${row.messages} Nachrichten</small>
+                  </div>
+                </div>
+                <div style="text-align: right;">
+                  <span class="status-badge connected">Level ${row.level}</span>
+                  <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">${row.xp} XP</div>
+                </div>
+              `;
+              div.querySelector('.profile-info div div').innerText = row.name;
+              lbContainer.appendChild(div);
+            });
+          }
+        }
+
+        if (wkContainer) {
+          wkContainer.innerHTML = "";
+          if (!data.weekly_top || !data.weekly_top.length) {
+            wkContainer.innerHTML = '<span style="color: var(--text-muted);">Diese Woche wurden noch keine Nachrichten gezählt.</span>';
+          } else {
+            data.weekly_top.forEach(row => {
+              const div = document.createElement('div');
+              div.className = 'status-box';
+              div.innerHTML = `
+                <div><strong>#${row.rank}</strong> <span style="font-weight: 600;"></span></div>
+                <span class="status-badge connected">${row.messages} Nachrichten</span>
+              `;
+              div.querySelector('span').innerText = row.name;
+              wkContainer.appendChild(div);
+            });
+          }
+        }
+      } catch (e) {
+        if (lbContainer) lbContainer.innerHTML = `<span style="color: var(--danger);">❌ ${e.message}</span>`;
+      }
+    }
+
+    async function saveSimpleModule(endpoint, payload, statusElId, successMsg) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById(statusElId);
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+
+      if (statusSpan) {
+        statusSpan.innerText = "Speichere...";
+        statusSpan.style.color = "#aaa";
+      }
+
+      try {
+        const resp = await apiFetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ guild_id: guildId }, payload))
+        });
+        if (resp.ok) {
+          updateAllSidebarDots();
+          if (statusSpan) {
+            statusSpan.innerText = successMsg;
+            statusSpan.style.color = "#4ade80";
+            setTimeout(() => { statusSpan.innerText = ""; }, 4000);
+          }
+        } else {
+          throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        }
+      } catch (e) {
+        if (statusSpan) {
+          statusSpan.innerText = `❌ ${e.message || "Fehler beim Speichern"}`;
+          statusSpan.style.color = "#f87171";
+        }
+      }
+    }
+
+    function saveGoodbyeSettings() {
+      saveSimpleModule('/api/goodbye/save', {
+        enabled: document.getElementById('goodbyeEnabled').checked,
+        channel_id: document.getElementById('goodbyeChannelSelect').value,
+        title: document.getElementById('goodbyeTitle').value.trim(),
+        message: document.getElementById('goodbyeMessage').value,
+        color: document.getElementById('goodbyeColor').value
+      }, 'goodbyeSaveStatus', '✅ Abschiedsnachricht gespeichert!');
+    }
+
+    function savePersonalizerSettings() {
+      saveSimpleModule('/api/personalizer/save', {
+        nickname: document.getElementById('botServerNickname').value.trim()
+      }, 'personalizerSaveStatus', '✅ Bot-Nickname aktualisiert!');
+    }
+
+    function saveGeneralSettings() {
+      saveSimpleModule('/api/settings/save', {
+        prefix: document.getElementById('serverPrefixInput').value.trim() || "!"
+      }, 'settingsSaveStatus', '✅ Einstellungen gespeichert!');
+    }
+
+    function saveLevelsSettings() {
+      saveSimpleModule('/api/levels/save', {
+        enabled: document.getElementById('levelsEnabled').checked,
+        channel_id: document.getElementById('levelsChannelSelect').value,
+        xp_per_message: parseInt(document.getElementById('levelsXpPerMsg').value, 10) || 15,
+        message: document.getElementById('levelsMessage').value,
+        role_rewards: currentLevelRewards
+      }, 'levelsSaveStatus', '✅ Level-System gespeichert!');
+    }
+
+    function saveStarboardSettings() {
+      saveSimpleModule('/api/starboard/save', {
+        enabled: document.getElementById('starboardEnabled').checked,
+        channel_id: document.getElementById('starboardChannelSelect').value,
+        emoji: document.getElementById('starboardEmoji').value.trim() || "⭐",
+        threshold: parseInt(document.getElementById('starboardThreshold').value, 10) || 3
+      }, 'starboardSaveStatus', '✅ Starboard gespeichert!');
+    }
+
+    function saveHoneypotSettings() {
+      saveSimpleModule('/api/honeypot/save', {
+        enabled: document.getElementById('honeypotEnabled').checked,
+        channel_id: document.getElementById('honeypotChannelSelect').value,
+        action: document.getElementById('honeypotActionSelect').value,
+        log_channel_id: document.getElementById('honeypotLogChannelSelect').value
+      }, 'honeypotSaveStatus', '✅ Honeypot-Schutz gespeichert!');
+    }
+
+    function saveMemberOfWeekSettings() {
+      saveSimpleModule('/api/member-of-week/save', {
+        enabled: document.getElementById('mowEnabled').checked,
+        channel_id: document.getElementById('mowChannelSelect').value,
+        role_id: document.getElementById('mowRoleSelect').value
+      }, 'mowSaveStatus', '✅ Mitglied-der-Woche gespeichert!');
+    }
+
     function resetServerFormState() {
       currentConfig.twitch_monitors = [];
       currentConfig.social_alerts = [];
       currentConfig.reaction_roles = [];
       currentConfig.blocked_words = [];
+      currentLevelRewards = [];
+      currentCustomCommands = [];
+      currentScheduledReminders = [];
 
       renderTwitchMonitors();
       renderSocialAlerts();
       renderReactionRoles();
       renderBadWords();
-      updateSocialSidebarDots();
+      renderLevelRewards();
+      renderCustomCommands();
+      renderScheduledReminders();
+      renderServerEmojis([]);
+
+      document.getElementById('invitesEnabled').checked = false;
+      document.getElementById('warningsAutoAction').value = "none";
+      document.getElementById('warningsThreshold').value = 3;
+      document.getElementById('suggestionsEnabled').checked = false;
+      document.getElementById('suggestionsAutoThread').checked = true;
+      document.getElementById('statsEnabled').checked = false;
+      document.getElementById('statsMembersTemplate').value = "👥 Mitglieder: {count}";
+      document.getElementById('statsBotsTemplate').value = "🤖 Bots: {count}";
+      document.getElementById('statsChannelsTemplate').value = "💬 Kanäle: {count}";
+      document.getElementById('tempVoiceEnabled').checked = false;
+      document.getElementById('tempVoiceNameTemplate').value = "🔊 {user}s Kanal";
+      document.getElementById('tempVoiceUserLimit').value = 0;
+      document.getElementById('afkEnabled').checked = true;
+
+      document.getElementById('serverPrefixInput').value = "!";
+      document.getElementById('botServerNickname').value = "";
+      document.getElementById('goodbyeEnabled').checked = false;
+      document.getElementById('goodbyeTitle').value = "👋 Auf Wiedersehen!";
+      document.getElementById('goodbyeMessage').value = "{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.";
+      document.getElementById('goodbyeColor').value = "#ED4245";
+      document.getElementById('automodBlockLinks').checked = false;
+      document.getElementById('automodBlockCaps').checked = false;
+      document.getElementById('levelsEnabled').checked = false;
+      document.getElementById('levelsXpPerMsg').value = 15;
+      document.getElementById('levelsMessage').value = "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!";
+      document.getElementById('starboardEnabled').checked = false;
+      document.getElementById('starboardEmoji').value = "⭐";
+      document.getElementById('starboardThreshold').value = 3;
+      document.getElementById('honeypotEnabled').checked = false;
+      document.getElementById('honeypotActionSelect').value = "timeout";
+      document.getElementById('mowEnabled').checked = false;
+
+      updateAllSidebarDots();
 
       document.getElementById('welcomeTitle').value = "👋 Willkommen auf dem Server!";
       document.getElementById('welcomeMessage').value = "Hey {user}, schön dass du auf {server} bist! Du bist Mitglied #{count}.";
@@ -2162,17 +3642,38 @@
         document.getElementById('pollChannelSelect'),
         document.getElementById('giveawayChannelSelect'),
         document.getElementById('welcomeChannelSelect'),
+        document.getElementById('goodbyeChannelSelect'),
         document.getElementById('ticketChannelSelect'),
         document.getElementById('twitchChannelSelect'),
-        document.getElementById('socialChannelSelect')
+        document.getElementById('socialChannelSelect'),
+        document.getElementById('levelsChannelSelect'),
+        document.getElementById('starboardChannelSelect'),
+        document.getElementById('honeypotChannelSelect'),
+        document.getElementById('honeypotLogChannelSelect'),
+        document.getElementById('mowChannelSelect'),
+        document.getElementById('invitesChannelSelect'),
+        document.getElementById('warningsLogChannelSelect'),
+        document.getElementById('suggestionsChannelSelect'),
+        document.getElementById('reminderChannelSelect')
+      ];
+      const voiceChannelSelects = [
+        document.getElementById('tempVoiceHubSelect'),
+        document.getElementById('statsMembersChannelSelect'),
+        document.getElementById('statsBotsChannelSelect'),
+        document.getElementById('statsChannelsChannelSelect')
       ];
       const roleSelects = [
         document.getElementById('rrRoleSelect'),
-        document.getElementById('welcomeRoleSelect')
+        document.getElementById('welcomeRoleSelect'),
+        document.getElementById('levelRewardRoleSelect'),
+        document.getElementById('mowRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
         if (sel) sel.innerHTML = '<option value="">Kanäle werden geladen...</option>';
+      });
+      voiceChannelSelects.forEach(sel => {
+        if (sel) sel.innerHTML = '<option value="">Sprachkanäle werden geladen...</option>';
       });
       roleSelects.forEach(sel => {
         if (sel) sel.innerHTML = '<option value="">Rollen werden geladen...</option>';
@@ -2208,6 +3709,17 @@
           });
         });
 
+        voiceChannelSelects.forEach(sel => {
+          if (!sel) return;
+          sel.innerHTML = '<option value="">-- Wähle einen Sprachkanal --</option>';
+          (data.voice_channels || []).forEach(vc => {
+            const opt = document.createElement('option');
+            opt.value = vc.id;
+            opt.innerText = `🔊 ${vc.name}`;
+            sel.appendChild(opt);
+          });
+        });
+
         roleSelects.forEach(sel => {
           if (!sel) return;
           sel.innerHTML = sel.id === 'welcomeRoleSelect' ? '<option value="">-- Keine automatische Rolle --</option>' : '<option value="">-- Wähle eine Rolle --</option>';
@@ -2219,13 +3731,114 @@
           });
         });
 
+        renderServerEmojis(data.emojis || []);
+        if (document.getElementById('botServerNickname')) {
+          document.getElementById('botServerNickname').value = data.bot_nickname || "";
+        }
+
         if (data.config) {
+          document.getElementById('serverPrefixInput').value = data.config.prefix || "!";
+
           currentConfig.twitch_monitors = Array.isArray(data.config.twitch_monitors) ? data.config.twitch_monitors : [];
           renderTwitchMonitors();
 
           currentConfig.social_alerts = Array.isArray(data.config.social_alerts) ? data.config.social_alerts : [];
           renderSocialAlerts();
-          updateSocialSidebarDots();
+
+          if (data.config.goodbye) {
+            const gb = data.config.goodbye;
+            document.getElementById('goodbyeEnabled').checked = Boolean(gb.enabled);
+            document.getElementById('goodbyeChannelSelect').value = gb.channel_id || "";
+            if (gb.title) document.getElementById('goodbyeTitle').value = gb.title;
+            if (gb.message) document.getElementById('goodbyeMessage').value = gb.message;
+            if (gb.color) document.getElementById('goodbyeColor').value = gb.color;
+          }
+
+          if (data.config.automod_settings) {
+            document.getElementById('automodBlockLinks').checked = Boolean(data.config.automod_settings.block_links);
+            document.getElementById('automodBlockCaps').checked = Boolean(data.config.automod_settings.block_caps);
+          }
+
+          if (data.config.levels) {
+            const lv = data.config.levels;
+            document.getElementById('levelsEnabled').checked = Boolean(lv.enabled);
+            document.getElementById('levelsChannelSelect').value = lv.channel_id || "";
+            if (lv.xp_per_message) document.getElementById('levelsXpPerMsg').value = lv.xp_per_message;
+            if (lv.message) document.getElementById('levelsMessage').value = lv.message;
+            currentLevelRewards = Array.isArray(lv.role_rewards) ? lv.role_rewards.slice() : [];
+            renderLevelRewards();
+          }
+
+          if (data.config.starboard) {
+            const sb = data.config.starboard;
+            document.getElementById('starboardEnabled').checked = Boolean(sb.enabled);
+            document.getElementById('starboardChannelSelect').value = sb.channel_id || "";
+            if (sb.emoji) document.getElementById('starboardEmoji').value = sb.emoji;
+            if (sb.threshold) document.getElementById('starboardThreshold').value = sb.threshold;
+          }
+
+          if (data.config.honeypot) {
+            const hp = data.config.honeypot;
+            document.getElementById('honeypotEnabled').checked = Boolean(hp.enabled);
+            document.getElementById('honeypotChannelSelect').value = hp.channel_id || "";
+            if (hp.action) document.getElementById('honeypotActionSelect').value = hp.action;
+            document.getElementById('honeypotLogChannelSelect').value = hp.log_channel_id || "";
+          }
+
+          if (data.config.member_of_week) {
+            const mow = data.config.member_of_week;
+            document.getElementById('mowEnabled').checked = Boolean(mow.enabled);
+            document.getElementById('mowChannelSelect').value = mow.channel_id || "";
+            document.getElementById('mowRoleSelect').value = mow.role_id || "";
+          }
+
+          currentCustomCommands = Array.isArray(data.config.custom_commands) ? data.config.custom_commands : [];
+          renderCustomCommands();
+
+          if (data.config.invite_tracker) {
+            document.getElementById('invitesEnabled').checked = Boolean(data.config.invite_tracker.enabled);
+            document.getElementById('invitesChannelSelect').value = data.config.invite_tracker.channel_id || "";
+          }
+
+          if (data.config.warnings_config) {
+            const wc = data.config.warnings_config;
+            document.getElementById('warningsLogChannelSelect').value = wc.log_channel_id || "";
+            if (wc.auto_action) document.getElementById('warningsAutoAction').value = wc.auto_action;
+            if (wc.threshold) document.getElementById('warningsThreshold').value = wc.threshold;
+          }
+
+          if (data.config.suggestions) {
+            const sg = data.config.suggestions;
+            document.getElementById('suggestionsEnabled').checked = Boolean(sg.enabled);
+            document.getElementById('suggestionsChannelSelect').value = sg.channel_id || "";
+            document.getElementById('suggestionsAutoThread').checked = sg.auto_thread !== false;
+          }
+
+          currentScheduledReminders = Array.isArray(data.config.scheduled_messages) ? data.config.scheduled_messages : [];
+          renderScheduledReminders();
+
+          if (data.config.stat_channels) {
+            const sc = data.config.stat_channels;
+            document.getElementById('statsEnabled').checked = Boolean(sc.enabled);
+            document.getElementById('statsMembersChannelSelect').value = sc.members_channel_id || "";
+            if (sc.members_template) document.getElementById('statsMembersTemplate').value = sc.members_template;
+            document.getElementById('statsBotsChannelSelect').value = sc.bots_channel_id || "";
+            if (sc.bots_template) document.getElementById('statsBotsTemplate').value = sc.bots_template;
+            document.getElementById('statsChannelsChannelSelect').value = sc.channels_channel_id || "";
+            if (sc.channels_template) document.getElementById('statsChannelsTemplate').value = sc.channels_template;
+          }
+
+          if (data.config.temp_voice) {
+            const tv = data.config.temp_voice;
+            document.getElementById('tempVoiceEnabled').checked = Boolean(tv.enabled);
+            document.getElementById('tempVoiceHubSelect').value = tv.hub_channel_id || "";
+            if (tv.name_template) document.getElementById('tempVoiceNameTemplate').value = tv.name_template;
+            if (tv.user_limit !== undefined) document.getElementById('tempVoiceUserLimit').value = tv.user_limit;
+          }
+
+          if (data.config.afk_settings) {
+            document.getElementById('afkEnabled').checked = data.config.afk_settings.enabled !== false;
+          }
 
           if (data.config.welcome) {
             document.getElementById('welcomeChannelSelect').value = data.config.welcome.channel_id || "";
@@ -2271,6 +3884,8 @@
 
           currentConfig.blocked_words = Array.isArray(data.config.blocked_words) ? data.config.blocked_words : [];
           renderBadWords();
+          updateAllSidebarDots();
+          loadLeaderboard();
         }
       } catch (e) {
         console.warn("Konnte Daten nicht vom Bot abrufen:", e);
@@ -2966,12 +4581,17 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             guild_id: guildId,
-            blocked_words: currentConfig.blocked_words
+            blocked_words: currentConfig.blocked_words,
+            automod_settings: {
+              block_links: Boolean(document.getElementById('automodBlockLinks')?.checked),
+              block_caps: Boolean(document.getElementById('automodBlockCaps')?.checked)
+            }
           })
         });
 
         if (resp.ok) {
-          statusSpan.innerText = "✅ Blacklist erfolgreich gespeichert!";
+          updateAllSidebarDots();
+          statusSpan.innerText = "✅ Moderator-Einstellungen gespeichert!";
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
