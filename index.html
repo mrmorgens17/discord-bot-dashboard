@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.15.0">
+  <meta name="dashboard-version" content="2.16.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1714,21 +1714,30 @@
             <p id="socialTabDesc" style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; line-height: 1.5;"></p>
 
             <div class="form-group" id="socialGamePresetGroup" style="display: none;">
-              <label>Beliebtes Spiel auswählen (Optional – füllt Steam App-ID automatisch)</label>
+              <label>🎁 Gratis-Spiele (0 € / 100 % Rabatt) oder beliebtes Spiel auswählen</label>
               <select id="socialGamePresetSelect" onchange="applyGamePreset(this.value)">
-                <option value="">-- Eigenes Spiel / Steam App-ID oder RSS-URL eingeben --</option>
-                <option value="730|Counter-Strike 2">🎯 Counter-Strike 2 (Steam)</option>
-                <option value="244210|Assetto Corsa">🏎️ Assetto Corsa (Steam)</option>
-                <option value="805550|Assetto Corsa Competizione">🏁 Assetto Corsa Competizione (Steam)</option>
-                <option value="271590|Grand Theft Auto V">🚗 GTA V (Steam)</option>
-                <option value="252490|Rust">🛠️ Rust (Steam)</option>
-                <option value="553850|Helldivers 2">🚀 Helldivers 2 (Steam)</option>
-                <option value="1172470|Apex Legends">⚡ Apex Legends (Steam)</option>
-                <option value="570|Dota 2">⚔️ Dota 2 (Steam)</option>
-                <option value="1623730|Palworld">🐾 Palworld (Steam)</option>
-                <option value="1245620|Elden Ring">🛡️ Elden Ring (Steam)</option>
-                <option value="1091500|Cyberpunk 2077">🌆 Cyberpunk 2077 (Steam)</option>
-                <option value="https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs.rss|Minecraft">⛏️ Minecraft Release-Changelogs (RSS)</option>
+                <option value="">-- Gratis-Spiele-Quelle, Steam App-ID oder RSS-URL auswählen --</option>
+                <optgroup label="🎁 Gratis-Spiele &amp; 100 % Rabatt (0 € Aktionen)">
+                  <option value="free:all|Gratis-Spiele (Alle Plattformen)">🎁 Alle Gratis-Spiele (Epic, Steam, GOG, PC &amp; Konsole)</option>
+                  <option value="free:epic|Epic Games Gratis-Spiele (0 €)">🟣 Epic Games Store – Gratis-Spiele (0 €)</option>
+                  <option value="free:steam|Steam Gratis-Spiele (0 €)">🎮 Steam – Auf 0 € reduziert (100 % Rabatt)</option>
+                  <option value="free:pc|PC Gratis-Spiele (0 €)">💻 Nur PC Gratis-Spiele (Epic, Steam, GOG, itch.io)</option>
+                  <option value="free:console|Konsole Gratis-Spiele (0 €)">🕹️ PlayStation &amp; Xbox Gratis-Spiele</option>
+                </optgroup>
+                <optgroup label="🎮 Beliebte Spiele (Patch-Notes &amp; Updates)">
+                  <option value="730|Counter-Strike 2">🎯 Counter-Strike 2 (Steam)</option>
+                  <option value="244210|Assetto Corsa">🏎️ Assetto Corsa (Steam)</option>
+                  <option value="805550|Assetto Corsa Competizione">🏁 Assetto Corsa Competizione (Steam)</option>
+                  <option value="271590|Grand Theft Auto V">🚗 GTA V (Steam)</option>
+                  <option value="252490|Rust">🛠️ Rust (Steam)</option>
+                  <option value="553850|Helldivers 2">🚀 Helldivers 2 (Steam)</option>
+                  <option value="1172470|Apex Legends">⚡ Apex Legends (Steam)</option>
+                  <option value="570|Dota 2">⚔️ Dota 2 (Steam)</option>
+                  <option value="1623730|Palworld">🐾 Palworld (Steam)</option>
+                  <option value="1245620|Elden Ring">🛡️ Elden Ring (Steam)</option>
+                  <option value="1091500|Cyberpunk 2077">🌆 Cyberpunk 2077 (Steam)</option>
+                  <option value="https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs.rss|Minecraft">⛏️ Minecraft Release-Changelogs (RSS)</option>
+                </optgroup>
               </select>
             </div>
 
@@ -1802,6 +1811,16 @@
             <button class="btn btn-primary" style="width: 100%; margin-top: 15px;" onclick="simulateSocialAlert()">
               <i class="fa-solid fa-paper-plane"></i> Test-Alert jetzt in Discord senden
             </button>
+
+            <div id="freeGamesPostNowBox" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+              <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 10px;">
+                <strong>🎁 Gratis-Spiele (0 €) sofort testen &amp; posten:</strong> Ruft live die aktuell kostenlosen Spiele (Epic, Steam 100 %-Rabatt, GOG &amp; mehr) ab und postet sie direkt in den links gewählten Discord-Kanal! (In Discord auch per <code>/freegames</code> abrufbar.)
+              </div>
+              <button class="btn" style="width: 100%; background: var(--success); color: #fff;" onclick="postFreeGamesNow()">
+                <i class="fa-solid fa-gift"></i> Aktuelle Gratis-Spiele (0 €) jetzt in Discord posten
+              </button>
+              <div id="freeGamesPostNowStatus" style="font-size: 0.86rem; margin-top: 8px;"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -3600,17 +3619,17 @@
         sampleSummary: "Hör jetzt direkt rein in die brandneue Episode!"
       },
       game_updates: {
-        name: "Spiel-Updates",
+        name: "Spiel-Updates & Gratis-Spiele (0 €)",
         short: "Spiel-Updates",
         iconHtml: '<i class="fa-solid fa-gamepad" style="color: #23A55A;"></i>',
         color: "#23A55A",
-        desc: "Postet automatisch Patch-Notes und offizielle Spiel-Updates über die Steam News API oder beliebige Changelog-RSS-Feeds!",
-        targetLabel: "Steam App-ID (z. B. 730) oder Patch-Notes RSS-URL",
-        placeholder: "z. B. 730 für Counter-Strike 2 oder https://.../changelog.rss",
-        hint: "Wähle oben einfach ein Spiel aus der Liste oder gib eine beliebige Steam App-ID (aus der Steam-Shop-URL) ein.",
+        desc: "Postet automatisch 🎁 Gratis-Spiele & 100 %-Rabatt-Aktionen (0 € auf Epic Games, Steam, GOG & Konsole) sowie offizielle Patch-Notes über Steam News oder RSS-Feeds!",
+        targetLabel: "Gratis-Spiele (free:all / free:epic / free:steam), Steam App-ID oder RSS-URL",
+        placeholder: "z. B. free:all für Gratis-Spiele (0 €) oder 730 für CS2",
+        hint: "Wähle oben einfach eine 🎁 Gratis-Spiele-Quelle (z. B. Epic/Steam 0 €) oder ein Spiel aus der Liste!",
         defaultMsg: "🎮 Neues Update für **{target}** verfügbar!",
-        sampleTitle: "Release Notes / Patch Update",
-        sampleSummary: "Neue Features, Bugfixes und Balance-Änderungen sind jetzt live!"
+        sampleTitle: "🎁 GRATIS: Top-Spiel jetzt 0,00 € (100 % Rabatt)!",
+        sampleSummary: "Statt 29,99 € aktuell komplett kostenlos sichern – inkl. Cover-Bild, Plattform & direktem Link!"
       }
     };
 
@@ -3792,8 +3811,12 @@
 
       const presetGroup = document.getElementById('socialGamePresetGroup');
       const presetSelect = document.getElementById('socialGamePresetSelect');
+      const fgBox = document.getElementById('freeGamesPostNowBox');
+      const fgStatus = document.getElementById('freeGamesPostNowStatus');
       if (presetGroup) presetGroup.style.display = (platform === 'game_updates') ? 'flex' : 'none';
       if (presetSelect) presetSelect.value = "";
+      if (fgBox) fgBox.style.display = (platform === 'game_updates') ? 'block' : 'none';
+      if (fgStatus) fgStatus.textContent = "";
 
       const statusSpan = document.getElementById('socialSaveStatus');
       if (statusSpan) statusSpan.innerText = "";
@@ -3806,9 +3829,45 @@
     function applyGamePreset(val) {
       if (!val) return;
       const parts = val.split('|');
-      document.getElementById('socialTargetInput').value = parts[0] || "";
+      const targetVal = parts[0] || "";
+      document.getElementById('socialTargetInput').value = targetVal;
       document.getElementById('socialLabelInput').value = parts[1] || "";
+      if (targetVal.startsWith('free:')) {
+        document.getElementById('socialMessageInput').value = "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!";
+      } else {
+        document.getElementById('socialMessageInput').value = SOCIAL_PLATFORMS.game_updates.defaultMsg;
+      }
       updateSocialPreview();
+    }
+
+    async function postFreeGamesNow() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const channelId = document.getElementById('socialChannelSelect')?.value;
+      const statusEl = document.getElementById('freeGamesPostNowStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Discord-Server aus!");
+      if (!channelId) return alert("Bitte wähle links zuerst einen Discord Alert-Kanal aus!");
+
+      const rawTarget = (document.getElementById('socialTargetInput')?.value || "").trim().toLowerCase();
+      const mode = rawTarget.startsWith('free:') ? rawTarget : 'free:all';
+      const color = document.getElementById('socialColorInput')?.value || "#23A55A";
+
+      if (statusEl) { statusEl.textContent = "Suche aktuelle 0 €-Spiele (Epic, Steam, GOG...)..."; statusEl.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/free-games/post-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, channel_id: channelId, mode: mode, color: color, limit: 4 })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Abrufen"));
+        const data = await resp.json();
+        if (statusEl) {
+          statusEl.textContent = `✅ ${data.count || 1} aktuelle Gratis-Spiele (0 €) wurden direkt in Discord gepostet!`;
+          statusEl.style.color = "#4ade80";
+          setTimeout(() => { statusEl.textContent = ""; }, 5000);
+        }
+      } catch (e) {
+        if (statusEl) { statusEl.textContent = `❌ ${e.message}`; statusEl.style.color = "#f87171"; }
+      }
     }
 
     function updateSocialSidebarDots() {

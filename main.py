@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.15.0"
+BOT_VERSION = "2.16.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -3259,6 +3259,39 @@ async def slash_invite(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=view)
 
 
+@bot.tree.command(name="freegames", description="Zeigt alle aktuell kostenlosen Spiele (0 € / 100 % Rabatt) auf Epic, Steam, GOG & mehr")
+@app_commands.describe(plattform="Optional: Nach Plattform filtern")
+@app_commands.choices(
+    plattform=[
+        app_commands.Choice(name="🎁 Alle Plattformen (Epic, Steam, GOG, Konsole)", value="free:all"),
+        app_commands.Choice(name="🟣 Nur Epic Games Store (0 €)", value="free:epic"),
+        app_commands.Choice(name="🎮 Nur Steam (100 % Rabatt / 0 €)", value="free:steam"),
+        app_commands.Choice(name="💻 Nur PC (Epic, Steam, GOG, itch.io)", value="free:pc"),
+        app_commands.Choice(name="🕹️ PlayStation & Xbox", value="free:console"),
+    ]
+)
+async def slash_freegames(interaction: discord.Interaction, plattform: app_commands.Choice[str] = None):
+    await interaction.response.defer()
+    mode = plattform.value if plattform else "free:all"
+    try:
+        async with aiohttp.ClientSession() as session:
+            games = await fetch_free_games_list(session, mode)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Konnte Gratis-Spiele gerade nicht abrufen: {e}")
+        return
+
+    if not games:
+        await interaction.followup.send("📭 Aktuell wurden für diese Plattform keine 0 €-Spiele-Aktionen gefunden.")
+        return
+
+    color_int = get_guild_embed_color(interaction.guild_id) if interaction.guild_id else 0x23A55A
+    embeds = [build_free_game_embed(g, color_int=color_int) for g in games[:5]]
+    await interaction.followup.send(
+        content=f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(games)} gefunden – Top {len(embeds)}):**",
+        embeds=embeds,
+    )
+
+
 def get_bot_presence_config():
     raw = get_config().get("bot_presence")
     if isinstance(raw, dict):
@@ -4521,6 +4554,200 @@ async def resolve_youtube_channel_id(session, raw_target):
     return None
 
 
+FREE_GAME_MODES = ("free:all", "free:epic", "free:steam", "free:pc", "free:console")
+
+
+async def fetch_epic_free_games(session):
+    """Ruft aktuell auf 0 € reduzierte Spiele direkt von der offiziellen Epic Games Store API ab."""
+    url = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=de&country=DE&allowCountries=DE"
+    headers = {"User-Agent": "MorgensDiscordBot/2.16 (+https://discord.com)"}
+    items = []
+    try:
+        async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            if resp.status != 200:
+                return []
+            payload = await resp.json()
+    except Exception as e:
+        print(f"⚠️ Epic Free-Games Abruf fehlgeschlagen: {e}")
+        return []
+
+    elements = (((payload.get("data") or {}).get("Catalog") or {}).get("searchStore") or {}).get("elements") or []
+    now_utc = datetime.now(timezone.utc)
+
+    for el in elements:
+        if not isinstance(el, dict):
+            continue
+        price_info = ((el.get("price") or {}).get("totalPrice")) or {}
+        discount_price = price_info.get("discountPrice")
+        orig_price = price_info.get("originalPrice", 0)
+        fmt_price = ((price_info.get("fmtPrice") or {}).get("originalPrice")) or ""
+
+        # Prüfen ob es aktuell aktiv auf 0 € reduziert ist
+        promos = ((el.get("promotions") or {}).get("promotionalOffers")) or []
+        active_end = ""
+        has_active_free_promo = False
+        for group in promos:
+            for offer in (group.get("promotionalOffers") or []):
+                pct = ((offer.get("discountSetting") or {}).get("discountPercentage"))
+                start_s = offer.get("startDate")
+                end_s = offer.get("endDate")
+                if pct == 0:
+                    try:
+                        st_dt = datetime.fromisoformat(str(start_s).replace("Z", "+00:00")) if start_s else None
+                        en_dt = datetime.fromisoformat(str(end_s).replace("Z", "+00:00")) if end_s else None
+                        if (not st_dt or st_dt <= now_utc) and (not en_dt or en_dt >= now_utc):
+                            has_active_free_promo = True
+                            if en_dt:
+                                active_end = f"<t:{int(en_dt.timestamp())}:R>"
+                    except Exception:
+                        has_active_free_promo = True
+
+        if not has_active_free_promo and not (discount_price == 0 and orig_price and orig_price > 0):
+            continue
+
+        title = str(el.get("title") or "").strip()
+        if not title or title.lower() == "mystery game":
+            continue
+
+        slug = ""
+        mappings = (((el.get("catalogNs") or {}).get("mappings")) or [])
+        if mappings and isinstance(mappings[0], dict):
+            slug = mappings[0].get("pageSlug") or ""
+        if not slug:
+            slug = el.get("productSlug") or el.get("urlSlug") or ""
+        slug = str(slug).split("/")[0].strip()
+        store_url = f"https://store.epicgames.com/de/p/{slug}" if slug else "https://store.epicgames.com/de/free-games"
+
+        img_url = ""
+        for img in (el.get("keyImages") or []):
+            if isinstance(img, dict) and img.get("url"):
+                if img.get("type") in ("OfferImageWide", "DieselStoreFrontWide", "Thumbnail"):
+                    img_url = img["url"]
+                    break
+                if not img_url:
+                    img_url = img["url"]
+
+        worth_txt = fmt_price if (fmt_price and fmt_price != "0") else ""
+        items.append(
+            {
+                "id": f"epic:{el.get('id') or slug or title.lower()}",
+                "title": title,
+                "url": store_url,
+                "platform": "Epic Games Store",
+                "worth": worth_txt,
+                "end_date": active_end,
+                "summary": strip_html_text(el.get("description") or "Aktuell kostenlos im Epic Games Store sichern!", max_len=240),
+                "thumbnail": img_url,
+            }
+        )
+    return items
+
+
+async def fetch_gamerpower_free_games(session, platform_param=""):
+    """Ruft aktuell kostenlose / auf 0 € reduzierte Spiele von der öffentlichen GamerPower API ab."""
+    url = "https://www.gamerpower.com/api/giveaways?type=game"
+    if platform_param:
+        url += f"&platform={quote(platform_param)}"
+    headers = {"User-Agent": "MorgensDiscordBot/2.16 (+https://discord.com)"}
+    try:
+        async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            if resp.status != 200:
+                return []
+            payload = await resp.json()
+    except Exception as e:
+        print(f"⚠️ GamerPower Free-Games Abruf fehlgeschlagen: {e}")
+        return []
+
+    if not isinstance(payload, list):
+        return []
+
+    items = []
+    for g in payload[:15]:
+        if not isinstance(g, dict):
+            continue
+        status = str(g.get("status") or "Active").lower()
+        if status != "active":
+            continue
+        gid = g.get("id")
+        title = str(g.get("title") or "").strip()
+        if not gid or not title:
+            continue
+        worth = str(g.get("worth") or "").strip()
+        if worth.upper() in ("N/A", "FREE", "$0.00", "0"):
+            worth = ""
+        end_raw = str(g.get("end_date") or "").strip()
+        if end_raw.upper() == "N/A":
+            end_raw = ""
+        items.append(
+            {
+                "id": f"gp:{gid}",
+                "title": title,
+                "url": str(g.get("open_giveaway_url") or g.get("gamerpower_url") or ""),
+                "platform": str(g.get("platforms") or "PC"),
+                "worth": worth,
+                "end_date": end_raw,
+                "summary": strip_html_text(g.get("description") or "Aktuell 100 % kostenlos (0 €) sichern!", max_len=240),
+                "thumbnail": str(g.get("image") or g.get("thumbnail") or ""),
+            }
+        )
+    return items
+
+
+async def fetch_free_games_list(session, mode="free:all"):
+    """Kombiniert Epic Games Store + Steam/GOG/Konsole 0€-Spiele je nach gewähltem Filter."""
+    m = str(mode or "free:all").strip().lower()
+    results = []
+    seen_titles = set()
+
+    def _append_unique(entries):
+        for item in entries:
+            norm_title = re.sub(r"[^a-z0-9]", "", str(item.get("title") or "").lower())
+            if norm_title and norm_title in seen_titles:
+                continue
+            if norm_title:
+                seen_titles.add(norm_title)
+            results.append(item)
+
+    if m == "free:epic":
+        _append_unique(await fetch_epic_free_games(session))
+    elif m == "free:steam":
+        _append_unique(await fetch_gamerpower_free_games(session, "steam"))
+    elif m == "free:pc":
+        _append_unique(await fetch_epic_free_games(session))
+        _append_unique(await fetch_gamerpower_free_games(session, "pc"))
+    elif m == "free:console":
+        _append_unique(await fetch_gamerpower_free_games(session, "ps4.ps5.xbox-one.xbox-series-xs"))
+    else:
+        _append_unique(await fetch_epic_free_games(session))
+        _append_unique(await fetch_gamerpower_free_games(session, ""))
+
+    return results
+
+
+def build_free_game_embed(game: dict, color_int: int = 0x23A55A) -> discord.Embed:
+    worth = str(game.get("worth") or "").strip()
+    price_line = f"~~{worth}~~ → **0,00 € (100 % KOSTENLOS)**" if worth else "**0,00 € (KOSTENLOS)**"
+    desc = str(game.get("summary") or "").strip()
+    url = str(game.get("url") or "").strip()
+
+    embed = discord.Embed(
+        title=f"🎁 GRATIS: {game.get('title', 'Kostenloses Spiel')}"[:250],
+        url=url or None,
+        description=desc or "Jetzt kostenlos sichern!",
+        color=color_int,
+    )
+    embed.set_author(name=f"Gratis-Spiel • {game.get('platform', 'Store')}")
+    embed.add_field(name="💸 Preis", value=price_line, inline=True)
+    embed.add_field(name="🕹️ Plattform", value=str(game.get("platform") or "PC")[:100], inline=True)
+    if game.get("end_date"):
+        embed.add_field(name="⏳ Gültig bis", value=str(game["end_date"])[:100], inline=True)
+    if url:
+        embed.add_field(name="🔗 Direkt sichern", value=f"[Jetzt kostenlos holen]({url})", inline=False)
+    if game.get("thumbnail"):
+        embed.set_image(url=game["thumbnail"])
+    return embed
+
+
 async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
     """Ruft den neuesten Beitrag / Live-Status für die jeweilige Plattform ab."""
     headers = {"User-Agent": "MorgensDiscordBot/2.0 (+https://discord.com)"}
@@ -4696,6 +4923,76 @@ async def check_social_alerts():
     async with aiohttp.ClientSession() as session:
         for (platform, _), guild_items in grouped_targets.items():
             sample_item = guild_items[0][1]
+            sample_target = str(sample_item.get("target", "") or "").strip().lower()
+
+            # Sonderbehandlung: Gratis-Spiele / 0 €-Aktionen (können mehrere neue Spiele gleichzeitig sein!)
+            if platform == "game_updates" and sample_target.startswith("free:"):
+                try:
+                    free_games = await fetch_free_games_list(session, sample_target)
+                except Exception as fg_err:
+                    print(f"⚠️ Gratis-Spiele-Abruf ({sample_target}) fehlgeschlagen: {fg_err}")
+                    continue
+                if not free_games:
+                    continue
+
+                for guild, item in guild_items:
+                    alert_id = str(item.get("id") or f"{platform}:{item.get('target')}")
+                    state_key = f"{guild.id}:{alert_id}"
+                    prev_state = social_alerts_state.get(state_key)
+                    seen_ids = list(prev_state.get("seen_ids", [])) if isinstance(prev_state, dict) else []
+
+                    if prev_state is None:
+                        # Beim ersten Lauf die neuesten 2 aktiven Gratis-Spiele sofort posten & alle merken
+                        to_post = free_games[:2]
+                        all_ids = [str(g["id"]) for g in free_games if g.get("id")]
+                    else:
+                        seen_set = set(seen_ids)
+                        to_post = [g for g in free_games if g.get("id") and str(g["id"]) not in seen_set][:5]
+                        all_ids = seen_ids + [str(g["id"]) for g in to_post if g.get("id")]
+
+                    if not to_post:
+                        if prev_state is None:
+                            social_alerts_state[state_key] = {"seen_ids": all_ids[-150:]}
+                            state_changed = True
+                        continue
+
+                    ch_id_int = parse_int(item.get("alert_channel_id"))
+                    if not ch_id_int:
+                        continue
+                    try:
+                        discord_channel = await fetch_guild_text_channel(guild, ch_id_int)
+                        if not discord_channel:
+                            continue
+                        color_int = parse_color(item.get("color", "#23A55A"), default=0x23A55A)
+                        display_target = item.get("label") or "Gratis-Spiele (0 €)"
+                        msg_template = item.get("message") or "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
+                        for g in to_post:
+                            content_text = (
+                                msg_template
+                                .replace("{target}", str(display_target))
+                                .replace("{title}", str(g.get("title") or ""))
+                                .replace("{url}", str(g.get("url") or ""))
+                                .replace("{author}", str(g.get("platform") or display_target))
+                            )
+                            emb = build_free_game_embed(g, color_int=color_int)
+                            await discord_channel.send(
+                                content=content_text,
+                                embed=emb,
+                                allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
+                            )
+                            await asyncio.sleep(0.6)
+
+                        # Deduplizierte seen_ids persistent sichern (max. 150)
+                        dedup_ids = list(dict.fromkeys(all_ids))[-150:]
+                        social_alerts_state[state_key] = {"seen_ids": dedup_ids}
+                        state_changed = True
+                        print(f"🎁 {len(to_post)} Gratis-Spiel(e) ({sample_target}) auf Server '{guild.name}' gepostet!")
+                    except discord.Forbidden:
+                        print(f"❌ Fehlende Berechtigung für Gratis-Spiele-Kanal {ch_id_int} auf Server '{guild.name}'.")
+                    except Exception as fg_send_err:
+                        print(f"⚠️ Fehler beim Senden von Gratis-Spielen auf '{guild.name}': {fg_send_err}")
+                continue
+
             try:
                 latest = await fetch_social_alert_latest(
                     session,
@@ -5662,9 +5959,11 @@ async def handle_save_social_alerts(request):
                     return json_response({"error": f"URL abgelehnt ({ssrf_err})"}, status=400)
                 resolved_url = target
             elif platform == "game_updates":
-                if not re.fullmatch(r"\d+", target) and not re.match(r"^https?://", target, re.IGNORECASE):
+                t_low = target.lower()
+                is_free_mode = t_low in FREE_GAME_MODES
+                if not is_free_mode and not re.fullmatch(r"\d+", target) and not re.match(r"^https?://", target, re.IGNORECASE):
                     return json_response(
-                        {"error": "Für Spiel-Updates bitte eine Steam App-ID (z. B. 730) oder eine Patch-RSS-URL angeben."},
+                        {"error": "Für Spiel-Updates bitte eine Gratis-Spiele-Quelle (z. B. free:all), eine Steam App-ID (z. B. 730) oder eine Patch-RSS-URL angeben."},
                         status=400,
                     )
                 if re.match(r"^https?://", target, re.IGNORECASE):
@@ -6941,6 +7240,49 @@ async def handle_twitch_chatbot_reconnect(request):
     return json_response({"success": True, "runtime": get_twitch_chatbot_runtime_status(guild.id)})
 
 
+async def handle_post_free_games_now(request):
+    """Postet sofort die aktuell kostenlosen / auf 0 € reduzierten Spiele in den gewählten Discord-Kanal."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    channel_id = parse_int(data.get("channel_id"))
+    if not channel_id:
+        return json_response({"error": "Bitte wähle zuerst einen Discord-Zielkanal aus."}, status=400)
+
+    mode = str(data.get("mode") or "free:all").strip().lower()
+    if mode not in FREE_GAME_MODES:
+        mode = "free:all"
+    color_int = parse_color(data.get("color", "#23A55A"), default=0x23A55A)
+    limit = max(1, min(5, parse_int(data.get("limit", 4)) or 4))
+
+    channel = await fetch_guild_text_channel(guild, channel_id)
+    if not channel:
+        return json_response({"error": "Kanal nicht gefunden oder gehört nicht zu diesem Server."}, status=404)
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            games = await fetch_free_games_list(session, mode)
+        if not games:
+            return json_response({"error": "Aktuell wurden keine 0 €-Spiele-Aktionen für diese Auswahl gefunden."}, status=404)
+
+        embeds = [build_free_game_embed(g, color_int=color_int) for g in games[:limit]]
+        await channel.send(
+            content=f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(embeds)} Deals):**",
+            embeds=embeds,
+        )
+        return json_response({"success": True, "count": len(embeds)})
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
+    except Exception as e:
+        return json_response({"error": str(e)}, status=500)
+
+
 async def start_api_server():
     global api_server_started, api_runner
     if api_server_started:
@@ -6980,6 +7322,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/twitch/save", handle_save_twitch)
     app.router.add_route("POST", "/api/social-alerts/save", handle_save_social_alerts)
     app.router.add_route("OPTIONS", "/api/social-alerts/save", handle_save_social_alerts)
+    app.router.add_route("POST", "/api/free-games/post-now", handle_post_free_games_now)
+    app.router.add_route("OPTIONS", "/api/free-games/post-now", handle_post_free_games_now)
     app.router.add_route("POST", "/api/welcome/save", handle_save_welcome)
     app.router.add_route("OPTIONS", "/api/welcome/save", handle_save_welcome)
     app.router.add_route("POST", "/api/goodbye/save", handle_save_goodbye)
