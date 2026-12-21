@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.16.0"
+BOT_VERSION = "2.17.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -510,6 +510,7 @@ def default_twitch_chatbot_config():
             "hug": True,
             "slots": True,
             "followage": True,
+            "watchtime": True,
         },
         "module_configs": default_twitch_module_configs(),
         "custom_modules": [],
@@ -596,7 +597,13 @@ def default_twitch_module_configs():
             "cooldown": 10,
         },
         "followage": {
-            "response": "📅 @{touser} folgt {channel}: {followage}",
+            "response": "📅 @{touser} folgt {channel} bereits seit **{followage}**! 💜",
+            "not_following_text": "📅 @{touser} folgt {channel} aktuell noch nicht.",
+            "cooldown": 10,
+        },
+        "watchtime": {
+            "response": "⏱️ @{touser} schaut {channel} insgesamt schon **{watchtime}** zu! 💜",
+            "only_when_live": True,
             "cooldown": 10,
         },
     }
@@ -1092,7 +1099,22 @@ def get_guild_runtime_data(guild_id):
     gdata.setdefault("afk", {})
     gdata.setdefault("temp_voice_ids", [])
     gdata.setdefault("scheduled_last_sent", {})
+    gdata.setdefault("twitch_watchtime", {})
     return gdata
+
+
+def format_duration_dhm(total_minutes: int) -> str:
+    """Formatiert Minuten exakt als z. B. '3d 4h 34min'."""
+    mins = max(0, int(total_minutes or 0))
+    days, rem = divmod(mins, 1440)
+    hours, minutes = divmod(rem, 60)
+    parts = []
+    if days > 0:
+        parts.append(f"{days}d")
+    if hours > 0 or days > 0:
+        parts.append(f"{hours}h")
+    parts.append(f"{minutes}min")
+    return " ".join(parts)
 
 
 def calc_level_from_xp(xp: int) -> int:
@@ -3587,6 +3609,7 @@ class TwitchChatbotWorker:
         self.guild_id = int(guild_id)
         self.task = None
         self.timer_task = None
+        self.watchtime_task = None
         self.ws = None
         self.stop_event = asyncio.Event()
         self.connected = False
@@ -3604,6 +3627,10 @@ class TwitchChatbotWorker:
         self.sent_echo_cache = deque(maxlen=20)
         self.last_sent_text = ""
         self.last_sent_at = 0.0
+        self.present_viewers = set()
+        self.recent_chatters = {}  # username_lower -> {"name": display_name, "last_seen": ts}
+        self._live_check_cache = {"checked_at": 0.0, "is_live": False}
+        self._helix_user_ids = {}  # login_lower -> user_id str
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -3626,6 +3653,7 @@ class TwitchChatbotWorker:
         self.stop_event.clear()
         self.task = asyncio.create_task(self._run_loop())
         self.timer_task = asyncio.create_task(self._timer_loop())
+        self.watchtime_task = asyncio.create_task(self._watchtime_loop())
 
     async def stop(self):
         self.stop_event.set()
@@ -3636,7 +3664,7 @@ class TwitchChatbotWorker:
                 await self.ws.close()
             except Exception:
                 pass
-        for tsk in (self.timer_task, self.task):
+        for tsk in (self.watchtime_task, self.timer_task, self.task):
             if tsk and not tsk.done():
                 tsk.cancel()
                 try:
@@ -3682,20 +3710,138 @@ class TwitchChatbotWorker:
             pass
         return "unbekannt"
 
-    async def _fetch_followage_text(self, target_user: str) -> str:
+    async def _is_channel_live(self) -> bool:
+        now = time.time()
+        if now - self._live_check_cache["checked_at"] < 120:
+            return bool(self._live_check_cache["is_live"])
+        up = await self._fetch_uptime_text()
+        up_low = up.lower()
+        is_live = bool(up and "offline" not in up_low and "unbekannt" not in up_low and "error" not in up_low)
+        self._live_check_cache = {"checked_at": now, "is_live": is_live}
+        return is_live
+
+    async def _watchtime_loop(self):
+        """Zählt jede Minute +1 Min. Watchtime für alle anwesenden Zuschauer & aktiven Chatter."""
+        while not self.stop_event.is_set():
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=60)
+                return
+            except asyncio.TimeoutError:
+                pass
+
+            if not self.connected or not self.channel:
+                continue
+
+            cfg = get_guild_twitch_chatbot_config(self.guild_id)
+            if not cfg.get("modules", {}).get("watchtime", True):
+                continue
+
+            wt_cfg = (cfg.get("module_configs") or {}).get("watchtime", {})
+            only_live = wt_cfg.get("only_when_live", True)
+            if only_live and not await self._is_channel_live():
+                continue
+
+            now = time.time()
+            # Aktive Chatter (letzte 15 Min.) + anwesende IRC-Zuschauer kombinieren
+            active_users = set(self.present_viewers)
+            for u, info in list(self.recent_chatters.items()):
+                if now - info.get("last_seen", 0) <= 900:
+                    active_users.add(u)
+                else:
+                    self.recent_chatters.pop(u, None)
+
+            active_users.discard(self.bot_username)
+            if not active_users:
+                continue
+
+            gdata = get_guild_runtime_data(self.guild_id)
+            wt_map = gdata.setdefault("twitch_watchtime", {})
+            for uname in active_users:
+                if not uname:
+                    continue
+                disp = (self.recent_chatters.get(uname) or {}).get("name") or uname
+                entry = wt_map.setdefault(uname, {"minutes": 0, "name": disp})
+                entry["minutes"] = int(entry.get("minutes", 0) or 0) + 1
+                if disp != uname:
+                    entry["name"] = disp
+            save_server_data()
+
+    async def _fetch_followage_text(self, target_user: str):
+        """Ruft exakte Follow-Dauer via Twitch Helix API (Format '3d 4h 34min') mit DecAPI-Fallback ab."""
         if not self.channel or not target_user:
-            return "unbekannt"
+            return None, "unbekannt"
+        target_low = target_user.strip().lower().lstrip("@")
+        if target_low == self.channel:
+            return "broadcaster", None
+
+        cfg = get_guild_twitch_chatbot_config(self.guild_id)
+        raw_tok = str(cfg.get("oauth_token") or "").strip()
+        clean_tok = raw_tok[6:].strip() if raw_tok.lower().startswith("oauth:") else raw_tok
+        client_id = str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or DEFAULT_TWITCH_CLIENT_ID).strip()
+        if not client_id or client_id.upper().startswith(("DEINE_", "YOUR_")):
+            client_id = DEFAULT_TWITCH_CLIENT_ID
+
+        # 1) Offizielle Twitch Helix API (exaktes Datum -> 3d 4h 34min)
+        if clean_tok and client_id:
+            try:
+                helix_headers = {
+                    "Authorization": f"Bearer {clean_tok}",
+                    "Client-Id": client_id,
+                }
+                async with aiohttp.ClientSession() as session:
+                    missing = [u for u in (self.channel, target_low) if u not in self._helix_user_ids]
+                    if missing:
+                        q = "&".join(f"login={quote(u)}" for u in set(missing))
+                        async with session.get(
+                            f"https://api.twitch.tv/helix/users?{q}",
+                            headers=helix_headers,
+                            timeout=aiohttp.ClientTimeout(total=6),
+                        ) as u_resp:
+                            if u_resp.status == 200:
+                                u_json = await u_resp.json()
+                                for u_obj in u_json.get("data") or []:
+                                    if u_obj.get("login") and u_obj.get("id"):
+                                        self._helix_user_ids[str(u_obj["login"]).lower()] = str(u_obj["id"])
+
+                    bid = self._helix_user_ids.get(self.channel)
+                    uid = self._helix_user_ids.get(target_low)
+                    if bid and uid:
+                        async with session.get(
+                            f"https://api.twitch.tv/helix/channels/followers?broadcaster_id={bid}&user_id={uid}",
+                            headers=helix_headers,
+                            timeout=aiohttp.ClientTimeout(total=6),
+                        ) as f_resp:
+                            if f_resp.status == 200:
+                                f_json = await f_resp.json()
+                                f_list = f_json.get("data") or []
+                                if not f_list:
+                                    return "not_following", None
+                                followed_at = f_list[0].get("followed_at")
+                                if followed_at:
+                                    dt_follow = datetime.fromisoformat(str(followed_at).replace("Z", "+00:00"))
+                                    diff_mins = max(0, int((datetime.now(timezone.utc) - dt_follow).total_seconds() // 60))
+                                    return format_duration_dhm(diff_mins), None
+            except Exception as helix_err:
+                print(f"⚠️ Helix Followage Fallback für {target_low}: {helix_err}")
+
+        # 2) Fallback: decapi.me (und Umrechnung in 'Xd Xh Xmin', falls lesbar)
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
-                    f"https://decapi.me/twitch/followage/{self.channel}/{quote(target_user.lower())}",
+                    f"https://decapi.me/twitch/followage/{self.channel}/{quote(target_low)}",
                     timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
                     if resp.status == 200:
-                        return (await resp.text()).strip()
+                        txt = (await resp.text()).strip()
+                        if "not following" in txt.lower():
+                            return "not_following", None
+                        secs = parse_uptime_seconds(txt)
+                        if secs is not None and secs > 0:
+                            return format_duration_dhm(secs // 60), None
+                        return txt, None
         except Exception:
             pass
-        return "konnte nicht abgerufen werden"
+        return None, "konnte nicht abgerufen werden (bitte einmal neu mit Twitch verbinden)"
 
     async def _render_twitch_template(self, template: str, display_name: str, touser: str, args_text: str) -> str:
         out = str(template or "")
@@ -3749,7 +3895,7 @@ class TwitchChatbotWorker:
                         timeout=aiohttp.ClientTimeout(total=20),
                     ) as ws:
                         self.ws = ws
-                        await ws.send_str("CAP REQ :twitch.tv/tags twitch.tv/commands")
+                        await ws.send_str("CAP REQ :twitch.tv/tags twitch.tv/commands twitch.tv/membership")
                         await ws.send_str(f"PASS {oauth_pass}")
                         await ws.send_str(f"NICK {bot_user}")
                         await ws.send_str(f"JOIN #{channel}")
@@ -3788,6 +3934,20 @@ class TwitchChatbotWorker:
                                             self._log(f"ℹ️ Twitch: {notice_msg[:120]}")
                                     elif " PRIVMSG " in raw_line:
                                         await self._handle_privmsg(raw_line)
+                                    elif " JOIN #" in raw_line:
+                                        jm = re.match(r"^:([^!\s]+)![^\s]+\s+JOIN\s+#([^\s]+)", raw_line)
+                                        if jm and jm.group(2).lower() == channel:
+                                            self.present_viewers.add(jm.group(1).lower())
+                                    elif " PART #" in raw_line:
+                                        pm = re.match(r"^:([^!\s]+)![^\s]+\s+PART\s+#([^\s]+)", raw_line)
+                                        if pm and pm.group(2).lower() == channel:
+                                            self.present_viewers.discard(pm.group(1).lower())
+                                    elif " 353 " in raw_line and f"#{channel} :" in raw_line:
+                                        names_part = raw_line.split(f"#{channel} :", 1)[1]
+                                        for nm in names_part.split():
+                                            clean_nm = nm.strip().lower()
+                                            if clean_nm:
+                                                self.present_viewers.add(clean_nm)
                                 if auth_failed:
                                     return
                             elif ws_msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
@@ -3880,6 +4040,8 @@ class TwitchChatbotWorker:
         self.messages_seen += 1
         display_name = tags.get("display-name") or username
         user_level = _twitch_user_level(tags, username, self.channel)
+        self.present_viewers.add(username)
+        self.recent_chatters[username] = {"name": display_name, "last_seen": now}
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
         prefix = str(cfg.get("prefix") or "!")
@@ -4178,17 +4340,82 @@ class TwitchChatbotWorker:
             )
             return
 
-        if cmd == "followage" and modules.get("followage", True):
+        if cmd in ("followage", "followzeit", "follow") and modules.get("followage", True):
             fa_cfg = mc.get("followage", {})
             fa_cd = max(0, parse_int(fa_cfg.get("cooldown", 10)) or 0)
             if user_level < 2 and (now - self.command_cooldowns.get(f"mod:fa:{username}", 0)) < fa_cd:
                 return
             self.command_cooldowns[f"mod:fa:{username}"] = now
             fa_target = args[0].lstrip("@") if args else display_name
-            fa_text = await self._fetch_followage_text(fa_target)
-            tpl = fa_cfg.get("response") or "📅 @{touser} folgt {channel}: {followage}"
+            fa_val, fa_err = await self._fetch_followage_text(fa_target)
             self.commands_handled += 1
-            await self.send_chat(tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel).replace("{followage}", fa_text))
+            if fa_val == "broadcaster":
+                await self.send_chat(f"👑 @{fa_target} ist der Besitzer von {self.channel}!")
+            elif fa_val == "not_following":
+                nf_tpl = fa_cfg.get("not_following_text") or "📅 @{touser} folgt {channel} aktuell noch nicht."
+                await self.send_chat(nf_tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel))
+            elif fa_val:
+                tpl = fa_cfg.get("response") or "📅 @{touser} folgt {channel} bereits seit **{followage}**! 💜"
+                await self.send_chat(tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel).replace("{followage}", str(fa_val)))
+            else:
+                await self.send_chat(f"⚠️ Followage für @{fa_target}: {fa_err or 'nicht verfügbar'}")
+            return
+
+        if cmd in ("watchtime", "zuschauzeit", "wt", "topwatchtime") and modules.get("watchtime", True):
+            wt_cfg = mc.get("watchtime", {})
+            wt_cd = max(0, parse_int(wt_cfg.get("cooldown", 10)) or 0)
+            gdata = get_guild_runtime_data(self.guild_id)
+            wt_map = gdata.setdefault("twitch_watchtime", {})
+
+            # Mods/Broadcaster: !watchtime set @user <minuten> oder !watchtime add @user <minuten>
+            if cmd != "topwatchtime" and len(args) >= 3 and args[0].lower() in ("set", "add") and user_level >= 2:
+                op = args[0].lower()
+                t_name = args[1].lstrip("@")
+                t_key = t_name.lower()
+                amt = parse_int(args[2])
+                if amt is not None and amt >= 0:
+                    entry = wt_map.setdefault(t_key, {"minutes": 0, "name": t_name})
+                    if op == "set":
+                        entry["minutes"] = amt
+                    else:
+                        entry["minutes"] = int(entry.get("minutes", 0) or 0) + amt
+                    save_server_data()
+                    self.commands_handled += 1
+                    await self.send_chat(f"✅ Watchtime von @{t_name} aktualisiert: **{format_duration_dhm(entry['minutes'])}**")
+                    return
+
+            # Top 5 Rangliste: !watchtime top oder !topwatchtime
+            if cmd == "topwatchtime" or (args and args[0].lower() == "top"):
+                if user_level < 2 and (now - self.command_cooldowns.get("mod:wttop", 0)) < max(10, wt_cd):
+                    return
+                self.command_cooldowns["mod:wttop"] = now
+                top_rows = sorted(wt_map.items(), key=lambda kv: int(kv[1].get("minutes", 0) or 0), reverse=True)[:5]
+                self.commands_handled += 1
+                if not top_rows:
+                    await self.send_chat("⏱️ Es wurde noch keine Zuschauzeit erfasst!")
+                else:
+                    lb_str = " • ".join(
+                        f"#{i} {info.get('name') or u} ({format_duration_dhm(info.get('minutes', 0))})"
+                        for i, (u, info) in enumerate(top_rows, start=1)
+                    )
+                    await self.send_chat(f"🏆 Top Zuschauzeit bei {self.channel}: {lb_str}")
+                return
+
+            if user_level < 2 and (now - self.command_cooldowns.get(f"mod:wt:{username}", 0)) < wt_cd:
+                return
+            self.command_cooldowns[f"mod:wt:{username}"] = now
+            wt_target = args[0].lstrip("@") if args else display_name
+            wt_entry = wt_map.get(wt_target.lower(), {})
+            mins = int(wt_entry.get("minutes", 0) or 0)
+            formatted_wt = format_duration_dhm(mins)
+            tpl = wt_cfg.get("response") or "⏱️ @{touser} schaut {channel} insgesamt schon **{watchtime}** zu! 💜"
+            self.commands_handled += 1
+            await self.send_chat(
+                tpl.replace("{touser}", wt_target)
+                .replace("{user}", display_name)
+                .replace("{channel}", self.channel)
+                .replace("{watchtime}", formatted_wt)
+            )
             return
 
         if cmd in ("commands", "befehle") and modules.get("commands_list", True):
@@ -4211,7 +4438,8 @@ class TwitchChatbotWorker:
             builtin_cmds = [
                 ("uptime", "uptime"), ("lurk", "lurk"), ("quotes_enabled", "zitat"),
                 ("eightball", "8ball"), ("dice", "dice"), ("coin", "coin"),
-                ("love", "love"), ("hug", "hug"), ("slots", "slots"), ("followage", "followage"),
+                ("love", "love"), ("hug", "hug"), ("slots", "slots"),
+                ("followage", "followage"), ("watchtime", "watchtime"),
             ]
             for mod_key, cmd_lbl in builtin_cmds:
                 if modules.get(mod_key):
@@ -7032,7 +7260,7 @@ async def handle_save_twitch_chatbot(request):
         m = current.get("modules", default_twitch_chatbot_config()["modules"])
         all_mod_keys = (
             "uptime", "shoutout", "eightball", "dice", "lurk", "commands_list",
-            "quotes_enabled", "coin", "love", "hug", "slots", "followage",
+            "quotes_enabled", "coin", "love", "hug", "slots", "followage", "watchtime",
         )
         for k in all_mod_keys:
             if k in data["modules"]:
@@ -7053,6 +7281,8 @@ async def handle_save_twitch_chatbot(request):
                     entry[fk] = max(0, min(600, parse_int(fv) or 0))
                 elif fk == "max_sides":
                     entry[fk] = max(2, min(1000, parse_int(fv) or 6))
+                elif fk == "only_when_live":
+                    entry[fk] = bool(fv)
                 elif fk == "userlevel":
                     ul = str(fv or "mod").lower()
                     entry[fk] = ul if ul in ("everyone", "vip_sub", "mod", "broadcaster") else "mod"
