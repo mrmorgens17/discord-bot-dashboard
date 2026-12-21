@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.13.1">
+  <meta name="dashboard-version" content="2.14.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -143,6 +143,58 @@
       flex-direction: column;
       gap: 3px;
       margin-top: 4px;
+    }
+
+    /* Twitch Chatbot Sub-Tree (wie im Screenshot mit vertikaler Linie) */
+    .twitch-bot-group-header {
+      border: 1px solid rgba(145, 70, 255, 0.45);
+      background: rgba(145, 70, 255, 0.08);
+      padding: 10px 14px;
+      border-radius: 8px;
+    }
+
+    .twitch-bot-group-header:hover {
+      background: rgba(145, 70, 255, 0.16);
+    }
+
+    .twitch-tree-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 8px 0 4px 18px;
+      padding-left: 14px;
+      border-left: 1px solid var(--border-color);
+    }
+
+    .nav-group.collapsed .twitch-tree-list {
+      display: none;
+    }
+
+    .twitch-tree-item {
+      padding: 8px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: all 0.18s ease;
+      user-select: none;
+    }
+
+    .twitch-tree-item:hover {
+      background-color: var(--bg-card-hover);
+      color: var(--text-main);
+    }
+
+    .twitch-tree-item.active {
+      background-color: rgba(145, 70, 255, 0.18);
+      color: #fff;
+      font-weight: 600;
     }
 
     .social-nav-item {
@@ -905,6 +957,52 @@
             <i class="fa-solid fa-gamepad platform-icon"></i>
             <span class="social-nav-label">Spiel-Updates</span>
             <span class="alert-count-pill" id="count-game_updates"></span>
+          </li>
+        </ul>
+      </li>
+
+      <!-- EXTRA TWITCH CHATBOT GRUPPE (AUFKLAPPBARES UNTERMENÜ) -->
+      <li class="nav-group" id="group-twitch-chatbot">
+        <div class="nav-group-header twitch-bot-group-header" onclick="toggleNavGroup('group-twitch-chatbot')">
+          <span style="display: flex; align-items: center; gap: 9px; text-transform: none; font-size: 0.92rem; letter-spacing: 0.2px;">
+            <i class="fa-brands fa-twitch" style="color: var(--twitch); font-size: 1.05rem;"></i>
+            <span data-i18n="tc_group">Twitch Chatbot</span>
+            <span class="status-dot" id="dot-twitch-chatbot" style="margin-left: 2px;"></span>
+          </span>
+          <i class="fa-solid fa-chevron-up"></i>
+        </div>
+        <ul class="twitch-tree-list">
+          <li class="twitch-tree-item" id="btn-tab-tc-overview" onclick="switchTab('tc-overview'); refreshTwitchChatbotStatus();">
+            <span data-i18n="tc_overview">Übersicht</span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-commands" onclick="switchTab('tc-commands')">
+            <span data-i18n="tc_commands">Chat-Befehle</span>
+            <span class="alert-count-pill" id="count-tc-commands"></span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-modules" onclick="switchTab('tc-modules')">
+            <span data-i18n="tc_modules">Module</span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-timers" onclick="switchTab('tc-timers')">
+            <span data-i18n="tc_timers">Timer</span>
+            <span class="alert-count-pill" id="count-tc-timers"></span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-counters" onclick="switchTab('tc-counters')">
+            <span data-i18n="tc_counters">Zähler</span>
+            <span class="alert-count-pill" id="count-tc-counters"></span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-spamfilter" onclick="switchTab('tc-spamfilter')">
+            <span data-i18n="tc_spamfilter">Spamfilter</span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-bannedwords" onclick="switchTab('tc-bannedwords')">
+            <span data-i18n="tc_bannedwords">Verbotene Wörter</span>
+            <span class="alert-count-pill" id="count-tc-bannedwords"></span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-quotes" onclick="switchTab('tc-quotes')">
+            <span data-i18n="tc_quotes">Zitate</span>
+            <span class="alert-count-pill" id="count-tc-quotes"></span>
+          </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-settings" onclick="switchTab('tc-settings')">
+            <span data-i18n="tc_settings">Einstellungen</span>
           </li>
         </ul>
       </li>
@@ -2699,6 +2797,479 @@
         </div>
       </div>
 
+      <!-- ==================== TWITCH CHATBOT (9 UNTERSEITEN) ==================== -->
+
+      <!-- 1. TWITCH CHATBOT: ÜBERSICHT -->
+      <div id="tab-tc-overview" class="tab-pane" style="display: none;">
+        <div class="card" style="margin-bottom: 20px; border-color: rgba(145, 70, 255, 0.5);">
+          <div class="card-title">
+            <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i> Twitch Chatbot – Übersicht</span>
+            <span class="status-badge disconnected" id="tcRuntimeBadge">⚫ Deaktiviert</span>
+          </div>
+
+          <div class="status-box" style="flex-wrap: wrap; gap: 12px;">
+            <div>
+              <div style="font-weight: 700; font-size: 1rem;" id="tcOverviewChannelLabel">Noch kein Twitch-Kanal verbunden</div>
+              <div style="font-size: 0.85rem; color: var(--text-muted);" id="tcOverviewStatusText">Konfiguriere deinen Twitch-Kanal und OAuth-Token unter „Einstellungen“.</div>
+              <div style="font-size: 0.82rem; color: var(--danger); margin-top: 4px; display: none;" id="tcOverviewError"></div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn" style="background: var(--twitch); color: #fff;" onclick="switchTab('tc-settings')">
+                <i class="fa-solid fa-gear"></i> Einrichten
+              </button>
+              <button class="btn btn-primary" onclick="reconnectTwitchChatbot()">
+                <i class="fa-solid fa-rotate"></i> Neu verbinden
+              </button>
+              <button class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="refreshTwitchChatbotStatus()">
+                <i class="fa-solid fa-arrows-rotate"></i> Status prüfen
+              </button>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0;">
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Chat-Befehle</small>
+              <strong style="font-size: 1.3rem; color: var(--twitch);" id="tcStatCommands">0</strong>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Aktive Timer</small>
+              <strong style="font-size: 1.3rem; color: var(--primary);" id="tcStatTimers">0</strong>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Zähler</small>
+              <strong style="font-size: 1.3rem; color: var(--success);" id="tcStatCounters">0</strong>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Zitate</small>
+              <strong style="font-size: 1.3rem; color: var(--warning);" id="tcStatQuotes">0</strong>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Chat-Nachrichten</small>
+              <strong style="font-size: 1.3rem;" id="tcStatMessages">0</strong>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; margin: 0; gap: 4px;">
+              <small style="color: var(--text-muted);">Befehle ausgeführt</small>
+              <strong style="font-size: 1.3rem;" id="tcStatHandled">0</strong>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input type="text" id="tcTestMessageInput" placeholder="Test-Nachricht für den Twitch-Chat..." value="🤖 Morgens Twitch-Chatbot ist live und einsatzbereit! 💜" style="flex: 1; min-width: 220px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="sendTwitchChatbotTest()">
+              <i class="fa-solid fa-paper-plane"></i> Test-Nachricht in Twitch senden
+            </button>
+          </div>
+          <div id="tcTestStatus" style="font-size: 0.88rem; margin-top: 8px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i> Live-Aktivitätslog</span>
+          </div>
+          <div id="tcRecentLogBox" style="background: #11131a; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; font-family: Consolas, monospace; font-size: 0.82rem; color: var(--text-muted); min-height: 90px; max-height: 220px; overflow-y: auto; white-space: pre-wrap;">Noch keine Aktivität erfasst.</div>
+        </div>
+      </div>
+
+      <!-- 2. TWITCH CHATBOT: CHAT-BEFEHLE -->
+      <div id="tab-tc-commands" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i> Twitch Chat-Befehle</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Erstelle eigene Twitch-Chat-Befehle (z. B. <code>!discord</code>, <code>!socials</code>, <code>!pc</code>). Platzhalter: <code>{user}</code>, <code>{touser}</code>, <code>{channel}</code>, <code>{count}</code>, <code>{uptime}</code>, <code>{args}</code>.
+          </p>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr 120px; gap: 12px;">
+            <div>
+              <label>Befehl (ohne Prefix)</label>
+              <input type="text" id="tcCmdTrigger" placeholder="z. B. socials">
+            </div>
+            <div>
+              <label>Wer darf ihn nutzen?</label>
+              <select id="tcCmdLevel">
+                <option value="everyone">Alle Zuschauer</option>
+                <option value="vip_sub">Nur VIPs &amp; Subscriber</option>
+                <option value="mod">Nur Moderatoren</option>
+                <option value="broadcaster">Nur Streamer</option>
+              </select>
+            </div>
+            <div>
+              <label>Cooldown (Sek.)</label>
+              <input type="number" id="tcCmdCooldown" min="0" max="600" value="10">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Bot-Antwort im Twitch-Chat</label>
+            <textarea id="tcCmdResponse" rows="2" placeholder="z. B. Hey {user}! Folge uns auf Instagram &amp; Discord!"></textarea>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="addTwitchCommand()">
+              <i class="fa-solid fa-plus"></i> Befehl hinzufügen &amp; speichern
+            </button>
+            <span id="tcCmdSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktive Twitch Chat-Befehle</label>
+          <div id="tcCommandsList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- 3. TWITCH CHATBOT: MODULE -->
+      <div id="tab-tc-modules" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-cubes" style="color: var(--twitch);"></i> Eingebaute Twitch-Module</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Aktiviere oder deaktiviere fertige Standard-Befehle für deinen Twitch-Chat mit einem Klick.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>⏱️ Stream-Uptime (<code>!uptime</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Zeigt Zuschauern an, wie lange der Stream bereits läuft.</div>
+            </div>
+            <input type="checkbox" id="tcModUptime" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>📢 Shoutout (<code>!so @name</code> / <code>!shoutout</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Moderatoren können andere Streamer direkt mit Twitch-Link verlinken.</div>
+            </div>
+            <input type="checkbox" id="tcModShoutout" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🎱 Magische 8-Ball (<code>!8ball &lt;Frage&gt;</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Beantwortet lustige Ja/Nein-Fragen im Chat.</div>
+            </div>
+            <input type="checkbox" id="tcModEightball" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🎲 Würfel (<code>!dice</code> / <code>!würfel</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Würfelt eine Zufallszahl zwischen 1 und 6.</div>
+            </div>
+            <input type="checkbox" id="tcModDice" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>👀 Lurk-Befehl (<code>!lurk</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Bedankt sich freundlich bei Zuschauern, die im Hintergrund zuschauen.</div>
+            </div>
+            <input type="checkbox" id="tcModLurk" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>📋 Befehlsliste (<code>!commands</code> / <code>!befehle</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Postet alle aktiven Befehle und Zähler im Twitch-Chat.</div>
+            </div>
+            <input type="checkbox" id="tcModCommandsList" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>💬 Zitate-System (<code>!zitat</code> / <code>!quote</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Zufällige Zitate abrufen und per <code>!zitat add ...</code> speichern.</div>
+            </div>
+            <input type="checkbox" id="tcModQuotes" checked>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchModules()">
+              💾 Module speichern
+            </button>
+            <span id="tcModSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. TWITCH CHATBOT: TIMER -->
+      <div id="tab-tc-timers" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-stopwatch" style="color: var(--twitch);"></i> Automatische Chat-Timer</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Sendet regelmäßig Erinnerungen (z. B. Discord-Link, Socials, Follow-Hinweis) in deinen Twitch-Chat – aber nur, wenn genug Chat-Aktivität da ist (kein Spam im leeren Chat!).
+          </p>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Timer-Name</label>
+              <input type="text" id="tcTimerName" placeholder="z. B. Discord Werbung">
+            </div>
+            <div>
+              <label>Intervall (Minuten)</label>
+              <input type="number" id="tcTimerInterval" min="1" max="240" value="15">
+            </div>
+            <div>
+              <label>Min. Chat-Nachrichten</label>
+              <input type="number" id="tcTimerMinLines" min="0" max="500" value="5">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Nachricht (Platzhalter: {channel})</label>
+            <textarea id="tcTimerMessage" rows="2" placeholder="z. B. 💜 Komm auf unseren Discord-Server! Tippe !discord in den Chat."></textarea>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="addTwitchTimer()">
+              <i class="fa-solid fa-plus"></i> Timer hinzufügen &amp; speichern
+            </button>
+            <span id="tcTimerSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktive Twitch-Timer</label>
+          <div id="tcTimersList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- 5. TWITCH CHATBOT: ZÄHLER -->
+      <div id="tab-tc-counters" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-hashtag" style="color: var(--twitch);"></i> Zähler (Counters)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Perfekt für Tode, Siege, Fails oder Kaffee-Tassen! Zuschauer lesen per <code>!tode</code> ab; Moderatoren steuern im Chat per <code>!tode +</code>, <code>!tode -</code>, <code>!tode set 5</code> oder <code>!tode reset</code>.
+          </p>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 120px; gap: 12px;">
+            <div>
+              <label>Zähler-Befehl (ohne !)</label>
+              <input type="text" id="tcCounterName" placeholder="z. B. tode">
+            </div>
+            <div>
+              <label>Startwert</label>
+              <input type="number" id="tcCounterValue" min="0" value="0">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Antwort-Vorlage (Platzhalter: {value}, {channel}, {name})</label>
+            <input type="text" id="tcCounterTemplate" value="💀 {channel} ist bereits {value}x gestorben!">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="addTwitchCounter()">
+              <i class="fa-solid fa-plus"></i> Zähler erstellen &amp; speichern
+            </button>
+            <span id="tcCounterSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Aktive Zähler</label>
+          <div id="tcCountersList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- 6. TWITCH CHATBOT: SPAMFILTER -->
+      <div id="tab-tc-spamfilter" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-shield-halved" style="color: var(--twitch);"></i> Twitch Spamfilter</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Schützt deinen Twitch-Chat vor Links, Caps-Spam und Sonderzeichen-Flut. Moderatoren können einzelnen Zuschauern per <code>!permit @name</code> 60 Sekunden lang Links erlauben!
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🔗 Links blockieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Warnt bei ungefragten URLs (außer mit <code>!permit</code>).</div>
+            </div>
+            <input type="checkbox" id="tcSpamLinks">
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🔠 Großbuchstaben-Spam (Caps)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Greift bei Nachrichten ab 12 Buchstaben mit über 75 % Großbuchstaben.</div>
+            </div>
+            <input type="checkbox" id="tcSpamCaps">
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🔣 Sonderzeichen- / Symbol-Spam</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Greift bei übermäßiger Nutzung von Sonderzeichen &amp; ASCII-Spam.</div>
+            </div>
+            <input type="checkbox" id="tcSpamSymbols">
+          </div>
+
+          <div class="form-group">
+            <label>Max. Nachrichtenlänge (0 = aus, z. B. 250 Zeichen)</label>
+            <input type="number" id="tcSpamMaxLen" min="0" max="500" value="0" style="max-width: 180px;">
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; padding: 12px 14px; background: #12141c; border: 1px solid var(--border-color); border-radius: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="tcSpamExemptMods" checked style="width: 18px; height: 18px;"> Moderatoren ausnehmen
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="tcSpamExemptVips" checked style="width: 18px; height: 18px;"> VIPs ausnehmen
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="tcSpamExemptSubs" style="width: 18px; height: 18px;"> Subscriber ausnehmen
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>Warn-Nachricht im Chat (Platzhalter: {user}, {reason})</label>
+            <input type="text" id="tcSpamWarningMsg" value="@{user}, bitte halte dich an die Chat-Regeln ({reason})!">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchSpamFilter()">
+              💾 Spamfilter speichern
+            </button>
+            <span id="tcSpamSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. TWITCH CHATBOT: VERBOTENE WÖRTER -->
+      <div id="tab-tc-bannedwords" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-ban" style="color: var(--danger);"></i> Verbotene Wörter (Twitch-Chat)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Füge unerwünschte Wörter oder Phrasen hinzu. Sobald ein Zuschauer eines davon schreibt, greift der Bot automatisch ein (Streamer &amp; Mods sind ausgenommen).
+          </p>
+
+          <div class="form-group">
+            <label>Wort oder Phrase hinzufügen</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="tcNewBannedWord" placeholder="z. B. werbung-link" style="flex: 1;" onkeydown="if (event.key === 'Enter') addTwitchBannedWord();">
+              <button class="btn btn-primary" onclick="addTwitchBannedWord()"><i class="fa-solid fa-plus"></i> Hinzufügen</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Aktive Sperrliste</label>
+            <div id="tcBannedWordsList" class="tag-container"></div>
+          </div>
+
+          <div class="form-group">
+            <label>Warn-Nachricht bei Treffer (Platzhalter: {user})</label>
+            <input type="text" id="tcBannedWordsWarning" value="@{user}, dieses Wort ist im Chat nicht erlaubt!">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchBannedWords()">
+              💾 Verbotene Wörter speichern
+            </button>
+            <span id="tcBannedSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. TWITCH CHATBOT: ZITATE -->
+      <div id="tab-tc-quotes" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-quote-left" style="color: var(--warning);"></i> Zitate (Quotes)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Sammle lustige Stream-Momente! Im Twitch-Chat abrufbar per <code>!zitat</code> (oder <code>!quote</code> / <code>!zitat 3</code>) und von Moderatoren direkt hinzufügbar mit <code>!zitat add &lt;Text&gt;</code>.
+          </p>
+
+          <div class="form-group">
+            <label>Zitat-Text</label>
+            <textarea id="tcQuoteText" rows="2" placeholder="z. B. „Ich sterbe in dieser Runde garantiert nicht!“"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Von wem? (Optional – Standard: Kanalname)</label>
+            <input type="text" id="tcQuoteAuthor" placeholder="z. B. Mr_Morgens">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="addTwitchQuote()">
+              <i class="fa-solid fa-plus"></i> Zitat hinzufügen &amp; speichern
+            </button>
+            <span id="tcQuoteSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Gespeicherte Zitate</label>
+          <div id="tcQuotesList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+        </div>
+      </div>
+
+      <!-- 9. TWITCH CHATBOT: EINSTELLUNGEN -->
+      <div id="tab-tc-settings" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-gear" style="color: var(--twitch);"></i> Twitch Chatbot – Verbindung &amp; Einstellungen</span>
+          </div>
+
+          <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 16px; border-color: rgba(145, 70, 255, 0.45);">
+            <strong>🚀 So verbindest du deinen Twitch-Chatbot in 30 Sekunden:</strong>
+            <div style="font-size: 0.86rem; color: var(--text-muted); line-height: 1.55;">
+              1. Trage deinen <strong>Twitch-Kanalnamen</strong> ein (z. B. <code>mr_morgens</code>) und den <strong>Twitch-Benutzernamen</strong> des Bot-Accounts (kann auch dein eigener Twitch-Account sein).<br>
+              2. Hole dir kostenlos einen Chat-OAuth-Token auf <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchtokengenerator.com</a> (wähle <em>Bot Chat Token</em> → <code>chat:read</code> &amp; <code>chat:edit</code>) oder über <a href="https://twitchapps.com/tmi/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchapps.com/tmi</a>.<br>
+              3. Füge den Token unten ein, aktiviere den Schalter und klicke auf <strong>Speichern &amp; Verbinden</strong>. Dein Token wird sicher auf dem Bot-Server gespeichert und nie wieder im Klartext angezeigt!
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>Twitch Chatbot aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Verbindet sich automatisch mit deinem Twitch-Chat und verarbeitet alle Befehle, Timer, Zähler &amp; Filter.</div>
+            </div>
+            <input type="checkbox" id="tcEnabledToggle">
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div>
+              <label>Dein Twitch-Kanalname (ohne #)</label>
+              <input type="text" id="tcChannelInput" placeholder="z. B. mr_morgens">
+            </div>
+            <div>
+              <label>Bot Twitch-Benutzername</label>
+              <input type="text" id="tcBotUsernameInput" placeholder="z. B. mr_morgens oder morgens_bot">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label style="display: flex; align-items: center; gap: 10px;">
+              <span>Twitch Chat OAuth-Token</span>
+              <span id="tcTokenSavedBadge" class="status-badge connected" style="display: none;">🔒 Token sicher gespeichert</span>
+            </label>
+            <input type="password" id="tcOauthTokenInput" placeholder="oauth:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (leer lassen, um gespeicherten Token zu behalten)">
+          </div>
+
+          <div class="form-group">
+            <label>Befehls-Prefix im Twitch-Chat</label>
+            <input type="text" id="tcPrefixInput" maxlength="3" value="!" style="max-width: 120px;">
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchChatbotSettings()">
+              💾 Speichern &amp; mit Twitch verbinden
+            </button>
+            <button class="btn btn-danger" style="padding: 8px 14px; font-size: 0.85rem;" onclick="clearTwitchChatbotToken()">
+              🗑️ Gespeicherten Token löschen
+            </button>
+            <span id="tcSettingsSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
     </div>
   </main>
 
@@ -3090,7 +3661,7 @@
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
-      document.querySelectorAll('.nav-item, .social-nav-item').forEach(i => i.classList.remove('active'));
+      document.querySelectorAll('.nav-item, .social-nav-item, .twitch-tree-item').forEach(i => i.classList.remove('active'));
       
       const targetPane = document.getElementById(`tab-${tabId}`);
       const targetBtn = document.getElementById(`btn-tab-${tabId}`);
@@ -3106,7 +3677,7 @@
       const meta = SOCIAL_PLATFORMS[platform];
 
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
-      document.querySelectorAll('.nav-item, .social-nav-item').forEach(i => i.classList.remove('active'));
+      document.querySelectorAll('.nav-item, .social-nav-item, .twitch-tree-item').forEach(i => i.classList.remove('active'));
 
       const pane = document.getElementById('tab-social');
       const btn = document.getElementById(`btn-social-${platform}`);
@@ -3552,7 +4123,10 @@
         set_color_title: "Standard-Embed-Farbe", set_free_badge: "✨ Kostenlos", set_color_desc: "Ändere die Standard-Farbe für Bot-Embeds (z. B. /help, /rank, /leaderboard, /vorschlag, /remind) auf deinem Server.",
         set_preview_today: "Heute", set_preview_title: "Beispiel-Titel eines Embeds", set_preview_desc: "Beispiel-Beschreibung eines Embeds in deiner Server-Farbe.",
         set_prefix_title: "Befehls-Prefix", set_prefix_label: "Prefix für benutzerdefinierte Befehle", set_prefix_hint: "Standard ist ! (Slash-Commands funktionieren immer mit /).",
-        set_save_btn: "Alle Einstellungen speichern", set_saved_ok: "✅ Einstellungen gespeichert!"
+        set_save_btn: "Alle Einstellungen speichern", set_saved_ok: "✅ Einstellungen gespeichert!",
+        tc_group: "Twitch Chatbot", tc_overview: "Übersicht", tc_commands: "Chat-Befehle", tc_modules: "Module",
+        tc_timers: "Timer", tc_counters: "Zähler", tc_spamfilter: "Spamfilter", tc_bannedwords: "Verbotene Wörter",
+        tc_quotes: "Zitate", tc_settings: "Einstellungen"
       },
       en: {
         nav_dashboard: "Dashboard", nav_leaderboard: "Leaderboard", nav_personalizer: "Bot Personalizer",
@@ -3570,7 +4144,10 @@
         set_color_title: "Default embed color", set_free_badge: "✨ Free", set_color_desc: "Change the default embed color of the bot in your server.",
         set_preview_today: "Today", set_preview_title: "Example title of an embed", set_preview_desc: "Example description of an embed",
         set_prefix_title: "Command Prefix", set_prefix_label: "Prefix for custom commands", set_prefix_hint: "Default is ! (Slash commands always use /).",
-        set_save_btn: "Save all settings", set_saved_ok: "✅ Settings saved!"
+        set_save_btn: "Save all settings", set_saved_ok: "✅ Settings saved!",
+        tc_group: "Twitch Chatbot", tc_overview: "Overview", tc_commands: "Chat Commands", tc_modules: "Modules",
+        tc_timers: "Timers", tc_counters: "Counters", tc_spamfilter: "Spam Filters", tc_bannedwords: "Banned Words",
+        tc_quotes: "Quotes", tc_settings: "Settings"
       },
       fr: {
         nav_dashboard: "Tableau de bord", nav_leaderboard: "Classement", nav_personalizer: "Personnalisation",
@@ -3588,7 +4165,10 @@
         set_color_title: "Couleur d'embed par défaut", set_free_badge: "✨ Gratuit", set_color_desc: "Modifie la couleur par défaut des embeds du bot sur ton serveur.",
         set_preview_today: "Aujourd'hui", set_preview_title: "Exemple de titre d'embed", set_preview_desc: "Exemple de description d'embed",
         set_prefix_title: "Préfixe de commande", set_prefix_label: "Préfixe pour les commandes personnalisées", set_prefix_hint: "Par défaut : ! (Les commandes slash utilisent toujours /).",
-        set_save_btn: "Enregistrer les paramètres", set_saved_ok: "✅ Paramètres enregistrés !"
+        set_save_btn: "Enregistrer les paramètres", set_saved_ok: "✅ Paramètres enregistrés !",
+        tc_group: "Twitch Chatbot", tc_overview: "Aperçu", tc_commands: "Commandes", tc_modules: "Modules",
+        tc_timers: "Minuteurs", tc_counters: "Compteurs", tc_spamfilter: "Filtre anti-spam", tc_bannedwords: "Mots interdits",
+        tc_quotes: "Citations", tc_settings: "Paramètres"
       },
       es: {
         nav_dashboard: "Panel", nav_leaderboard: "Clasificación", nav_personalizer: "Personalizar Bot",
@@ -3606,7 +4186,10 @@
         set_color_title: "Color de embed predeterminado", set_free_badge: "✨ Gratis", set_color_desc: "Cambia el color predeterminado de los embeds del bot en tu servidor.",
         set_preview_today: "Hoy", set_preview_title: "Título de ejemplo de un embed", set_preview_desc: "Descripción de ejemplo de un embed",
         set_prefix_title: "Prefijo de comandos", set_prefix_label: "Prefijo para comandos personalizados", set_prefix_hint: "Por defecto es ! (Los comandos slash siempre usan /).",
-        set_save_btn: "Guardar todos los ajustes", set_saved_ok: "✅ ¡Ajustes guardados!"
+        set_save_btn: "Guardar todos los ajustes", set_saved_ok: "✅ ¡Ajustes guardados!",
+        tc_group: "Twitch Chatbot", tc_overview: "Resumen", tc_commands: "Comandos", tc_modules: "Módulos",
+        tc_timers: "Temporizadores", tc_counters: "Contadores", tc_spamfilter: "Filtro antispam", tc_bannedwords: "Palabras prohibidas",
+        tc_quotes: "Citas", tc_settings: "Ajustes"
       },
       it: {
         nav_dashboard: "Dashboard", nav_leaderboard: "Classifica", nav_personalizer: "Personalizza Bot",
@@ -3624,7 +4207,10 @@
         set_color_title: "Colore embed predefinito", set_free_badge: "✨ Gratis", set_color_desc: "Cambia il colore predefinito degli embed del bot sul tuo server.",
         set_preview_today: "Oggi", set_preview_title: "Titolo di esempio di un embed", set_preview_desc: "Descrizione di esempio di un embed",
         set_prefix_title: "Prefisso comandi", set_prefix_label: "Prefisso per comandi personalizzati", set_prefix_hint: "Predefinito: ! (I comandi slash usano sempre /).",
-        set_save_btn: "Salva impostazioni", set_saved_ok: "✅ Impostazioni salvate!"
+        set_save_btn: "Salva impostazioni", set_saved_ok: "✅ Impostazioni salvate!",
+        tc_group: "Twitch Chatbot", tc_overview: "Panoramica", tc_commands: "Comandi chat", tc_modules: "Moduli",
+        tc_timers: "Timer", tc_counters: "Contatori", tc_spamfilter: "Filtro spam", tc_bannedwords: "Parole vietate",
+        tc_quotes: "Citazioni", tc_settings: "Impostazioni"
       },
       nl: {
         nav_dashboard: "Dashboard", nav_leaderboard: "Ranglijst", nav_personalizer: "Bot Personalizer",
@@ -3642,7 +4228,10 @@
         set_color_title: "Standaard embed-kleur", set_free_badge: "✨ Gratis", set_color_desc: "Wijzig de standaard embed-kleur van de bot op jouw server.",
         set_preview_today: "Vandaag", set_preview_title: "Voorbeeldtitel van een embed", set_preview_desc: "Voorbeeldbeschrijving van een embed",
         set_prefix_title: "Commando-prefix", set_prefix_label: "Prefix voor aangepaste commando's", set_prefix_hint: "Standaard is ! (Slash-commando's gebruiken altijd /).",
-        set_save_btn: "Instellingen opslaan", set_saved_ok: "✅ Instellingen opgeslagen!"
+        set_save_btn: "Instellingen opslaan", set_saved_ok: "✅ Instellingen opgeslagen!",
+        tc_group: "Twitch Chatbot", tc_overview: "Overzicht", tc_commands: "Chatcommando's", tc_modules: "Modules",
+        tc_timers: "Timers", tc_counters: "Tellers", tc_spamfilter: "Spamfilter", tc_bannedwords: "Verboden woorden",
+        tc_quotes: "Citaten", tc_settings: "Instellingen"
       },
       pl: {
         nav_dashboard: "Panel", nav_leaderboard: "Ranking", nav_personalizer: "Personalizacja Bota",
@@ -3660,7 +4249,10 @@
         set_color_title: "Domyślny kolor embedu", set_free_badge: "✨ Za darmo", set_color_desc: "Zmień domyślny kolor embedów bota na swoim serwerze.",
         set_preview_today: "Dzisiaj", set_preview_title: "Przykładowy tytuł embedu", set_preview_desc: "Przykładowy opis embedu",
         set_prefix_title: "Prefiks komend", set_prefix_label: "Prefiks własnych komend", set_prefix_hint: "Domyślnie ! (Komendy slash zawsze używają /).",
-        set_save_btn: "Zapisz ustawienia", set_saved_ok: "✅ Zapisano ustawienia!"
+        set_save_btn: "Zapisz ustawienia", set_saved_ok: "✅ Zapisano ustawienia!",
+        tc_group: "Twitch Chatbot", tc_overview: "Przegląd", tc_commands: "Komendy czatu", tc_modules: "Moduły",
+        tc_timers: "Timery", tc_counters: "Liczniki", tc_spamfilter: "Filtr spamu", tc_bannedwords: "Zakazane słowa",
+        tc_quotes: "Cytaty", tc_settings: "Ustawienia"
       },
       tr: {
         nav_dashboard: "Kontrol Paneli", nav_leaderboard: "Liderlik Tablosu", nav_personalizer: "Bot Kişiselleştirici",
@@ -3678,7 +4270,10 @@
         set_color_title: "Varsayılan Embed Rengi", set_free_badge: "✨ Ücretsiz", set_color_desc: "Sunucunuzdaki bot embed mesajlarının varsayılan rengini değiştirin.",
         set_preview_today: "Bugün", set_preview_title: "Örnek embed başlığı", set_preview_desc: "Örnek embed açıklaması",
         set_prefix_title: "Komut Ön Eki", set_prefix_label: "Özel komutlar için ön ek", set_prefix_hint: "Varsayılan ! (Slash komutları her zaman / kullanır).",
-        set_save_btn: "Tüm ayarları kaydet", set_saved_ok: "✅ Ayarlar kaydedildi!"
+        set_save_btn: "Tüm ayarları kaydet", set_saved_ok: "✅ Ayarlar kaydedildi!",
+        tc_group: "Twitch Chatbot", tc_overview: "Genel Bakış", tc_commands: "Sohbet Komutları", tc_modules: "Modüller",
+        tc_timers: "Zamanlayıcılar", tc_counters: "Sayaçlar", tc_spamfilter: "Spam Filtresi", tc_bannedwords: "Yasaklı Kelimeler",
+        tc_quotes: "Alıntılar", tc_settings: "Ayarlar"
       },
       pt: {
         nav_dashboard: "Painel", nav_leaderboard: "Classificação", nav_personalizer: "Personalizar Bot",
@@ -3696,7 +4291,10 @@
         set_color_title: "Cor padrão de embed", set_free_badge: "✨ Grátis", set_color_desc: "Altere a cor padrão dos embeds do bot no seu servidor.",
         set_preview_today: "Hoje", set_preview_title: "Título de exemplo de um embed", set_preview_desc: "Descrição de exemplo de um embed",
         set_prefix_title: "Prefixo de comandos", set_prefix_label: "Prefixo para comandos personalizados", set_prefix_hint: "O padrão é ! (Comandos slash sempre usam /).",
-        set_save_btn: "Salvar configurações", set_saved_ok: "✅ Configurações salvas!"
+        set_save_btn: "Salvar configurações", set_saved_ok: "✅ Configurações salvas!",
+        tc_group: "Twitch Chatbot", tc_overview: "Visão geral", tc_commands: "Comandos", tc_modules: "Módulos",
+        tc_timers: "Temporizadores", tc_counters: "Contadores", tc_spamfilter: "Filtro de spam", tc_bannedwords: "Palavras proibidas",
+        tc_quotes: "Citações", tc_settings: "Configurações"
       },
       ja: {
         nav_dashboard: "ダッシュボード", nav_leaderboard: "ランキング", nav_personalizer: "ボットカスタマイズ",
@@ -3714,7 +4312,10 @@
         set_color_title: "デフォルトEmbedカラー", set_free_badge: "✨ 無料", set_color_desc: "サーバー内のボットEmbedのデフォルトカラーを変更します。",
         set_preview_today: "今日", set_preview_title: "Embedタイトルの例", set_preview_desc: "Embed説明文の例",
         set_prefix_title: "コマンドプレフィックス", set_prefix_label: "カスタムコマンド用プレフィックス", set_prefix_hint: "デフォルトは !（スラッシュコマンドは常に /）。",
-        set_save_btn: "すべての設定を保存", set_saved_ok: "✅ 設定を保存しました！"
+        set_save_btn: "すべての設定を保存", set_saved_ok: "✅ 設定を保存しました！",
+        tc_group: "Twitch チャットボット", tc_overview: "概要", tc_commands: "チャットコマンド", tc_modules: "モジュール",
+        tc_timers: "タイマー", tc_counters: "カウンター", tc_spamfilter: "スパム対策", tc_bannedwords: "禁止ワード",
+        tc_quotes: "名言・引用", tc_settings: "設定"
       }
     };
 
@@ -4569,6 +5170,548 @@
       document.getElementById('ticketOpenMsg').value = "Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.";
       document.getElementById('ticketEmbedColor').value = "#23a55a";
       updateTicketPreview();
+      resetTwitchChatbotState();
+    }
+
+    // ==================== TWITCH CHATBOT UI & API ====================
+    let tcState = {
+      enabled: false,
+      channel: "",
+      bot_username: "",
+      has_oauth_token: false,
+      prefix: "!",
+      commands: [],
+      modules: { uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true },
+      timers: [],
+      counters: [],
+      spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" },
+      banned_words: [],
+      banned_words_warning: "@{user}, dieses Wort ist im Chat nicht erlaubt!",
+      quotes: [],
+      runtime: { connected: false, status_text: "Deaktiviert", last_error: "", messages_seen: 0, commands_handled: 0, recent_log: [] }
+    };
+
+    function resetTwitchChatbotState() {
+      applyTwitchChatbotData({
+        enabled: false, channel: "", bot_username: "", has_oauth_token: false, prefix: "!",
+        commands: [],
+        modules: { uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true },
+        timers: [], counters: [],
+        spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" },
+        banned_words: [],
+        banned_words_warning: "@{user}, dieses Wort ist im Chat nicht erlaubt!",
+        quotes: [],
+        runtime: { connected: false, status_text: "Deaktiviert", last_error: "", messages_seen: 0, commands_handled: 0, recent_log: [] }
+      });
+    }
+
+    function applyTwitchChatbotData(tc) {
+      if (!tc || typeof tc !== 'object') return;
+      tcState = Object.assign({}, tcState, tc);
+      tcState.commands = Array.isArray(tc.commands) ? tc.commands : [];
+      tcState.timers = Array.isArray(tc.timers) ? tc.timers : [];
+      tcState.counters = Array.isArray(tc.counters) ? tc.counters : [];
+      tcState.banned_words = Array.isArray(tc.banned_words) ? tc.banned_words : [];
+      tcState.quotes = Array.isArray(tc.quotes) ? tc.quotes : [];
+      tcState.modules = Object.assign({ uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true }, tc.modules || {});
+      tcState.spam_filter = Object.assign({ block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" }, tc.spam_filter || {});
+      tcState.runtime = tc.runtime || tcState.runtime || {};
+
+      // Einstellungen-Felder füllen
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+      setChk('tcEnabledToggle', tcState.enabled);
+      setVal('tcChannelInput', tcState.channel || "");
+      setVal('tcBotUsernameInput', tcState.bot_username || "");
+      setVal('tcOauthTokenInput', "");
+      setVal('tcPrefixInput', tcState.prefix || "!");
+      const tokBadge = document.getElementById('tcTokenSavedBadge');
+      if (tokBadge) tokBadge.style.display = tcState.has_oauth_token ? 'inline-block' : 'none';
+
+      // Module
+      setChk('tcModUptime', tcState.modules.uptime);
+      setChk('tcModShoutout', tcState.modules.shoutout);
+      setChk('tcModEightball', tcState.modules.eightball);
+      setChk('tcModDice', tcState.modules.dice);
+      setChk('tcModLurk', tcState.modules.lurk);
+      setChk('tcModCommandsList', tcState.modules.commands_list);
+      setChk('tcModQuotes', tcState.modules.quotes_enabled);
+
+      // Spamfilter
+      setChk('tcSpamLinks', tcState.spam_filter.block_links);
+      setChk('tcSpamCaps', tcState.spam_filter.block_caps);
+      setChk('tcSpamSymbols', tcState.spam_filter.block_symbols);
+      setVal('tcSpamMaxLen', tcState.spam_filter.max_message_length || 0);
+      setChk('tcSpamExemptMods', tcState.spam_filter.exempt_mods);
+      setChk('tcSpamExemptVips', tcState.spam_filter.exempt_vips);
+      setChk('tcSpamExemptSubs', tcState.spam_filter.exempt_subs);
+      setVal('tcSpamWarningMsg', tcState.spam_filter.warning_message || "@{user}, bitte halte dich an die Chat-Regeln ({reason})!");
+
+      // Verbotene Wörter Warnung
+      setVal('tcBannedWordsWarning', tcState.banned_words_warning || "@{user}, dieses Wort ist im Chat nicht erlaubt!");
+
+      renderTwitchCommands();
+      renderTwitchTimers();
+      renderTwitchCounters();
+      renderTwitchBannedWords();
+      renderTwitchQuotes();
+      renderTwitchChatbotRuntime(tcState.runtime);
+      updateTwitchChatbotBadges();
+    }
+
+    function updateTwitchChatbotBadges() {
+      const setPill = (id, cnt) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = cnt > 0 ? String(cnt) : "";
+        el.classList.toggle('visible', cnt > 0);
+      };
+      setPill('count-tc-commands', tcState.commands.length);
+      setPill('count-tc-timers', tcState.timers.length);
+      setPill('count-tc-counters', tcState.counters.length);
+      setPill('count-tc-bannedwords', tcState.banned_words.length);
+      setPill('count-tc-quotes', tcState.quotes.length);
+
+      const dot = document.getElementById('dot-twitch-chatbot');
+      if (dot) dot.classList.toggle('active', Boolean(tcState.runtime?.connected || tcState.enabled));
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt('tcStatCommands', tcState.commands.length);
+      setTxt('tcStatTimers', tcState.timers.filter(t => t.enabled !== false).length);
+      setTxt('tcStatCounters', tcState.counters.length);
+      setTxt('tcStatQuotes', tcState.quotes.length);
+    }
+
+    function renderTwitchChatbotRuntime(rt) {
+      if (!rt) return;
+      tcState.runtime = rt;
+      const badge = document.getElementById('tcRuntimeBadge');
+      const chLbl = document.getElementById('tcOverviewChannelLabel');
+      const stTxt = document.getElementById('tcOverviewStatusText');
+      const errEl = document.getElementById('tcOverviewError');
+      const logBox = document.getElementById('tcRecentLogBox');
+      const msgEl = document.getElementById('tcStatMessages');
+      const hdlEl = document.getElementById('tcStatHandled');
+
+      if (badge) {
+        if (rt.connected) {
+          badge.className = 'status-badge connected';
+          badge.textContent = `🟢 Verbunden (#${rt.channel || tcState.channel})`;
+        } else if (tcState.enabled) {
+          badge.className = 'status-badge disconnected';
+          badge.textContent = `🟡 ${rt.status_text || 'Verbindet...'}`;
+        } else {
+          badge.className = 'status-badge disconnected';
+          badge.textContent = '⚫ Deaktiviert';
+        }
+      }
+      if (chLbl) {
+        const ch = rt.channel || tcState.channel;
+        const bu = rt.bot_username || tcState.bot_username;
+        chLbl.textContent = ch ? `Kanal: #${ch}${bu ? ' • Bot-Account: ' + bu : ''}` : 'Noch kein Twitch-Kanal verbunden';
+      }
+      if (stTxt) stTxt.textContent = rt.status_text || (tcState.enabled ? 'Wartet auf Verbindung...' : 'Aktiviere den Bot unter Einstellungen.');
+      if (errEl) {
+        if (rt.last_error) {
+          errEl.textContent = `⚠️ ${rt.last_error}`;
+          errEl.style.display = 'block';
+        } else {
+          errEl.style.display = 'none';
+        }
+      }
+      if (msgEl) msgEl.textContent = String(rt.messages_seen || 0);
+      if (hdlEl) hdlEl.textContent = String(rt.commands_handled || 0);
+      if (logBox) {
+        const lines = Array.isArray(rt.recent_log) ? rt.recent_log : [];
+        logBox.textContent = lines.length ? lines.slice().reverse().join('\n') : 'Noch keine Aktivität erfasst.';
+      }
+      const dot = document.getElementById('dot-twitch-chatbot');
+      if (dot) dot.classList.toggle('active', Boolean(rt.connected || tcState.enabled));
+    }
+
+    async function saveTwitchChatbotSection(payload, statusElId, okMsg) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById(statusElId);
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (statusSpan) { statusSpan.textContent = "Speichere..."; statusSpan.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/twitch-chatbot/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ guild_id: guildId }, payload))
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        const data = await resp.json();
+        if (data.twitch_chatbot) applyTwitchChatbotData(data.twitch_chatbot);
+        if (statusSpan) {
+          statusSpan.textContent = okMsg;
+          statusSpan.style.color = "#4ade80";
+          setTimeout(() => { statusSpan.textContent = ""; }, 4000);
+        }
+      } catch (e) {
+        if (statusSpan) { statusSpan.textContent = `❌ ${e.message}`; statusSpan.style.color = "#f87171"; }
+      }
+    }
+
+    async function refreshTwitchChatbotStatus() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return;
+      try {
+        const resp = await apiFetch(`/api/guild/${guildId}/twitch-chatbot-status`);
+        if (resp.ok) renderTwitchChatbotRuntime(await resp.json());
+      } catch (_) {}
+    }
+
+    async function reconnectTwitchChatbot() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('tcTestStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (st) { st.textContent = "Verbinde neu mit Twitch..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/twitch-chatbot/reconnect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Reconnect fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.runtime) renderTwitchChatbotRuntime(data.runtime);
+        if (st) { st.textContent = "✅ Verbindung aktualisiert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 3500); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function sendTwitchChatbotTest() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('tcTestStatus');
+      const msg = document.getElementById('tcTestMessageInput')?.value.trim();
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (st) { st.textContent = "Sende Test-Nachricht..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/twitch-chatbot/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, message: msg })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Senden fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.runtime) renderTwitchChatbotRuntime(data.runtime);
+        if (st) { st.textContent = "✅ Test-Nachricht erfolgreich in den Twitch-Chat gesendet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    // 2. Chat-Befehle
+    function renderTwitchCommands() {
+      const box = document.getElementById('tcCommandsList');
+      if (!box) return;
+      box.innerHTML = "";
+      const pfx = tcState.prefix || "!";
+      const lvlNames = { everyone: "Alle", vip_sub: "VIP/Sub", mod: "Mods", broadcaster: "Streamer" };
+      if (!tcState.commands.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Twitch-Befehle angelegt.</span>';
+        return;
+      }
+      tcState.commands.forEach((c, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden; flex: 1;">
+            <strong style="color: var(--twitch);"></strong>
+            <span class="status-badge connected" style="margin-left: 6px;">${lvlNames[c.userlevel] || 'Alle'}</span>
+            <span class="status-badge disconnected" style="margin-left: 4px;">${c.cooldown || 0}s CD</span>
+            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; word-break: break-word;"></div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchCommand(${idx})"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+        div.querySelector('strong').textContent = `${pfx}${c.trigger}`;
+        div.querySelector('div div').textContent = c.response;
+        box.appendChild(div);
+      });
+    }
+
+    function addTwitchCommand() {
+      const trig = document.getElementById('tcCmdTrigger').value.trim().toLowerCase().replace(/^!+/, "").replace(/\s+/g, "");
+      const resp = document.getElementById('tcCmdResponse').value.trim();
+      const lvl = document.getElementById('tcCmdLevel').value;
+      const cd = parseInt(document.getElementById('tcCmdCooldown').value, 10) || 10;
+      if (!trig) return alert("Bitte gib einen Befehlsnamen ein (z. B. socials).");
+      if (!resp) return alert("Bitte gib eine Bot-Antwort ein.");
+      const next = tcState.commands.filter(c => c.trigger !== trig);
+      next.push({ trigger: trig, response: resp, userlevel: lvl, cooldown: cd, enabled: true, count: 0 });
+      document.getElementById('tcCmdTrigger').value = "";
+      document.getElementById('tcCmdResponse').value = "";
+      saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', '✅ Chat-Befehl gespeichert!');
+    }
+
+    function removeTwitchCommand(idx) {
+      const next = tcState.commands.slice();
+      next.splice(idx, 1);
+      saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', '✅ Befehl entfernt!');
+    }
+
+    // 3. Module
+    function saveTwitchModules() {
+      saveTwitchChatbotSection({
+        modules: {
+          uptime: document.getElementById('tcModUptime').checked,
+          shoutout: document.getElementById('tcModShoutout').checked,
+          eightball: document.getElementById('tcModEightball').checked,
+          dice: document.getElementById('tcModDice').checked,
+          lurk: document.getElementById('tcModLurk').checked,
+          commands_list: document.getElementById('tcModCommandsList').checked,
+          quotes_enabled: document.getElementById('tcModQuotes').checked
+        }
+      }, 'tcModSaveStatus', '✅ Module gespeichert!');
+    }
+
+    // 4. Timer
+    function renderTwitchTimers() {
+      const box = document.getElementById('tcTimersList');
+      if (!box) return;
+      box.innerHTML = "";
+      if (!tcState.timers.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Timer angelegt.</span>';
+        return;
+      }
+      tcState.timers.forEach((tm, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden; flex: 1;">
+            <strong style="color: var(--twitch);"></strong>
+            <span class="status-badge connected" style="margin-left: 6px;">Alle ${tm.interval_minutes || 15} Min.</span>
+            <span class="status-badge disconnected" style="margin-left: 4px;">Min. ${tm.min_chat_lines ?? 5} Nachr.</span>
+            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; word-break: break-word;"></div>
+          </div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchTimer(${idx})"><i class="fa-solid fa-trash"></i></button>
+        `;
+        div.querySelector('strong').textContent = tm.name || `Timer ${idx + 1}`;
+        div.querySelector('div div').textContent = tm.message;
+        box.appendChild(div);
+      });
+    }
+
+    function addTwitchTimer() {
+      const name = document.getElementById('tcTimerName').value.trim() || "Timer";
+      const interval = parseInt(document.getElementById('tcTimerInterval').value, 10) || 15;
+      const minLines = parseInt(document.getElementById('tcTimerMinLines').value, 10);
+      const message = document.getElementById('tcTimerMessage').value.trim();
+      if (!message) return alert("Bitte gib eine Timer-Nachricht ein.");
+      const next = tcState.timers.slice();
+      next.push({ id: `tm_${Date.now()}`, name, message, interval_minutes: interval, min_chat_lines: isNaN(minLines) ? 5 : minLines, enabled: true });
+      document.getElementById('tcTimerName').value = "";
+      document.getElementById('tcTimerMessage').value = "";
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer gespeichert!');
+    }
+
+    function removeTwitchTimer(idx) {
+      const next = tcState.timers.slice();
+      next.splice(idx, 1);
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer entfernt!');
+    }
+
+    // 5. Zähler
+    function renderTwitchCounters() {
+      const box = document.getElementById('tcCountersList');
+      if (!box) return;
+      box.innerHTML = "";
+      const pfx = tcState.prefix || "!";
+      if (!tcState.counters.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Zähler angelegt.</span>';
+        return;
+      }
+      tcState.counters.forEach((ctr, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden; flex: 1;">
+            <strong style="color: var(--twitch);"></strong>
+            <span class="status-badge connected" style="margin-left: 8px; font-size: 0.85rem;">Wert: ${ctr.value || 0}</span>
+            <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 3px;"></div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <button class="btn btn-primary" style="padding: 4px 10px; font-size: 0.82rem;" onclick="adjustTwitchCounter(${idx}, 1)">+1</button>
+            <button class="btn" style="padding: 4px 10px; font-size: 0.82rem; background: #23283a; color: #fff;" onclick="adjustTwitchCounter(${idx}, -1)">-1</button>
+            <button class="btn" style="padding: 4px 10px; font-size: 0.8rem; background: #23283a; color: var(--warning);" onclick="resetTwitchCounter(${idx})">0</button>
+            <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchCounter(${idx})"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+        div.querySelector('strong').textContent = `${pfx}${ctr.name}`;
+        div.querySelector('div div').textContent = ctr.template;
+        box.appendChild(div);
+      });
+    }
+
+    function addTwitchCounter() {
+      const name = document.getElementById('tcCounterName').value.trim().toLowerCase().replace(/^!+/, "").replace(/\s+/g, "");
+      const value = Math.max(0, parseInt(document.getElementById('tcCounterValue').value, 10) || 0);
+      const template = document.getElementById('tcCounterTemplate').value.trim() || "{channel} – {name}: {value}";
+      if (!name) return alert("Bitte gib einen Zähler-Namen ein (z. B. tode).");
+      const next = tcState.counters.filter(c => c.name !== name);
+      next.push({ name, value, template });
+      document.getElementById('tcCounterName').value = "";
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', '✅ Zähler gespeichert!');
+    }
+
+    function adjustTwitchCounter(idx, delta) {
+      const next = tcState.counters.map((c, i) => i === idx ? Object.assign({}, c, { value: Math.max(0, (c.value || 0) + delta) }) : c);
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', '✅ Zähler aktualisiert!');
+    }
+
+    function resetTwitchCounter(idx) {
+      const next = tcState.counters.map((c, i) => i === idx ? Object.assign({}, c, { value: 0 }) : c);
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', '✅ Zähler zurückgesetzt!');
+    }
+
+    function removeTwitchCounter(idx) {
+      const next = tcState.counters.slice();
+      next.splice(idx, 1);
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', '✅ Zähler entfernt!');
+    }
+
+    // 6. Spamfilter
+    function saveTwitchSpamFilter() {
+      saveTwitchChatbotSection({
+        spam_filter: {
+          block_links: document.getElementById('tcSpamLinks').checked,
+          block_caps: document.getElementById('tcSpamCaps').checked,
+          block_symbols: document.getElementById('tcSpamSymbols').checked,
+          max_message_length: parseInt(document.getElementById('tcSpamMaxLen').value, 10) || 0,
+          exempt_mods: document.getElementById('tcSpamExemptMods').checked,
+          exempt_vips: document.getElementById('tcSpamExemptVips').checked,
+          exempt_subs: document.getElementById('tcSpamExemptSubs').checked,
+          warning_message: document.getElementById('tcSpamWarningMsg').value.trim()
+        }
+      }, 'tcSpamSaveStatus', '✅ Spamfilter gespeichert!');
+    }
+
+    // 7. Verbotene Wörter
+    function renderTwitchBannedWords() {
+      const box = document.getElementById('tcBannedWordsList');
+      if (!box) return;
+      box.innerHTML = "";
+      if (!tcState.banned_words.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.84rem;">Noch keine gesperrten Wörter eingetragen.</span>';
+        return;
+      }
+      tcState.banned_words.forEach((word, idx) => {
+        const tag = document.createElement('div');
+        tag.className = 'tag';
+        const sp = document.createElement('span');
+        sp.textContent = word;
+        const ic = document.createElement('i');
+        ic.className = 'fa-solid fa-xmark';
+        ic.onclick = () => {
+          tcState.banned_words.splice(idx, 1);
+          renderTwitchBannedWords();
+        };
+        tag.appendChild(sp);
+        tag.appendChild(ic);
+        box.appendChild(tag);
+      });
+    }
+
+    function addTwitchBannedWord() {
+      const inp = document.getElementById('tcNewBannedWord');
+      const val = inp.value.trim().toLowerCase();
+      if (val && !tcState.banned_words.includes(val)) {
+        tcState.banned_words.push(val);
+        inp.value = "";
+        renderTwitchBannedWords();
+      }
+    }
+
+    function saveTwitchBannedWords() {
+      saveTwitchChatbotSection({
+        banned_words: tcState.banned_words,
+        banned_words_warning: document.getElementById('tcBannedWordsWarning').value.trim()
+      }, 'tcBannedSaveStatus', '✅ Verbotene Wörter gespeichert!');
+    }
+
+    // 8. Zitate
+    function renderTwitchQuotes() {
+      const box = document.getElementById('tcQuotesList');
+      if (!box) return;
+      box.innerHTML = "";
+      if (!tcState.quotes.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Zitate gespeichert.</span>';
+        return;
+      }
+      tcState.quotes.forEach((q, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.innerHTML = `
+          <div style="overflow: hidden; flex: 1;">
+            <strong style="color: var(--warning);">#${q.id || (idx + 1)}</strong>
+            <span class="tc-quote-body" style="margin-left: 6px;"></span>
+            <div class="tc-quote-meta" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;"></div>
+          </div>
+          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchQuote(${idx})"><i class="fa-solid fa-trash"></i></button>
+        `;
+        div.querySelector('.tc-quote-body').textContent = `„${q.text}“`;
+        div.querySelector('.tc-quote-meta').textContent = `— ${q.author || tcState.channel || 'Streamer'} (hinzugefügt von ${q.added_by || 'Dashboard'})`;
+        box.appendChild(div);
+      });
+    }
+
+    function addTwitchQuote() {
+      const text = document.getElementById('tcQuoteText').value.trim();
+      const author = document.getElementById('tcQuoteAuthor').value.trim() || tcState.channel || "Streamer";
+      if (!text) return alert("Bitte gib einen Zitat-Text ein.");
+      const maxId = tcState.quotes.reduce((m, q) => Math.max(m, Number(q.id) || 0), 0);
+      const next = tcState.quotes.slice();
+      next.push({ id: maxId + 1, text, author, added_by: "Dashboard", at: Math.floor(Date.now() / 1000) });
+      document.getElementById('tcQuoteText').value = "";
+      document.getElementById('tcQuoteAuthor').value = "";
+      saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', '✅ Zitat gespeichert!');
+    }
+
+    function removeTwitchQuote(idx) {
+      const next = tcState.quotes.slice();
+      next.splice(idx, 1);
+      saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', '✅ Zitat gelöscht!');
+    }
+
+    // 9. Einstellungen
+    function saveTwitchChatbotSettings() {
+      const enabled = document.getElementById('tcEnabledToggle').checked;
+      const channel = document.getElementById('tcChannelInput').value.trim().toLowerCase().replace(/^[#@]+/, "");
+      const botUsername = document.getElementById('tcBotUsernameInput').value.trim().toLowerCase().replace(/^@+/, "");
+      const oauthToken = document.getElementById('tcOauthTokenInput').value.trim();
+      const prefix = document.getElementById('tcPrefixInput').value.trim() || "!";
+
+      if (enabled && (!channel || !botUsername || (!oauthToken && !tcState.has_oauth_token))) {
+        return alert("Bitte gib Twitch-Kanalname, Bot-Benutzername und deinen Twitch OAuth-Token ein!");
+      }
+
+      saveTwitchChatbotSection({
+        settings: {
+          enabled: enabled,
+          channel: channel,
+          bot_username: botUsername,
+          oauth_token: oauthToken,
+          prefix: prefix
+        }
+      }, 'tcSettingsSaveStatus', enabled ? '✅ Gespeichert – Twitch Chatbot verbindet sich!' : '✅ Einstellungen gespeichert!');
+    }
+
+    function clearTwitchChatbotToken() {
+      if (!confirm("Möchtest du den gespeicherten Twitch OAuth-Token wirklich löschen?")) return;
+      saveTwitchChatbotSection({
+        settings: {
+          enabled: false,
+          channel: document.getElementById('tcChannelInput').value.trim(),
+          bot_username: document.getElementById('tcBotUsernameInput').value.trim(),
+          prefix: document.getElementById('tcPrefixInput').value.trim() || "!",
+          clear_oauth_token: true
+        }
+      }, 'tcSettingsSaveStatus', '🗑️ Token gelöscht & Chatbot getrennt.');
     }
 
     function saveClientId() {
@@ -5043,6 +6186,9 @@
 
           currentConfig.blocked_words = Array.isArray(data.config.blocked_words) ? data.config.blocked_words : [];
           renderBadWords();
+          if (data.config.twitch_chatbot) {
+            applyTwitchChatbotData(data.config.twitch_chatbot);
+          }
           updateAllSidebarDots();
           loadLeaderboard();
         }

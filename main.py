@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.13.1"
+BOT_VERSION = "2.14.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -174,6 +174,13 @@ bot_owner_ids = set()
 
 # Multi-Server Musik-Player: guild_id (int) -> GuildMusicPlayer
 music_players = {}
+# Live Twitch-Chatbot Instanzen pro Server (guild_id -> TwitchChatbotWorker)
+twitch_chatbots = {}
+MAX_TWITCH_CHATBOT_COMMANDS = 100
+MAX_TWITCH_CHATBOT_TIMERS = 25
+MAX_TWITCH_CHATBOT_COUNTERS = 40
+MAX_TWITCH_CHATBOT_QUOTES = 200
+MAX_TWITCH_CHATBOT_BANNED_WORDS = 150
 
 UPTIME_UNIT_SECONDS = {
     "second": 1,
@@ -467,7 +474,95 @@ def default_guild_config():
         "afk_settings": {
             "enabled": True,
         },
+        "twitch_chatbot": default_twitch_chatbot_config(),
     }
+
+
+def default_twitch_chatbot_config():
+    return {
+        "enabled": False,
+        "channel": "",
+        "bot_username": "",
+        "oauth_token": "",
+        "prefix": "!",
+        "commands": [
+            {
+                "trigger": "discord",
+                "response": "Tritt unserem Discord-Server bei! 💬",
+                "cooldown": 15,
+                "userlevel": "everyone",
+                "enabled": True,
+                "count": 0,
+            }
+        ],
+        "modules": {
+            "uptime": True,
+            "shoutout": True,
+            "eightball": True,
+            "dice": True,
+            "lurk": True,
+            "commands_list": True,
+            "quotes_enabled": True,
+        },
+        "timers": [],
+        "counters": [],
+        "spam_filter": {
+            "block_links": False,
+            "block_caps": False,
+            "block_symbols": False,
+            "max_message_length": 0,
+            "exempt_mods": True,
+            "exempt_vips": True,
+            "exempt_subs": False,
+            "warning_message": "@{user}, bitte halte dich an die Chat-Regeln ({reason})!",
+        },
+        "banned_words": [],
+        "banned_words_warning": "@{user}, dieses Wort ist im Chat nicht erlaubt!",
+        "quotes": [],
+    }
+
+
+def get_guild_twitch_chatbot_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    raw = g_cfg.get("twitch_chatbot")
+    merged = default_twitch_chatbot_config()
+    if isinstance(raw, dict):
+        merged.update(raw)
+        if isinstance(raw.get("modules"), dict):
+            m = default_twitch_chatbot_config()["modules"]
+            m.update(raw["modules"])
+            merged["modules"] = m
+        if isinstance(raw.get("spam_filter"), dict):
+            sf = default_twitch_chatbot_config()["spam_filter"]
+            sf.update(raw["spam_filter"])
+            merged["spam_filter"] = sf
+    return merged
+
+
+def get_twitch_chatbot_runtime_status(guild_id):
+    worker = twitch_chatbots.get(int(guild_id)) if parse_int(guild_id) else None
+    if not worker:
+        cfg = get_guild_twitch_chatbot_config(guild_id)
+        return {
+            "connected": False,
+            "enabled": bool(cfg.get("enabled")),
+            "channel": cfg.get("channel", ""),
+            "bot_username": cfg.get("bot_username", ""),
+            "status_text": "Deaktiviert" if not cfg.get("enabled") else "Wartet auf Verbindung...",
+            "last_error": "",
+            "messages_seen": 0,
+            "commands_handled": 0,
+            "recent_log": [],
+        }
+    return worker.get_status_dict()
+
+
+def sanitize_twitch_chatbot_for_client(guild_id):
+    cfg = dict(get_guild_twitch_chatbot_config(guild_id))
+    has_token = bool(str(cfg.pop("oauth_token", "") or "").strip())
+    cfg["has_oauth_token"] = has_token
+    cfg["runtime"] = get_twitch_chatbot_runtime_status(guild_id)
+    return cfg
 
 
 # --- MULTI-LANGUAGE (10 SPRACHEN) & SERVER-STANDARD-FARBE ---
@@ -3331,6 +3426,601 @@ async def before_twitch_check():
     await bot.wait_until_ready()
 
 
+# --- LIVE TWITCH IRC CHATBOT ENGINE (REINES AIOHTTP WEBSOCKET, PRO SERVER ISOLIERT) ---
+TWITCH_8BALL_ANSWERS = [
+    "🎱 Ja, absolut!",
+    "🎱 Sieht sehr gut aus!",
+    "🎱 Auf jeden Fall!",
+    "🎱 Frag später noch einmal...",
+    "🎱 Kann ich gerade nicht genau sagen.",
+    "🎱 Eher nicht.",
+    "🎱 Meine Quellen sagen Nein.",
+    "🎱 Sehr unwahrscheinlich!",
+]
+
+
+def _parse_irc_tags(tag_str: str) -> dict:
+    tags = {}
+    if not tag_str:
+        return tags
+    for pair in tag_str.split(";"):
+        if "=" in pair:
+            k, v = pair.split("=", 1)
+            tags[k] = v
+        else:
+            tags[pair] = ""
+    return tags
+
+
+def _twitch_user_level(tags: dict, username: str, channel: str) -> int:
+    """0=everyone, 1=vip/sub, 2=mod, 3=broadcaster."""
+    uname = (username or "").lower()
+    ch = (channel or "").lower()
+    badges = str(tags.get("badges", "") or "").lower()
+    if uname == ch or "broadcaster/" in badges:
+        return 3
+    if tags.get("mod") == "1" or "moderator/" in badges:
+        return 2
+    if "vip/" in badges or tags.get("subscriber") == "1" or "subscriber/" in badges:
+        return 1
+    return 0
+
+
+def _required_level_num(level_name: str) -> int:
+    mapping = {"everyone": 0, "vip_sub": 1, "sub": 1, "vip": 1, "mod": 2, "broadcaster": 3}
+    return mapping.get(str(level_name or "everyone").lower(), 0)
+
+
+class TwitchChatbotWorker:
+    def __init__(self, guild_id: int):
+        self.guild_id = int(guild_id)
+        self.task = None
+        self.timer_task = None
+        self.ws = None
+        self.stop_event = asyncio.Event()
+        self.connected = False
+        self.channel = ""
+        self.bot_username = ""
+        self.status_text = "Startet..."
+        self.last_error = ""
+        self.messages_seen = 0
+        self.commands_handled = 0
+        self.recent_log = deque(maxlen=25)
+        self.command_cooldowns = {}
+        self.user_warn_cooldowns = {}
+        self.link_permits = {}
+        self.timer_state = {}
+
+    def _log(self, text: str):
+        ts = datetime.now().strftime("%H:%M:%S")
+        self.recent_log.append(f"[{ts}] {text}")
+
+    def get_status_dict(self):
+        return {
+            "connected": self.connected,
+            "enabled": True,
+            "channel": self.channel,
+            "bot_username": self.bot_username,
+            "status_text": self.status_text,
+            "last_error": self.last_error,
+            "messages_seen": self.messages_seen,
+            "commands_handled": self.commands_handled,
+            "recent_log": list(self.recent_log),
+        }
+
+    def start(self):
+        self.stop_event.clear()
+        self.task = asyncio.create_task(self._run_loop())
+        self.timer_task = asyncio.create_task(self._timer_loop())
+
+    async def stop(self):
+        self.stop_event.set()
+        self.connected = False
+        self.status_text = "Getrennt"
+        if self.ws and not self.ws.closed:
+            try:
+                await self.ws.close()
+            except Exception:
+                pass
+        for tsk in (self.timer_task, self.task):
+            if tsk and not tsk.done():
+                tsk.cancel()
+                try:
+                    await tsk
+                except (asyncio.CancelledError, Exception):
+                    pass
+
+    async def send_chat(self, text: str):
+        if not self.ws or self.ws.closed or not self.connected or not self.channel:
+            return False
+        clean = re.sub(r"[\r\n]+", " ", str(text or "")).strip()[:480]
+        if not clean:
+            return False
+        try:
+            await self.ws.send_str(f"PRIVMSG #{self.channel} :{clean}")
+            self._log(f"🤖 Bot: {clean[:120]}")
+            return True
+        except Exception as e:
+            self.last_error = f"Senden fehlgeschlagen: {e}"
+            return False
+
+    async def _fetch_uptime_text(self) -> str:
+        if not self.channel:
+            return "offline"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://decapi.me/twitch/uptime/{self.channel}",
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as resp:
+                    if resp.status == 200:
+                        return (await resp.text()).strip()
+        except Exception:
+            pass
+        return "unbekannt"
+
+    async def _run_loop(self):
+        backoff = 5
+        while not self.stop_event.is_set():
+            cfg = get_guild_twitch_chatbot_config(self.guild_id)
+            if not cfg.get("enabled"):
+                self.connected = False
+                self.status_text = "Deaktiviert"
+                return
+
+            channel = str(cfg.get("channel") or "").strip().lower().lstrip("#@")
+            bot_user = str(cfg.get("bot_username") or "").strip().lower().lstrip("@")
+            raw_token = str(cfg.get("oauth_token") or "").strip()
+
+            self.channel = channel
+            self.bot_username = bot_user
+
+            if not channel or not bot_user or not raw_token:
+                self.connected = False
+                self.last_error = "Kanalname, Bot-Benutzername oder OAuth-Token fehlt."
+                self.status_text = "Unvollständig konfiguriert"
+                return
+
+            oauth_pass = raw_token if raw_token.lower().startswith("oauth:") else f"oauth:{raw_token}"
+            self.status_text = f"Verbinde mit #{channel}..."
+            self.last_error = ""
+
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.ws_connect(
+                        "wss://irc-ws.chat.twitch.tv:443",
+                        heartbeat=30,
+                        timeout=aiohttp.ClientTimeout(total=20),
+                    ) as ws:
+                        self.ws = ws
+                        await ws.send_str("CAP REQ :twitch.tv/tags twitch.tv/commands")
+                        await ws.send_str(f"PASS {oauth_pass}")
+                        await ws.send_str(f"NICK {bot_user}")
+                        await ws.send_str(f"JOIN #{channel}")
+
+                        auth_failed = False
+                        async for ws_msg in ws:
+                            if self.stop_event.is_set():
+                                break
+                            if ws_msg.type == aiohttp.WSMsgType.TEXT:
+                                for raw_line in ws_msg.data.split("\r\n"):
+                                    if not raw_line:
+                                        continue
+                                    if raw_line.startswith("PING"):
+                                        await ws.send_str(raw_line.replace("PING", "PONG", 1))
+                                        continue
+                                    if " 001 " in raw_line or f"JOIN #{channel}" in raw_line:
+                                        if not self.connected:
+                                            self.connected = True
+                                            backoff = 5
+                                            self.last_error = ""
+                                            self.status_text = f"Verbunden mit #{channel}"
+                                            self._log(f"✅ Verbunden mit #{channel} als {bot_user}")
+                                    elif "NOTICE" in raw_line and (
+                                        "Login authentication failed" in raw_line
+                                        or "Improperly formatted auth" in raw_line
+                                    ):
+                                        self.connected = False
+                                        self.last_error = "Twitch Login fehlgeschlagen – bitte OAuth-Token & Bot-Namen prüfen!"
+                                        self.status_text = "Auth fehlgeschlagen"
+                                        self._log("❌ Login fehlgeschlagen (Token prüfen)")
+                                        auth_failed = True
+                                        break
+                                    elif " PRIVMSG " in raw_line:
+                                        await self._handle_privmsg(raw_line)
+                                if auth_failed:
+                                    return
+                            elif ws_msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                                break
+            except asyncio.CancelledError:
+                return
+            except Exception as e:
+                self.last_error = f"Verbindungsfehler: {str(e)[:120]}"
+                self._log(f"⚠️ Verbindung unterbrochen: {str(e)[:80]}")
+            finally:
+                self.connected = False
+                self.ws = None
+
+            if self.stop_event.is_set():
+                return
+
+            self.status_text = f"Verbindung getrennt – neuer Versuch in {backoff}s..."
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=backoff)
+            except asyncio.TimeoutError:
+                pass
+            backoff = min(60, backoff * 2)
+
+    async def _timer_loop(self):
+        while not self.stop_event.is_set():
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=20)
+                return
+            except asyncio.TimeoutError:
+                pass
+
+            if not self.connected:
+                continue
+
+            cfg = get_guild_twitch_chatbot_config(self.guild_id)
+            timers = cfg.get("timers", [])
+            if not isinstance(timers, list) or not timers:
+                continue
+
+            now = time.time()
+            for item in timers:
+                if not isinstance(item, dict) or not item.get("enabled", True):
+                    continue
+                tid = str(item.get("id") or item.get("name") or "")
+                msg_text = str(item.get("message") or "").strip()
+                interval_min = max(1, parse_int(item.get("interval_minutes", 15)) or 15)
+                min_lines = max(0, parse_int(item.get("min_chat_lines", 5)) or 0)
+                if not tid or not msg_text:
+                    continue
+
+                st = self.timer_state.get(tid)
+                if st is None:
+                    self.timer_state[tid] = {"last_sent": now, "last_line_count": self.messages_seen}
+                    continue
+
+                elapsed_ok = (now - st["last_sent"]) >= (interval_min * 60)
+                lines_ok = (self.messages_seen - st["last_line_count"]) >= min_lines
+                if elapsed_ok and lines_ok:
+                    rendered = msg_text.replace("{channel}", self.channel)
+                    if await self.send_chat(rendered):
+                        self.timer_state[tid] = {"last_sent": now, "last_line_count": self.messages_seen}
+                        break
+
+    async def _handle_privmsg(self, raw_line: str):
+        tags = {}
+        rest = raw_line
+        if rest.startswith("@"):
+            tag_part, _, rest = rest[1:].partition(" ")
+            tags = _parse_irc_tags(tag_part)
+
+        m = re.match(r"^:([^!\s]+)![^\s]+\s+PRIVMSG\s+#([^\s]+)\s+:(.*)$", rest)
+        if not m:
+            return
+        username = m.group(1).lower()
+        msg_channel = m.group(2).lower()
+        text = m.group(3).strip()
+
+        if msg_channel != self.channel or not text:
+            return
+        if username == self.bot_username:
+            return
+
+        self.messages_seen += 1
+        display_name = tags.get("display-name") or username
+        user_level = _twitch_user_level(tags, username, self.channel)
+        now = time.time()
+
+        cfg = get_guild_twitch_chatbot_config(self.guild_id)
+        prefix = str(cfg.get("prefix") or "!")
+
+        # 1) Verbotene Wörter (Broadcaster & Mods ausgenommen)
+        if user_level < 2:
+            banned = cfg.get("banned_words", [])
+            text_lower = text.lower()
+            for bw in banned:
+                bw_clean = str(bw or "").strip().lower()
+                if bw_clean and bw_clean in text_lower:
+                    if now - self.user_warn_cooldowns.get(username, 0) >= 8:
+                        self.user_warn_cooldowns[username] = now
+                        warn_tpl = cfg.get("banned_words_warning") or "@{user}, dieses Wort ist im Chat nicht erlaubt!"
+                        await self.send_chat(warn_tpl.replace("{user}", display_name).replace("{channel}", self.channel))
+                    self._log(f"🚫 Wortfilter ausgelöst bei {display_name}")
+                    return
+
+        # 2) Spamfilter (Links, Caps, Symbole, Überlänge)
+        sf = cfg.get("spam_filter", {})
+        is_exempt = (
+            user_level >= 3
+            or (user_level == 2 and sf.get("exempt_mods", True))
+            or (user_level == 1 and (sf.get("exempt_vips", True) or sf.get("exempt_subs", False)))
+        )
+        if not is_exempt:
+            violation = None
+            has_permit = self.link_permits.get(username, 0) > now
+            if sf.get("block_links") and not has_permit and LINK_PATTERN.search(text):
+                violation = "Keine Links ohne !permit"
+            elif sf.get("block_caps"):
+                letters = [c for c in text if c.isalpha()]
+                if len(letters) >= 12 and (sum(1 for c in letters if c.isupper()) / len(letters)) >= 0.75:
+                    violation = "Bitte kein Caps-Spam"
+            elif sf.get("block_symbols"):
+                non_alnum = [c for c in text if not c.isalnum() and not c.isspace()]
+                if len(non_alnum) >= 12 and (len(non_alnum) / max(1, len(text))) >= 0.65:
+                    violation = "Zu viele Sonderzeichen"
+            elif (parse_int(sf.get("max_message_length", 0)) or 0) >= 20:
+                max_len = parse_int(sf.get("max_message_length", 0)) or 0
+                if len(text) > max_len:
+                    violation = f"Nachricht zu lang (max. {max_len} Zeichen)"
+
+            if violation:
+                if now - self.user_warn_cooldowns.get(username, 0) >= 8:
+                    self.user_warn_cooldowns[username] = now
+                    warn_tpl = sf.get("warning_message") or "@{user}, bitte halte dich an die Chat-Regeln ({reason})!"
+                    await self.send_chat(
+                        warn_tpl.replace("{user}", display_name).replace("{reason}", violation).replace("{channel}", self.channel)
+                    )
+                self._log(f"🛡️ Spamfilter ({violation}) bei {display_name}")
+                return
+
+        if not text.startswith(prefix):
+            return
+
+        body = text[len(prefix):].strip()
+        if not body:
+            return
+        parts = body.split()
+        cmd = parts[0].lower()
+        args = parts[1:]
+        args_text = " ".join(args).strip()
+        touser = args[0].lstrip("@") if args else display_name
+
+        # 3) !permit <user> (Mods/Broadcaster erteilen 60s Link-Erlaubnis)
+        if cmd == "permit" and user_level >= 2 and args:
+            target = args[0].lstrip("@").lower()
+            self.link_permits[target] = now + 60
+            self.commands_handled += 1
+            await self.send_chat(f"✅ @{target} darf für die nächsten 60 Sekunden einen Link posten!")
+            return
+
+        # 4) Zähler (!tode, !tode +, !tode -, !tode set 5, !tode reset)
+        counters = cfg.get("counters", [])
+        for c_idx, ctr in enumerate(counters):
+            if not isinstance(ctr, dict):
+                continue
+            cname = str(ctr.get("name") or "").strip().lower().lstrip("!")
+            if cname and cname == cmd:
+                val = parse_int(ctr.get("value", 0)) or 0
+                changed = False
+                if args and user_level >= 2:
+                    sub = args[0].lower()
+                    if sub in ("+", "+1", "add", "inc"):
+                        delta = parse_int(args[1]) if len(args) > 1 else 1
+                        val += delta if delta is not None else 1
+                        changed = True
+                    elif sub in ("-", "-1", "sub", "dec"):
+                        delta = parse_int(args[1]) if len(args) > 1 else 1
+                        val = max(0, val - (delta if delta is not None else 1))
+                        changed = True
+                    elif sub == "set" and len(args) > 1 and parse_int(args[1]) is not None:
+                        val = max(0, parse_int(args[1]))
+                        changed = True
+                    elif sub == "reset":
+                        val = 0
+                        changed = True
+                if changed:
+                    counters[c_idx]["value"] = val
+                    cfg["counters"] = counters
+                    await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                else:
+                    cd_key = f"ctr:{cname}"
+                    if now - self.command_cooldowns.get(cd_key, 0) < 5:
+                        return
+                    self.command_cooldowns[cd_key] = now
+
+                tpl = str(ctr.get("template") or "{channel} – {name}: {value}")
+                reply = (
+                    tpl.replace("{value}", str(val))
+                    .replace("{count}", str(val))
+                    .replace("{name}", cname)
+                    .replace("{channel}", self.channel)
+                    .replace("{user}", display_name)
+                )
+                self.commands_handled += 1
+                await self.send_chat(reply)
+                return
+
+        # 5) Zitate (!quote / !zitat)
+        modules = cfg.get("modules", {})
+        if cmd in ("quote", "zitat") and modules.get("quotes_enabled", True):
+            quotes = cfg.get("quotes", [])
+            if args and args[0].lower() == "add" and user_level >= 2:
+                q_text = " ".join(args[1:]).strip()[:300]
+                if not q_text:
+                    await self.send_chat(f"@{display_name} Nutzung: {prefix}{cmd} add <Zitat-Text>")
+                    return
+                if len(quotes) >= MAX_TWITCH_CHATBOT_QUOTES:
+                    await self.send_chat(f"@{display_name} Maximale Anzahl Zitate ({MAX_TWITCH_CHATBOT_QUOTES}) erreicht.")
+                    return
+                next_id = max((parse_int(q.get("id", 0)) or 0 for q in quotes if isinstance(q, dict)), default=0) + 1
+                quotes.append(
+                    {
+                        "id": next_id,
+                        "text": q_text,
+                        "author": self.channel,
+                        "added_by": display_name,
+                        "at": int(now),
+                    }
+                )
+                cfg["quotes"] = quotes
+                await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                self.commands_handled += 1
+                await self.send_chat(f"💬 Zitat #{next_id} gespeichert: „{q_text}“")
+                return
+
+            if args and args[0].lower() in ("del", "delete", "remove") and user_level >= 2:
+                del_id = parse_int(args[1]) if len(args) > 1 else None
+                if del_id is not None:
+                    new_quotes = [q for q in quotes if isinstance(q, dict) and (parse_int(q.get("id")) != del_id)]
+                    if len(new_quotes) != len(quotes):
+                        cfg["quotes"] = new_quotes
+                        await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                        self.commands_handled += 1
+                        await self.send_chat(f"🗑️ Zitat #{del_id} wurde gelöscht.")
+                        return
+                await self.send_chat(f"@{display_name} Zitat nicht gefunden.")
+                return
+
+            if not quotes:
+                await self.send_chat(f"💬 Noch keine Zitate vorhanden! Mods können mit {prefix}{cmd} add <Text> eins hinzufügen.")
+                return
+            picked = None
+            if args and parse_int(args[0]) is not None:
+                req_id = parse_int(args[0])
+                picked = next((q for q in quotes if isinstance(q, dict) and parse_int(q.get("id")) == req_id), None)
+            if not picked:
+                picked = random.choice(quotes)
+            self.commands_handled += 1
+            await self.send_chat(f"💬 Zitat #{picked.get('id', '?')}: „{picked.get('text', '')}“ — {picked.get('author', self.channel)}")
+            return
+
+        # 6) Eingebaute Module
+        if cmd == "uptime" and modules.get("uptime", True):
+            if now - self.command_cooldowns.get("mod:uptime", 0) < 10:
+                return
+            self.command_cooldowns["mod:uptime"] = now
+            up = await self._fetch_uptime_text()
+            self.commands_handled += 1
+            if "offline" in up.lower():
+                await self.send_chat(f"⚫ {self.channel} ist aktuell offline.")
+            else:
+                await self.send_chat(f"⏱️ {self.channel} ist seit {up} live!")
+            return
+
+        if cmd in ("so", "shoutout") and modules.get("shoutout", True) and user_level >= 2 and args:
+            target = args[0].lstrip("@")
+            self.commands_handled += 1
+            await self.send_chat(f"📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜")
+            return
+
+        if cmd == "8ball" and modules.get("eightball", True):
+            if now - self.command_cooldowns.get("mod:8ball", 0) < 5:
+                return
+            self.command_cooldowns["mod:8ball"] = now
+            self.commands_handled += 1
+            await self.send_chat(f"@{display_name} {random.choice(TWITCH_8BALL_ANSWERS)}")
+            return
+
+        if cmd in ("dice", "würfel", "wuerfel") and modules.get("dice", True):
+            if now - self.command_cooldowns.get("mod:dice", 0) < 5:
+                return
+            self.command_cooldowns["mod:dice"] = now
+            self.commands_handled += 1
+            await self.send_chat(f"🎲 @{display_name} würfelt eine **{random.randint(1, 6)}**!")
+            return
+
+        if cmd == "lurk" and modules.get("lurk", True):
+            if now - self.command_cooldowns.get(f"mod:lurk:{username}", 0) < 30:
+                return
+            self.command_cooldowns[f"mod:lurk:{username}"] = now
+            self.commands_handled += 1
+            await self.send_chat(f"👀 Danke für deinen Lurk, @{display_name}! Mach es dir gemütlich 💜")
+            return
+
+        if cmd in ("commands", "befehle") and modules.get("commands_list", True):
+            if now - self.command_cooldowns.get("mod:commands", 0) < 15:
+                return
+            self.command_cooldowns["mod:commands"] = now
+            names = [
+                f"{prefix}{c.get('trigger')}"
+                for c in cfg.get("commands", [])
+                if isinstance(c, dict) and c.get("enabled", True) and c.get("trigger")
+            ]
+            names += [f"{prefix}{c.get('name')}" for c in counters if isinstance(c, dict) and c.get("name")]
+            if modules.get("uptime"):
+                names.append(f"{prefix}uptime")
+            if modules.get("lurk"):
+                names.append(f"{prefix}lurk")
+            if modules.get("quotes_enabled"):
+                names.append(f"{prefix}zitat")
+            self.commands_handled += 1
+            await self.send_chat("📋 Aktive Befehle: " + (", ".join(names[:25]) or "Keine"))
+            return
+
+        # 7) Benutzerdefinierte Twitch Chat-Befehle
+        commands_list = cfg.get("commands", [])
+        for c_idx, c_item in enumerate(commands_list):
+            if not isinstance(c_item, dict) or not c_item.get("enabled", True):
+                continue
+            trig = str(c_item.get("trigger") or "").strip().lower().lstrip("!")
+            if not trig or trig != cmd:
+                continue
+
+            req_lvl = _required_level_num(c_item.get("userlevel", "everyone"))
+            if user_level < req_lvl:
+                return
+
+            cd_sec = max(0, parse_int(c_item.get("cooldown", 10)) or 0)
+            cd_key = f"cmd:{trig}"
+            if user_level < 2 and cd_sec > 0 and (now - self.command_cooldowns.get(cd_key, 0)) < cd_sec:
+                return
+            self.command_cooldowns[cd_key] = now
+
+            new_count = (parse_int(c_item.get("count", 0)) or 0) + 1
+            commands_list[c_idx]["count"] = new_count
+
+            resp_text = str(c_item.get("response") or "")
+            if "{uptime}" in resp_text:
+                up_val = await self._fetch_uptime_text()
+                resp_text = resp_text.replace("{uptime}", up_val)
+
+            resp_text = (
+                resp_text.replace("{user}", display_name)
+                .replace("{touser}", touser)
+                .replace("{channel}", self.channel)
+                .replace("{count}", str(new_count))
+                .replace("{args}", args_text)
+            )
+            self.commands_handled += 1
+            await self.send_chat(resp_text)
+            return
+
+
+async def sync_twitch_chatbot_for_guild(guild_id):
+    gid = parse_int(guild_id)
+    if not gid:
+        return
+    old = twitch_chatbots.pop(gid, None)
+    if old:
+        await old.stop()
+
+    cfg = get_guild_twitch_chatbot_config(gid)
+    if cfg.get("enabled") and cfg.get("channel") and cfg.get("bot_username") and cfg.get("oauth_token"):
+        worker = TwitchChatbotWorker(gid)
+        twitch_chatbots[gid] = worker
+        worker.start()
+
+
+async def start_all_configured_twitch_chatbots():
+    guilds_cfg = get_config().get("guilds", {})
+    if not isinstance(guilds_cfg, dict):
+        return
+    for gid_str in list(guilds_cfg.keys()):
+        gid = parse_int(gid_str)
+        if not gid or not bot.get_guild(gid):
+            continue
+        cfg = get_guild_twitch_chatbot_config(gid)
+        if cfg.get("enabled") and cfg.get("channel") and cfg.get("bot_username") and cfg.get("oauth_token"):
+            if gid not in twitch_chatbots:
+                worker = TwitchChatbotWorker(gid)
+                twitch_chatbots[gid] = worker
+                worker.start()
+
+
 # --- SOCIAL ALERTS ENGINE (YOUTUBE, BLUESKY, REDDIT, RSS, KICK, PODCAST, SPIEL-UPDATES, TIKTOK/X/INSTA RSS) ---
 def load_social_state():
     global social_alerts_state
@@ -4346,6 +5036,7 @@ async def handle_guild_data(request):
         "stat_channels": g_cfg.get("stat_channels", {}),
         "scheduled_messages": g_cfg.get("scheduled_messages", []),
         "afk_settings": g_cfg.get("afk_settings", {"enabled": True}),
+        "twitch_chatbot": sanitize_twitch_chatbot_for_client(guild.id),
     }
 
     return json_response(
@@ -5643,6 +6334,224 @@ async def handle_start_giveaway(request):
         return json_response({"error": str(e)}, status=500)
 
 
+async def handle_twitch_chatbot_status(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    guild_id_int = parse_int(request.match_info.get("guild_id"))
+    if not guild_id_int:
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+    auth_err = await verify_guild_access(request, str(guild_id_int))
+    if auth_err:
+        return auth_err
+    return json_response(get_twitch_chatbot_runtime_status(guild_id_int))
+
+
+async def handle_save_twitch_chatbot(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    current = get_guild_twitch_chatbot_config(guild.id)
+    needs_reconnect = False
+
+    if "settings" in data and isinstance(data["settings"], dict):
+        s = data["settings"]
+        new_enabled = bool(s.get("enabled", current.get("enabled", False)))
+        new_channel = re.sub(r"[^a-zA-Z0-9_]", "", str(s.get("channel", "") or "").strip().lower().lstrip("#@"))[:40]
+        new_bot_user = re.sub(r"[^a-zA-Z0-9_]", "", str(s.get("bot_username", "") or "").strip().lower().lstrip("@"))[:40]
+        new_prefix = str(s.get("prefix", "!") or "!").strip()[:3] or "!"
+
+        if new_enabled != current.get("enabled") or new_channel != current.get("channel") or new_bot_user != current.get("bot_username"):
+            needs_reconnect = True
+
+        current["enabled"] = new_enabled
+        current["channel"] = new_channel
+        current["bot_username"] = new_bot_user
+        current["prefix"] = new_prefix
+
+        if s.get("clear_oauth_token"):
+            current["oauth_token"] = ""
+            needs_reconnect = True
+        else:
+            raw_tok = str(s.get("oauth_token", "") or "").strip()
+            if raw_tok:
+                current["oauth_token"] = raw_tok
+                needs_reconnect = True
+
+    if "commands" in data and isinstance(data["commands"], list):
+        if len(data["commands"]) > MAX_TWITCH_CHATBOT_COMMANDS:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_COMMANDS} Twitch-Befehle erlaubt."}, status=400)
+        cleaned_cmds = []
+        seen_trigs = set()
+        for item in data["commands"]:
+            if not isinstance(item, dict):
+                continue
+            trig = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!")
+            resp_txt = str(item.get("response", "") or "").strip()[:450]
+            if not trig or not resp_txt or trig in seen_trigs:
+                continue
+            seen_trigs.add(trig)
+            ul = str(item.get("userlevel", "everyone") or "everyone").lower()
+            if ul not in ("everyone", "vip_sub", "mod", "broadcaster"):
+                ul = "everyone"
+            cleaned_cmds.append(
+                {
+                    "trigger": trig[:32],
+                    "response": resp_txt,
+                    "cooldown": max(0, min(600, parse_int(item.get("cooldown", 10)) or 0)),
+                    "userlevel": ul,
+                    "enabled": bool(item.get("enabled", True)),
+                    "count": max(0, parse_int(item.get("count", 0)) or 0),
+                }
+            )
+        current["commands"] = cleaned_cmds
+
+    if "modules" in data and isinstance(data["modules"], dict):
+        m = current.get("modules", default_twitch_chatbot_config()["modules"])
+        for k in ("uptime", "shoutout", "eightball", "dice", "lurk", "commands_list", "quotes_enabled"):
+            if k in data["modules"]:
+                m[k] = bool(data["modules"][k])
+        current["modules"] = m
+
+    if "timers" in data and isinstance(data["timers"], list):
+        if len(data["timers"]) > MAX_TWITCH_CHATBOT_TIMERS:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_TIMERS} Timer erlaubt."}, status=400)
+        cleaned_timers = []
+        for idx, item in enumerate(data["timers"]):
+            if not isinstance(item, dict):
+                continue
+            t_msg = str(item.get("message", "") or "").strip()[:450]
+            if not t_msg:
+                continue
+            cleaned_timers.append(
+                {
+                    "id": str(item.get("id") or f"tm_{idx}_{int(time.time())}"),
+                    "name": str(item.get("name") or f"Timer {idx + 1}").strip()[:60],
+                    "message": t_msg,
+                    "interval_minutes": max(1, min(240, parse_int(item.get("interval_minutes", 15)) or 15)),
+                    "min_chat_lines": max(0, min(500, parse_int(item.get("min_chat_lines", 5)) or 0)),
+                    "enabled": bool(item.get("enabled", True)),
+                }
+            )
+        current["timers"] = cleaned_timers
+
+    if "counters" in data and isinstance(data["counters"], list):
+        if len(data["counters"]) > MAX_TWITCH_CHATBOT_COUNTERS:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_COUNTERS} Zähler erlaubt."}, status=400)
+        cleaned_ctrs = []
+        seen_names = set()
+        for item in data["counters"]:
+            if not isinstance(item, dict):
+                continue
+            cname = re.sub(r"\s+", "", str(item.get("name", "") or "").strip().lower()).lstrip("!")
+            if not cname or cname in seen_names:
+                continue
+            seen_names.add(cname)
+            cleaned_ctrs.append(
+                {
+                    "name": cname[:32],
+                    "value": max(0, parse_int(item.get("value", 0)) or 0),
+                    "template": str(item.get("template") or "{channel} – {name}: {value}").strip()[:300],
+                }
+            )
+        current["counters"] = cleaned_ctrs
+
+    if "spam_filter" in data and isinstance(data["spam_filter"], dict):
+        sf_in = data["spam_filter"]
+        current["spam_filter"] = {
+            "block_links": bool(sf_in.get("block_links", False)),
+            "block_caps": bool(sf_in.get("block_caps", False)),
+            "block_symbols": bool(sf_in.get("block_symbols", False)),
+            "max_message_length": max(0, min(500, parse_int(sf_in.get("max_message_length", 0)) or 0)),
+            "exempt_mods": bool(sf_in.get("exempt_mods", True)),
+            "exempt_vips": bool(sf_in.get("exempt_vips", True)),
+            "exempt_subs": bool(sf_in.get("exempt_subs", False)),
+            "warning_message": str(sf_in.get("warning_message") or "@{user}, bitte halte dich an die Chat-Regeln ({reason})!").strip()[:250],
+        }
+
+    if "banned_words" in data and isinstance(data["banned_words"], list):
+        if len(data["banned_words"]) > MAX_TWITCH_CHATBOT_BANNED_WORDS:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_BANNED_WORDS} gesperrte Wörter erlaubt."}, status=400)
+        cleaned_bw = []
+        for w in data["banned_words"]:
+            w_clean = str(w or "").strip().lower()
+            if w_clean and w_clean not in cleaned_bw:
+                cleaned_bw.append(w_clean[:80])
+        current["banned_words"] = cleaned_bw
+    if "banned_words_warning" in data:
+        current["banned_words_warning"] = str(data.get("banned_words_warning") or "@{user}, dieses Wort ist im Chat nicht erlaubt!").strip()[:250]
+
+    if "quotes" in data and isinstance(data["quotes"], list):
+        if len(data["quotes"]) > MAX_TWITCH_CHATBOT_QUOTES:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_QUOTES} Zitate erlaubt."}, status=400)
+        cleaned_quotes = []
+        for idx, q in enumerate(data["quotes"], start=1):
+            if not isinstance(q, dict):
+                continue
+            q_txt = str(q.get("text", "") or "").strip()[:300]
+            if not q_txt:
+                continue
+            cleaned_quotes.append(
+                {
+                    "id": parse_int(q.get("id")) or idx,
+                    "text": q_txt,
+                    "author": str(q.get("author") or current.get("channel") or "Streamer").strip()[:60],
+                    "added_by": str(q.get("added_by") or "Dashboard").strip()[:60],
+                    "at": parse_int(q.get("at")) or int(time.time()),
+                }
+            )
+        current["quotes"] = cleaned_quotes
+
+    if not await save_guild_section(guild.id, "twitch_chatbot", current):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+
+    if needs_reconnect or (current.get("enabled") and guild.id not in twitch_chatbots):
+        await sync_twitch_chatbot_for_guild(guild.id)
+
+    return json_response({"success": True, "twitch_chatbot": sanitize_twitch_chatbot_for_client(guild.id)})
+
+
+async def handle_twitch_chatbot_test(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    worker = twitch_chatbots.get(guild.id)
+    if not worker or not worker.connected:
+        return json_response({"error": "Twitch-Chatbot ist aktuell nicht verbunden. Prüfe zuerst Einstellungen & Token."}, status=400)
+
+    msg_text = str(data.get("message") or "🤖 Morgens Twitch-Chatbot ist erfolgreich verbunden!").strip()[:450]
+    ok = await worker.send_chat(msg_text)
+    if not ok:
+        return json_response({"error": worker.last_error or "Konnte Test-Nachricht nicht senden."}, status=500)
+    return json_response({"success": True, "runtime": worker.get_status_dict()})
+
+
+async def handle_twitch_chatbot_reconnect(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    await sync_twitch_chatbot_for_guild(guild.id)
+    await asyncio.sleep(1.5)
+    return json_response({"success": True, "runtime": get_twitch_chatbot_runtime_status(guild.id)})
+
+
 async def start_api_server():
     global api_server_started, api_runner
     if api_server_started:
@@ -5723,6 +6632,16 @@ async def start_api_server():
     app.router.add_route("POST", "/api/afk/save", handle_save_afk)
     app.router.add_route("OPTIONS", "/api/afk/save", handle_save_afk)
 
+    # Twitch Chatbot Routen (pro Server isoliert)
+    app.router.add_route("GET", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
+    app.router.add_route("OPTIONS", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
+    app.router.add_route("POST", "/api/twitch-chatbot/save", handle_save_twitch_chatbot)
+    app.router.add_route("OPTIONS", "/api/twitch-chatbot/save", handle_save_twitch_chatbot)
+    app.router.add_route("POST", "/api/twitch-chatbot/test", handle_twitch_chatbot_test)
+    app.router.add_route("OPTIONS", "/api/twitch-chatbot/test", handle_twitch_chatbot_test)
+    app.router.add_route("POST", "/api/twitch-chatbot/reconnect", handle_twitch_chatbot_reconnect)
+    app.router.add_route("OPTIONS", "/api/twitch-chatbot/reconnect", handle_twitch_chatbot_reconnect)
+
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)
     app.router.add_route("OPTIONS", "/api/tickets/post-panel", handle_post_ticket_panel)
@@ -5777,6 +6696,7 @@ async def on_ready():
 
     for g in list(bot.guilds):
         await sync_guild_invites_cache(g)
+    await start_all_configured_twitch_chatbots()
 
 
 @bot.event
@@ -5800,6 +6720,9 @@ async def on_guild_join(guild):
 async def on_guild_remove(guild):
     print(f"➖ Bot wurde von Server entfernt: {guild.name} (ID: {guild.id})")
     music_players.pop(guild.id, None)
+    tc_worker = twitch_chatbots.pop(guild.id, None)
+    if tc_worker:
+        await tc_worker.stop()
 
 
 @bot.event
