@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.20.0"
+BOT_VERSION = "2.20.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -2663,6 +2663,8 @@ async def perform_github_update_check(trigger_restart=True):
             ("sw.js", False),
             ("icon-192.png", True),
             ("icon-512.png", True),
+            ("terms.html", False),
+            ("privacy.html", False),
         ]
 
         main_changed = False
@@ -6774,13 +6776,19 @@ async def handle_dashboard_redirect(request):
 
 
 async def handle_pwa_static(request):
-    """Liefert manifest.json, sw.js und App-Icons direkt über den Bot aus."""
+    """Liefert manifest.json, sw.js, App-Icons sowie terms.html & privacy.html direkt über den Bot aus."""
     filename = request.path.lstrip("/")
+    if filename == "terms":
+        filename = "terms.html"
+    elif filename == "privacy":
+        filename = "privacy.html"
     mime_map = {
         "manifest.json": "application/manifest+json",
         "sw.js": "application/javascript",
         "icon-192.png": "image/png",
         "icon-512.png": "image/png",
+        "terms.html": "text/html",
+        "privacy.html": "text/html",
     }
     if filename not in mime_map:
         return web.Response(status=404, text="Not Found")
@@ -6794,10 +6802,11 @@ async def handle_pwa_static(request):
     try:
         with open(fpath, "rb") as f:
             data = f.read()
-        cache_ctrl = "no-cache" if filename in ("sw.js", "manifest.json") else "public, max-age=86400"
+        cache_ctrl = "no-cache" if filename in ("sw.js", "manifest.json", "terms.html", "privacy.html") else "public, max-age=86400"
         return web.Response(
             body=data,
             content_type=mime_map[filename],
+            charset="utf-8" if filename.endswith(".html") else None,
             headers={"Cache-Control": cache_ctrl},
         )
     except Exception as e:
@@ -8846,6 +8855,10 @@ async def start_api_server():
     app.router.add_route("GET", "/sw.js", handle_pwa_static)
     app.router.add_route("GET", "/icon-192.png", handle_pwa_static)
     app.router.add_route("GET", "/icon-512.png", handle_pwa_static)
+    app.router.add_route("GET", "/terms.html", handle_pwa_static)
+    app.router.add_route("GET", "/terms", handle_pwa_static)
+    app.router.add_route("GET", "/privacy.html", handle_pwa_static)
+    app.router.add_route("GET", "/privacy", handle_pwa_static)
 
     # Öffentliche Bot-Info
     app.router.add_route("GET", "/api/bot-info", handle_bot_info)
