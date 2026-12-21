@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.9.1"
+BOT_VERSION = "2.10.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -1054,11 +1054,120 @@ class PersistentTicketButton(discord.ui.View):
             await interaction.followup.send(f"❌ Fehler beim Erstellen des Tickets: {e}", ephemeral=True)
 
 
+# --- PERSISTENT VORSCHLAGSBOX VIEW (NUR ADMINS & MODERATOREN) ---
+def _can_moderate_suggestions(member) -> bool:
+    perms = getattr(member, "guild_permissions", None)
+    if not perms:
+        return False
+    return bool(perms.administrator or perms.manage_messages or perms.moderate_members or perms.manage_guild)
+
+
+async def apply_suggestion_status(message: discord.Message, status_key: str, actor: discord.abc.User, comment: str = ""):
+    if not message.embeds:
+        return False, "Diese Nachricht enthält kein Vorschlags-Embed."
+
+    status_map = {
+        "open": ("🟡 Offen – stimmt unten ab!", 0x5865F2, False),
+        "accepted": (f"🟢 Angenommen (von {actor.display_name})", 0x23A55A, True),
+        "closed": (f"🔴 Geschlossen (von {actor.display_name})", 0xED4245, True),
+    }
+    label, color_int, should_lock_thread = status_map.get(status_key, status_map["closed"])
+
+    embed = message.embeds[0].copy()
+    embed.color = color_int
+
+    # Status-Feld aktualisieren oder hinzufügen
+    status_idx = next((i for i, f in enumerate(embed.fields) if f.name.lower() == "status"), None)
+    if status_idx is not None:
+        embed.set_field_at(status_idx, name="Status", value=label, inline=True)
+    else:
+        embed.add_field(name="Status", value=label, inline=True)
+
+    # Optionalen Moderator-Kommentar aktualisieren/hinzufügen
+    clean_comment = str(comment or "").strip()[:500]
+    comment_idx = next((i for i, f in enumerate(embed.fields) if f.name.lower().startswith("kommentar")), None)
+    if clean_comment:
+        if comment_idx is not None:
+            embed.set_field_at(comment_idx, name=f"Kommentar ({actor.display_name})", value=clean_comment, inline=False)
+        else:
+            embed.add_field(name=f"Kommentar ({actor.display_name})", value=clean_comment, inline=False)
+
+    await message.edit(embed=embed, view=PersistentSuggestionView())
+
+    # Zugehörigen Diskussions-Thread sperren / wieder öffnen (falls vorhanden)
+    thread = getattr(message, "thread", None)
+    if thread is None and message.guild:
+        thread = message.guild.get_thread(message.id)
+    if thread:
+        try:
+            await thread.edit(locked=should_lock_thread, archived=should_lock_thread)
+        except Exception:
+            pass
+
+    return True, label
+
+
+class PersistentSuggestionView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    async def _handle_status_change(self, interaction: discord.Interaction, status_key: str):
+        if not interaction.guild or not _can_moderate_suggestions(interaction.user):
+            await interaction.response.send_message(
+                "❌ Nur Admins und Moderatoren können den Status eines Vorschlags ändern.",
+                ephemeral=True,
+            )
+            return
+        if not interaction.message:
+            await interaction.response.send_message("❌ Nachricht nicht gefunden.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        try:
+            ok, result_label = await apply_suggestion_status(interaction.message, status_key, interaction.user)
+            if ok:
+                await interaction.followup.send(f"✅ Status geändert auf: **{result_label}**", ephemeral=True)
+            else:
+                await interaction.followup.send(f"❌ {result_label}", ephemeral=True)
+        except discord.Forbidden:
+            await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung, diese Nachricht zu bearbeiten.", ephemeral=True)
+        except Exception as e:
+            await interaction.followup.send(f"❌ Fehler beim Ändern des Status: {e}", ephemeral=True)
+
+    @discord.ui.button(
+        label="Annehmen",
+        style=discord.ButtonStyle.success,
+        emoji="✅",
+        custom_id="persistent_suggestion_accept",
+    )
+    async def accept_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._handle_status_change(interaction, "accepted")
+
+    @discord.ui.button(
+        label="Schließen",
+        style=discord.ButtonStyle.danger,
+        emoji="🔒",
+        custom_id="persistent_suggestion_close",
+    )
+    async def close_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._handle_status_change(interaction, "closed")
+
+    @discord.ui.button(
+        label="Wieder öffnen",
+        style=discord.ButtonStyle.secondary,
+        emoji="🔓",
+        custom_id="persistent_suggestion_reopen",
+    )
+    async def reopen_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._handle_status_change(interaction, "open")
+
+
 # --- DISCORD BOT KLASSE & INTENTS ---
 class MorgensBot(commands.Bot):
     async def setup_hook(self):
         self.add_view(PersistentTicketButton())
         self.add_view(PersistentTicketCloseView())
+        self.add_view(PersistentSuggestionView())
         try:
             synced = await self.tree.sync()
             cmd_names = ", ".join(f"/{c.name}" for c in synced)
@@ -2206,7 +2315,7 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
     embed.add_field(name="Status", value="🟡 Offen – stimmt unten ab!", inline=True)
 
     try:
-        msg = await ch.send(embed=embed)
+        msg = await ch.send(embed=embed, view=PersistentSuggestionView())
         await msg.add_reaction("👍")
         await msg.add_reaction("👎")
         if s_cfg.get("auto_thread", True):
@@ -2219,6 +2328,70 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
         await interaction.response.send_message("❌ Dem Bot fehlen Berechtigungen im Vorschlags-Kanal.", ephemeral=True)
     except Exception as e:
         await interaction.response.send_message(f"❌ Fehler beim Posten des Vorschlags: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="vorschlag-status", description="Ändert den Status eines Vorschlags (nur Admins & Moderatoren)")
+@app_commands.describe(
+    nachrichten_id="Die Nachrichten-ID des Vorschlags (Rechtsklick -> Nachrichten-ID kopieren)",
+    status="Neuer Status des Vorschlags",
+    kommentar="Optionaler Kommentar vom Team",
+)
+@app_commands.choices(
+    status=[
+        app_commands.Choice(name="🔴 Geschlossen", value="closed"),
+        app_commands.Choice(name="🟢 Angenommen", value="accepted"),
+        app_commands.Choice(name="🟡 Offen", value="open"),
+    ]
+)
+async def slash_suggestion_status(
+    interaction: discord.Interaction,
+    nachrichten_id: str,
+    status: app_commands.Choice[str],
+    kommentar: str = "",
+):
+    guild = interaction.guild
+    if not guild or not _can_moderate_suggestions(interaction.user):
+        await interaction.response.send_message("❌ Nur Admins und Moderatoren dürfen diesen Befehl nutzen.", ephemeral=True)
+        return
+
+    msg_id = parse_int(nachrichten_id)
+    if not msg_id:
+        await interaction.response.send_message("❌ Ungültige Nachrichten-ID.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+
+    g_cfg = get_guild_config(guild.id)
+    s_cfg = g_cfg.get("suggestions", {}) if isinstance(g_cfg.get("suggestions"), dict) else {}
+    candidate_channels = []
+    if interaction.channel:
+        candidate_channels.append(interaction.channel)
+    scid = parse_int(s_cfg.get("channel_id"))
+    if scid:
+        sch = guild.get_channel(scid)
+        if sch and sch not in candidate_channels:
+            candidate_channels.append(sch)
+
+    target_msg = None
+    for ch in candidate_channels:
+        try:
+            target_msg = await ch.fetch_message(msg_id)
+            break
+        except Exception:
+            continue
+
+    if not target_msg:
+        await interaction.followup.send("❌ Vorschlags-Nachricht nicht gefunden (prüfe Nachrichten-ID und Kanal).", ephemeral=True)
+        return
+
+    try:
+        ok, label = await apply_suggestion_status(target_msg, status.value, interaction.user, comment=kommentar)
+        if ok:
+            await interaction.followup.send(f"✅ Vorschlag aktualisiert → **{label}**", ephemeral=True)
+        else:
+            await interaction.followup.send(f"❌ {label}", ephemeral=True)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Fehler beim Aktualisieren: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="invites", description="Zeigt an, wie viele Mitglieder jemand eingeladen hat")
@@ -2325,7 +2498,7 @@ async def slash_help(interaction: discord.Interaction):
     )
     embed.add_field(
         name="🏆 Level & Community",
-        value="`/rank` • `/leaderboard` • `/mitglied-der-woche` • `/vorschlag` • `/invites`",
+        value="`/rank` • `/leaderboard` • `/mitglied-der-woche` • `/vorschlag` • `/vorschlag-status` • `/invites`",
         inline=False,
     )
     embed.add_field(
