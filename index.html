@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.7.0">
+  <meta name="dashboard-version" content="2.7.1">
   <meta name="theme-color" content="#5865F2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="./icon-192.png">
   <title>Morgens Bot Dashboard</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <style>
     :root {
       --bg-dark: #0f1117;
@@ -2367,6 +2368,18 @@
         <span style="color: #4ade80; font-weight: 600;">✅ Du nutzt das Dashboard bereits als installierte App!</span>
       </div>
 
+      <!-- QR-Code zum direkten Scannen mit dem Handy -->
+      <div class="status-box" style="flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 18px;">
+        <div style="font-weight: 700; font-size: 0.95rem;">
+          <i class="fa-solid fa-qrcode" style="color: var(--primary);"></i> Mit dem Handy scannen &amp; installieren
+        </div>
+        <div id="installQrContainer" style="background: #ffffff; padding: 12px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 194px; min-height: 194px;"></div>
+        <div id="installQrUrlLabel" style="font-size: 0.78rem; color: var(--text-muted); word-break: break-all;"></div>
+        <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="copyInstallQrUrl()">
+          <i class="fa-solid fa-copy"></i> Handy-Link kopieren
+        </button>
+      </div>
+
       <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
         <strong>💻 Windows / Mac / Linux (Chrome oder Edge)</strong>
         <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
@@ -2618,12 +2631,59 @@
       return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     }
 
+    function getInstallShareUrl() {
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        return window.location.origin + window.location.pathname;
+      }
+      return getApiBase() + "/";
+    }
+
+    function renderInstallQrCode() {
+      const qrBox = document.getElementById('installQrContainer');
+      const urlLabel = document.getElementById('installQrUrlLabel');
+      if (!qrBox) return;
+
+      const shareUrl = getInstallShareUrl();
+      if (urlLabel) urlLabel.textContent = shareUrl;
+      qrBox.innerHTML = "";
+
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, {
+          text: shareUrl,
+          width: 170,
+          height: 170,
+          colorDark: "#0f1117",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        const img = document.createElement('img');
+        img.src = `https://api.qrserver.com/v1/create-qr-code/?size=170x170&margin=4&data=${encodeURIComponent(shareUrl)}`;
+        img.alt = "QR-Code für Handy-App";
+        img.width = 170;
+        img.height = 170;
+        img.style.display = "block";
+        qrBox.appendChild(img);
+      }
+    }
+
+    async function copyInstallQrUrl() {
+      const shareUrl = getInstallShareUrl();
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        alert("✅ Link wurde kopiert! Du kannst ihn einfach ans Handy schicken.");
+      } catch (_) {
+        prompt("Kopiere diesen Link für dein Handy:", shareUrl);
+      }
+    }
+
     function openInstallAppModal() {
       const modal = document.getElementById('installAppModal');
       const nativeBox = document.getElementById('nativeInstallBox');
       const alreadyBox = document.getElementById('pwaAlreadyInstalledBox');
       if (nativeBox) nativeBox.style.display = deferredPwaPrompt ? 'block' : 'none';
       if (alreadyBox) alreadyBox.style.display = isRunningStandalonePwa() ? 'block' : 'none';
+      renderInstallQrCode();
       if (modal) modal.classList.add('visible');
     }
 
