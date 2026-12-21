@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.12.0">
+  <meta name="dashboard-version" content="2.13.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -687,66 +687,66 @@
     <ul class="nav-tabs">
       <!-- TOP MENÜ -->
       <li class="nav-item active" id="btn-tab-discord" onclick="switchTab('discord')">
-        <i class="fa-solid fa-table-cells-large"></i> Dashboard
+        <i class="fa-solid fa-table-cells-large"></i> <span data-i18n="nav_dashboard">Dashboard</span>
       </li>
       <li class="nav-item" id="btn-tab-leaderboard" onclick="switchTab('leaderboard'); loadLeaderboard();">
-        <i class="fa-solid fa-trophy"></i> Bestenliste
+        <i class="fa-solid fa-trophy"></i> <span data-i18n="nav_leaderboard">Bestenliste</span>
       </li>
       <li class="nav-item" id="btn-tab-personalizer" onclick="switchTab('personalizer')">
-        <i class="fa-regular fa-face-smile"></i> Bot Personalizer
+        <i class="fa-regular fa-face-smile"></i> <span data-i18n="nav_personalizer">Bot Personalizer</span>
       </li>
       <li class="nav-item" id="btn-tab-emojis" onclick="switchTab('emojis')">
-        <i class="fa-regular fa-face-laugh-beam"></i> Emojis
+        <i class="fa-regular fa-face-laugh-beam"></i> <span data-i18n="nav_emojis">Emojis</span>
       </li>
       <li class="nav-item" id="btn-tab-settings" onclick="switchTab('settings')">
-        <i class="fa-solid fa-gear"></i> Einstellungen
+        <i class="fa-solid fa-gear"></i> <span data-i18n="nav_settings">Einstellungen</span>
       </li>
       <li class="nav-item" id="btn-tab-support" onclick="switchTab('support')">
-        <i class="fa-solid fa-headset" style="color: var(--success);"></i> Support &amp; Ticket
+        <i class="fa-solid fa-headset" style="color: var(--success);"></i> <span data-i18n="nav_support">Support &amp; Ticket</span>
       </li>
 
       <!-- GRUNDLAGEN -->
       <li class="nav-group" id="group-grundlagen">
         <div class="nav-group-header" onclick="toggleNavGroup('group-grundlagen')">
-          <span>GRUNDLAGEN</span>
+          <span data-i18n="grp_basics">GRUNDLAGEN</span>
           <i class="fa-solid fa-chevron-up"></i>
         </div>
         <ul class="nav-group-list">
           <li class="social-nav-item" id="btn-tab-welcome" onclick="switchTab('welcome')">
             <span class="status-dot" id="dot-welcome"></span>
             <i class="fa-solid fa-hand-sparkles platform-icon"></i>
-            <span class="social-nav-label">Willkommen & Abschied</span>
+            <span class="social-nav-label" data-i18n="nav_welcome">Willkommen &amp; Abschied</span>
           </li>
           <li class="social-nav-item" id="btn-tab-reactionroles" onclick="switchTab('reactionroles')">
             <span class="status-dot" id="dot-reactionroles"></span>
             <i class="fa-solid fa-icons platform-icon"></i>
-            <span class="social-nav-label">Reaktionsrollen</span>
+            <span class="social-nav-label" data-i18n="nav_reactionroles">Reaktionsrollen</span>
             <span class="alert-count-pill" id="count-reactionroles"></span>
           </li>
           <li class="social-nav-item" id="btn-tab-automod" onclick="switchTab('automod')">
             <span class="status-dot" id="dot-automod"></span>
             <i class="fa-solid fa-shield-halved platform-icon"></i>
-            <span class="social-nav-label">Moderator</span>
+            <span class="social-nav-label" data-i18n="nav_automod">Moderator</span>
           </li>
           <li class="social-nav-item" id="btn-tab-levels" onclick="switchTab('levels')">
             <span class="status-dot" id="dot-levels"></span>
             <i class="fa-solid fa-trophy platform-icon"></i>
-            <span class="social-nav-label">Ebenen</span>
+            <span class="social-nav-label" data-i18n="nav_levels">Ebenen</span>
           </li>
           <li class="social-nav-item" id="btn-tab-starboard" onclick="switchTab('starboard')">
             <span class="status-dot" id="dot-starboard"></span>
             <i class="fa-regular fa-star platform-icon"></i>
-            <span class="social-nav-label">Starboard</span>
+            <span class="social-nav-label" data-i18n="nav_starboard">Starboard</span>
           </li>
           <li class="social-nav-item" id="btn-tab-honeypot" onclick="switchTab('honeypot')">
             <span class="status-dot" id="dot-honeypot"></span>
             <i class="fa-solid fa-user-shield platform-icon"></i>
-            <span class="social-nav-label">Honeypot-Moderator</span>
+            <span class="social-nav-label" data-i18n="nav_honeypot">Honeypot-Moderator</span>
           </li>
           <li class="social-nav-item" id="btn-tab-memberofweek" onclick="switchTab('memberofweek'); loadLeaderboard();">
             <span class="status-dot" id="dot-memberofweek"></span>
             <i class="fa-solid fa-award platform-icon"></i>
-            <span class="social-nav-label">Mitglied der Woche</span>
+            <span class="social-nav-label" data-i18n="nav_mow">Mitglied der Woche</span>
           </li>
         </ul>
       </li>
@@ -754,35 +754,35 @@
       <!-- SERVERVERWALTUNG -->
       <li class="nav-group" id="group-serververwaltung">
         <div class="nav-group-header" onclick="toggleNavGroup('group-serververwaltung')">
-          <span>SERVERVERWALTUNG</span>
+          <span data-i18n="grp_server">SERVERVERWALTUNG</span>
           <i class="fa-solid fa-chevron-up"></i>
         </div>
         <ul class="nav-group-list">
           <li class="social-nav-item" id="btn-tab-tickets" onclick="switchTab('tickets')">
             <span class="status-dot" id="dot-tickets"></span>
             <i class="fa-solid fa-ticket-simple platform-icon"></i>
-            <span class="social-nav-label">Ticketing</span>
+            <span class="social-nav-label" data-i18n="nav_tickets">Ticketing</span>
           </li>
           <li class="social-nav-item" id="btn-tab-customcommands" onclick="switchTab('customcommands')">
             <span class="status-dot" id="dot-customcommands"></span>
             <i class="fa-solid fa-terminal platform-icon"></i>
-            <span class="social-nav-label">Benutzerdefinierte Befehle</span>
+            <span class="social-nav-label" data-i18n="nav_customcommands">Benutzerdefinierte Befehle</span>
             <span class="alert-count-pill" id="count-customcommands"></span>
           </li>
           <li class="social-nav-item" id="btn-tab-invites" onclick="switchTab('invites')">
             <span class="status-dot" id="dot-invites"></span>
             <i class="fa-solid fa-user-plus platform-icon"></i>
-            <span class="social-nav-label">Einladungs-Tracker</span>
+            <span class="social-nav-label" data-i18n="nav_invites">Einladungs-Tracker</span>
           </li>
           <li class="social-nav-item" id="btn-tab-warnings" onclick="switchTab('warnings'); loadGuildWarnings();">
             <span class="status-dot" id="dot-warnings"></span>
             <i class="fa-solid fa-gavel platform-icon"></i>
-            <span class="social-nav-label">Warnsystem</span>
+            <span class="social-nav-label" data-i18n="nav_warnings">Warnsystem</span>
           </li>
           <li class="social-nav-item" id="btn-tab-suggestions" onclick="switchTab('suggestions')">
             <span class="status-dot" id="dot-suggestions"></span>
             <i class="fa-solid fa-lightbulb platform-icon"></i>
-            <span class="social-nav-label">Vorschlagsbox</span>
+            <span class="social-nav-label" data-i18n="nav_suggestions">Vorschlagsbox</span>
           </li>
         </ul>
       </li>
@@ -790,45 +790,45 @@
       <!-- HILFSPROGRAMME -->
       <li class="nav-group" id="group-hilfsprogramme">
         <div class="nav-group-header" onclick="toggleNavGroup('group-hilfsprogramme')">
-          <span>HILFSPROGRAMME</span>
+          <span data-i18n="grp_utilities">HILFSPROGRAMME</span>
           <i class="fa-solid fa-chevron-up"></i>
         </div>
         <ul class="nav-group-list">
           <li class="social-nav-item" id="btn-tab-polls" onclick="switchTab('polls')">
             <span class="status-dot active"></span>
             <i class="fa-solid fa-square-poll-vertical platform-icon"></i>
-            <span class="social-nav-label">Umfragen</span>
+            <span class="social-nav-label" data-i18n="nav_polls">Umfragen</span>
           </li>
           <li class="social-nav-item" id="btn-tab-sendmessage" onclick="switchTab('sendmessage')">
             <span class="status-dot active"></span>
             <i class="fa-solid fa-paper-plane platform-icon"></i>
-            <span class="social-nav-label">Nachrichten einbetten</span>
+            <span class="social-nav-label" data-i18n="nav_embed">Nachrichten einbetten</span>
           </li>
           <li class="social-nav-item" id="btn-tab-giveaways" onclick="switchTab('giveaways')">
             <span class="status-dot active"></span>
             <i class="fa-solid fa-gift platform-icon"></i>
-            <span class="social-nav-label">Gewinnspiele</span>
+            <span class="social-nav-label" data-i18n="nav_giveaways">Gewinnspiele</span>
           </li>
           <li class="social-nav-item" id="btn-tab-reminders" onclick="switchTab('reminders')">
             <span class="status-dot" id="dot-reminders"></span>
             <i class="fa-solid fa-stopwatch platform-icon"></i>
-            <span class="social-nav-label">Erinnerungen</span>
+            <span class="social-nav-label" data-i18n="nav_reminders">Erinnerungen</span>
             <span class="alert-count-pill" id="count-reminders"></span>
           </li>
           <li class="social-nav-item" id="btn-tab-stats" onclick="switchTab('stats')">
             <span class="status-dot" id="dot-stats"></span>
             <i class="fa-solid fa-chart-line platform-icon"></i>
-            <span class="social-nav-label">Statistikkanäle</span>
+            <span class="social-nav-label" data-i18n="nav_stats">Statistikkanäle</span>
           </li>
           <li class="social-nav-item" id="btn-tab-tempvoice" onclick="switchTab('tempvoice')">
             <span class="status-dot" id="dot-tempvoice"></span>
             <i class="fa-solid fa-volume-high platform-icon"></i>
-            <span class="social-nav-label">Temporäre Kanäle</span>
+            <span class="social-nav-label" data-i18n="nav_tempvoice">Temporäre Kanäle</span>
           </li>
           <li class="social-nav-item" id="btn-tab-afk" onclick="switchTab('afk')">
             <span class="status-dot" id="dot-afk"></span>
             <i class="fa-solid fa-moon platform-icon"></i>
-            <span class="social-nav-label">AFK-Status & Hilfe</span>
+            <span class="social-nav-label" data-i18n="nav_afk">AFK-Status &amp; Hilfe</span>
           </li>
         </ul>
       </li>
@@ -836,7 +836,7 @@
       <!-- SOCIAL ALERTS GRUPPE -->
       <li class="nav-group" id="socialAlertsGroup">
         <div class="nav-group-header" onclick="toggleNavGroup('socialAlertsGroup')">
-          <span>SOCIAL ALERTS</span>
+          <span data-i18n="grp_social">SOCIAL ALERTS</span>
           <i class="fa-solid fa-chevron-up"></i>
         </div>
         <ul class="nav-group-list">
@@ -929,20 +929,20 @@
         <button class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileSidebar()" title="Menü öffnen">
           <i class="fa-solid fa-bars"></i>
         </button>
-        <label style="margin: 0;">Server:</label>
+        <label style="margin: 0;" data-i18n="top_server">Server:</label>
         <select id="serverSelect" onchange="onServerChange()" style="padding: 8px 12px; min-width: 220px;" disabled>
           <option value="">Erst mit Discord verbinden...</option>
         </select>
         <a id="inviteBotBtn" href="#" target="_blank" class="btn btn-primary" style="display: none; padding: 8px 14px; font-size: 0.85rem;">
-          <i class="fa-solid fa-plus"></i> Bot zu Server hinzufügen
+          <i class="fa-solid fa-plus"></i> <span data-i18n="top_add_bot">Bot zu Server hinzufügen</span>
         </a>
       </div>
 
       <div style="display: flex; gap: 10px; flex-wrap: wrap;">
         <button id="openInstallModalBtn" class="btn" style="background: rgba(35, 165, 90, 0.18); color: #4ade80; border: 1px solid var(--success);" onclick="openInstallAppModal()">
-          <i class="fa-solid fa-mobile-screen-button"></i> App installieren
+          <i class="fa-solid fa-mobile-screen-button"></i> <span data-i18n="top_install_app">App installieren</span>
         </button>
-        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> Server-Backup</button>
+        <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="top_backup">Server-Backup</span></button>
       </div>
     </header>
 
@@ -1898,18 +1898,121 @@
 
       <!-- EINSTELLUNGEN TAB -->
       <div id="tab-settings" class="tab-pane" style="display: none;">
+        <!-- SPRACHE -->
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 6px;">
+            <span><i class="fa-solid fa-language" style="color: var(--primary);"></i> <span data-i18n="set_lang_title">Sprache (Language)</span></span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;" data-i18n="set_lang_desc">
+            Ändere die Standardsprache des Bots und des Dashboards für deinen Server.
+          </p>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label data-i18n="set_lang_label">Bot-Sprache</label>
+            <select id="serverLanguageSelect" onchange="applyDashboardLanguage(this.value)">
+              <option value="de">🇩🇪 Deutsch</option>
+              <option value="en">🇬🇧 English</option>
+              <option value="fr">🇫🇷 Français</option>
+              <option value="es">🇪🇸 Español</option>
+              <option value="it">🇮🇹 Italiano</option>
+              <option value="nl">🇳🇱 Nederlands</option>
+              <option value="pl">🇵🇱 Polski</option>
+              <option value="tr">🇹🇷 Türkçe</option>
+              <option value="pt">🇵🇹 Português</option>
+              <option value="ja">🇯🇵 日本語 (Japanese)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ZEITZONE -->
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 6px;">
+            <span><i class="fa-solid fa-clock" style="color: var(--primary);"></i> <span data-i18n="set_tz_title">Zeitzone (Timezone)</span></span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;" data-i18n="set_tz_desc">
+            Lege die Standard-Zeitzone für geplante Nachrichten und Zeitangaben auf diesem Server fest.
+          </p>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label data-i18n="set_tz_label">Bot-Zeitzone</label>
+            <select id="serverTimezoneSelect">
+              <option value="Europe/Berlin">Europe/Berlin (CET/CEST)</option>
+              <option value="Europe/Vienna">Europe/Vienna (CET/CEST)</option>
+              <option value="Europe/Zurich">Europe/Zurich (CET/CEST)</option>
+              <option value="Europe/London">Europe/London (GMT/BST)</option>
+              <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
+              <option value="Europe/Madrid">Europe/Madrid (CET/CEST)</option>
+              <option value="Europe/Rome">Europe/Rome (CET/CEST)</option>
+              <option value="Europe/Amsterdam">Europe/Amsterdam (CET/CEST)</option>
+              <option value="Europe/Warsaw">Europe/Warsaw (CET/CEST)</option>
+              <option value="Europe/Istanbul">Europe/Istanbul (TRT)</option>
+              <option value="UTC">UTC (Coordinated Universal Time)</option>
+              <option value="America/New_York">America/New_York (EST/EDT)</option>
+              <option value="America/Chicago">America/Chicago (CST/CDT)</option>
+              <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
+              <option value="America/Sao_Paulo">America/Sao_Paulo (BRT)</option>
+              <option value="Asia/Tokyo">Asia/Tokyo (JST)</option>
+              <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- STANDARD-EMBED-FARBE -->
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 6px;">
+            <span>
+              <i class="fa-solid fa-palette" style="color: var(--primary);"></i>
+              <span data-i18n="set_color_title">Standard-Embed-Farbe</span>
+              <span class="status-badge connected" style="margin-left: 8px; font-size: 0.72rem;" data-i18n="set_free_badge">✨ Kostenlos</span>
+            </span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;" data-i18n="set_color_desc">
+            Ändere die Standard-Farbe für Bot-Embeds (z. B. /help, /rank, /leaderboard, /vorschlag, /remind) auf deinem Server.
+          </p>
+
+          <div style="display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <input type="color" id="defaultEmbedColorInput" value="#5865F2" style="width: 56px; height: 46px; padding: 2px; cursor: pointer;" oninput="updateDefaultEmbedPreview()">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; max-width: 140px;">
+                <button type="button" onclick="setQuickEmbedColor('#5865F2')" title="Discord Blurple" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#5865F2;cursor:pointer;"></button>
+                <button type="button" onclick="setQuickEmbedColor('#00B0F4')" title="Sky Blue" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#00B0F4;cursor:pointer;"></button>
+                <button type="button" onclick="setQuickEmbedColor('#23A55A')" title="Emerald" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#23A55A;cursor:pointer;"></button>
+                <button type="button" onclick="setQuickEmbedColor('#9146FF')" title="Twitch Purple" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#9146FF;cursor:pointer;"></button>
+                <button type="button" onclick="setQuickEmbedColor('#F0B232')" title="Gold" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#F0B232;cursor:pointer;"></button>
+                <button type="button" onclick="setQuickEmbedColor('#ED4245')" title="Crimson" style="width:22px;height:22px;border-radius:50%;border:2px solid #fff2;background:#ED4245;cursor:pointer;"></button>
+              </div>
+            </div>
+
+            <div class="discord-chat-container" style="flex: 1; min-width: 260px;">
+              <div class="chat-message">
+                <img id="previewDefaultEmbedAvatar" src="./icon-192.png" alt="Bot" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
+                <div class="message-content">
+                  <div class="user-info">
+                    <strong id="previewDefaultEmbedBotName">Morgens Bot</strong>
+                    <span class="bot-tag">APP</span>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;" data-i18n="set_preview_today">Heute</span>
+                  </div>
+                  <div class="discord-embed" id="previewDefaultEmbedBox" style="border-left-color: #5865F2;">
+                    <div class="embed-title" data-i18n="set_preview_title">Beispiel-Titel eines Embeds</div>
+                    <div style="font-size: 0.9rem; color: var(--text-main);" data-i18n="set_preview_desc">Beispiel-Beschreibung eines Embeds in deiner Server-Farbe.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BEFEHLS-PREFIX & SPEICHERN -->
         <div class="card">
-          <div class="card-title">
-            <span><i class="fa-solid fa-gear" style="color: var(--primary);"></i> Allgemeine Server-Einstellungen</span>
+          <div class="card-title" style="margin-bottom: 12px;">
+            <span><i class="fa-solid fa-terminal" style="color: var(--primary);"></i> <span data-i18n="set_prefix_title">Befehls-Prefix</span></span>
           </div>
           <div class="form-group">
-            <label>Befehls-Prefix für diesen Server (für benutzerdefinierte Befehle)</label>
+            <label data-i18n="set_prefix_label">Prefix für benutzerdefinierte Befehle</label>
             <input type="text" id="serverPrefixInput" maxlength="5" value="!" style="max-width: 140px;">
-            <small style="color: var(--text-muted);">Standard ist <code>!</code> (Slash-Commands funktionieren immer mit <code>/</code>).</small>
+            <small style="color: var(--text-muted);" data-i18n="set_prefix_hint">Standard ist ! (Slash-Commands funktionieren immer mit /).</small>
           </div>
-          <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <button class="btn btn-primary" onclick="saveGeneralSettings()">
-              💾 Einstellungen speichern
+              💾 <span data-i18n="set_save_btn">Alle Einstellungen speichern</span>
             </button>
             <span id="settingsSaveStatus" style="font-size: 0.9rem;"></span>
           </div>
@@ -3428,6 +3531,222 @@
       if (pBanner) pBanner.style.background = accent;
       if (mAv && botDefaultAvatar) mAv.src = botDefaultAvatar;
       if (pAv && botDefaultAvatar) pAv.src = botDefaultAvatar;
+      updateDefaultEmbedPreview();
+    }
+
+    // --- MULTI-LANGUAGE DASHBOARD (10 SPRACHEN) & EMBED-FARBVORSCHAU ---
+    const UI_I18N = {
+      de: {
+        nav_dashboard: "Dashboard", nav_leaderboard: "Bestenliste", nav_personalizer: "Bot Personalizer",
+        nav_emojis: "Emojis", nav_settings: "Einstellungen", nav_support: "Support & Ticket",
+        grp_basics: "GRUNDLAGEN", grp_server: "SERVERVERWALTUNG", grp_utilities: "HILFSPROGRAMME", grp_social: "SOCIAL ALERTS",
+        nav_welcome: "Willkommen & Abschied", nav_reactionroles: "Reaktionsrollen", nav_automod: "Moderator",
+        nav_levels: "Ebenen", nav_starboard: "Starboard", nav_honeypot: "Honeypot-Moderator", nav_mow: "Mitglied der Woche",
+        nav_tickets: "Ticketing", nav_customcommands: "Benutzerdefinierte Befehle", nav_invites: "Einladungs-Tracker",
+        nav_warnings: "Warnsystem", nav_suggestions: "Vorschlagsbox", nav_polls: "Umfragen",
+        nav_embed: "Nachrichten einbetten", nav_giveaways: "Gewinnspiele", nav_reminders: "Erinnerungen",
+        nav_stats: "Statistikkanäle", nav_tempvoice: "Temporäre Kanäle", nav_afk: "AFK-Status & Hilfe",
+        top_server: "Server:", top_add_bot: "Bot zu Server hinzufügen", top_install_app: "App installieren", top_backup: "Server-Backup",
+        set_lang_title: "Sprache (Language)", set_lang_desc: "Ändere die Standardsprache des Bots und des Dashboards für deinen Server.", set_lang_label: "Bot-Sprache",
+        set_tz_title: "Zeitzone (Timezone)", set_tz_desc: "Lege die Standard-Zeitzone für geplante Nachrichten und Zeitangaben auf diesem Server fest.", set_tz_label: "Bot-Zeitzone",
+        set_color_title: "Standard-Embed-Farbe", set_free_badge: "✨ Kostenlos", set_color_desc: "Ändere die Standard-Farbe für Bot-Embeds (z. B. /help, /rank, /leaderboard, /vorschlag, /remind) auf deinem Server.",
+        set_preview_today: "Heute", set_preview_title: "Beispiel-Titel eines Embeds", set_preview_desc: "Beispiel-Beschreibung eines Embeds in deiner Server-Farbe.",
+        set_prefix_title: "Befehls-Prefix", set_prefix_label: "Prefix für benutzerdefinierte Befehle", set_prefix_hint: "Standard ist ! (Slash-Commands funktionieren immer mit /).",
+        set_save_btn: "Alle Einstellungen speichern", set_saved_ok: "✅ Einstellungen gespeichert!"
+      },
+      en: {
+        nav_dashboard: "Dashboard", nav_leaderboard: "Leaderboard", nav_personalizer: "Bot Personalizer",
+        nav_emojis: "Emojis", nav_settings: "Settings", nav_support: "Support & Ticket",
+        grp_basics: "ESSENTIALS", grp_server: "SERVER MANAGEMENT", grp_utilities: "UTILITIES", grp_social: "SOCIAL ALERTS",
+        nav_welcome: "Welcome & Goodbye", nav_reactionroles: "Reaction Roles", nav_automod: "Moderator",
+        nav_levels: "Levels", nav_starboard: "Starboard", nav_honeypot: "Honeypot Moderator", nav_mow: "Member of the Week",
+        nav_tickets: "Ticketing", nav_customcommands: "Custom Commands", nav_invites: "Invite Tracker",
+        nav_warnings: "Warnings", nav_suggestions: "Suggestions", nav_polls: "Polls",
+        nav_embed: "Embed Messages", nav_giveaways: "Giveaways", nav_reminders: "Reminders",
+        nav_stats: "Stat Channels", nav_tempvoice: "Temporary Channels", nav_afk: "AFK & Help",
+        top_server: "Server:", top_add_bot: "Add Bot to Server", top_install_app: "Install App", top_backup: "Server Backup",
+        set_lang_title: "Language", set_lang_desc: "Change the default language of the bot and dashboard for your server.", set_lang_label: "Bot language",
+        set_tz_title: "Timezone", set_tz_desc: "Change the default timezone for scheduled messages and timestamps on your server.", set_tz_label: "Bot timezone",
+        set_color_title: "Default embed color", set_free_badge: "✨ Free", set_color_desc: "Change the default embed color of the bot in your server.",
+        set_preview_today: "Today", set_preview_title: "Example title of an embed", set_preview_desc: "Example description of an embed",
+        set_prefix_title: "Command Prefix", set_prefix_label: "Prefix for custom commands", set_prefix_hint: "Default is ! (Slash commands always use /).",
+        set_save_btn: "Save all settings", set_saved_ok: "✅ Settings saved!"
+      },
+      fr: {
+        nav_dashboard: "Tableau de bord", nav_leaderboard: "Classement", nav_personalizer: "Personnalisation",
+        nav_emojis: "Émojis", nav_settings: "Paramètres", nav_support: "Support & Ticket",
+        grp_basics: "ESSENTIELS", grp_server: "GESTION DU SERVEUR", grp_utilities: "UTILITAIRES", grp_social: "ALERTES SOCIALES",
+        nav_welcome: "Bienvenue & Au revoir", nav_reactionroles: "Rôles de réaction", nav_automod: "Modérateur",
+        nav_levels: "Niveaux", nav_starboard: "Starboard", nav_honeypot: "Modérateur Honeypot", nav_mow: "Membre de la semaine",
+        nav_tickets: "Tickets", nav_customcommands: "Commandes personnalisées", nav_invites: "Suivi d'invitations",
+        nav_warnings: "Avertissements", nav_suggestions: "Suggestions", nav_polls: "Sondages",
+        nav_embed: "Messages Embed", nav_giveaways: "Concours", nav_reminders: "Rappels",
+        nav_stats: "Salons de stats", nav_tempvoice: "Salons temporaires", nav_afk: "Statut AFK & Aide",
+        top_server: "Serveur :", top_add_bot: "Ajouter le bot", top_install_app: "Installer l'app", top_backup: "Sauvegarde",
+        set_lang_title: "Langue (Language)", set_lang_desc: "Modifie la langue par défaut du bot et du tableau de bord sur ton serveur.", set_lang_label: "Langue du bot",
+        set_tz_title: "Fuseau horaire", set_tz_desc: "Définis le fuseau horaire par défaut de ton serveur.", set_tz_label: "Fuseau horaire du bot",
+        set_color_title: "Couleur d'embed par défaut", set_free_badge: "✨ Gratuit", set_color_desc: "Modifie la couleur par défaut des embeds du bot sur ton serveur.",
+        set_preview_today: "Aujourd'hui", set_preview_title: "Exemple de titre d'embed", set_preview_desc: "Exemple de description d'embed",
+        set_prefix_title: "Préfixe de commande", set_prefix_label: "Préfixe pour les commandes personnalisées", set_prefix_hint: "Par défaut : ! (Les commandes slash utilisent toujours /).",
+        set_save_btn: "Enregistrer les paramètres", set_saved_ok: "✅ Paramètres enregistrés !"
+      },
+      es: {
+        nav_dashboard: "Panel", nav_leaderboard: "Clasificación", nav_personalizer: "Personalizar Bot",
+        nav_emojis: "Emojis", nav_settings: "Ajustes", nav_support: "Soporte y Ticket",
+        grp_basics: "BÁSICOS", grp_server: "GESTIÓN DEL SERVIDOR", grp_utilities: "UTILIDADES", grp_social: "ALERTAS SOCIALES",
+        nav_welcome: "Bienvenida y Despedida", nav_reactionroles: "Roles de reacción", nav_automod: "Moderador",
+        nav_levels: "Niveles", nav_starboard: "Starboard", nav_honeypot: "Moderador Honeypot", nav_mow: "Miembro de la semana",
+        nav_tickets: "Tickets", nav_customcommands: "Comandos personalizados", nav_invites: "Rastreador de invitaciones",
+        nav_warnings: "Advertencias", nav_suggestions: "Sugerencias", nav_polls: "Encuestas",
+        nav_embed: "Mensajes Embed", nav_giveaways: "Sorteos", nav_reminders: "Recordatorios",
+        nav_stats: "Canales de estadísticas", nav_tempvoice: "Canales temporales", nav_afk: "AFK y Ayuda",
+        top_server: "Servidor:", top_add_bot: "Añadir bot al servidor", top_install_app: "Instalar App", top_backup: "Copia de seguridad",
+        set_lang_title: "Idioma (Language)", set_lang_desc: "Cambia el idioma predeterminado del bot y del panel en tu servidor.", set_lang_label: "Idioma del bot",
+        set_tz_title: "Zona horaria", set_tz_desc: "Cambia la zona horaria predeterminada de tu servidor.", set_tz_label: "Zona horaria del bot",
+        set_color_title: "Color de embed predeterminado", set_free_badge: "✨ Gratis", set_color_desc: "Cambia el color predeterminado de los embeds del bot en tu servidor.",
+        set_preview_today: "Hoy", set_preview_title: "Título de ejemplo de un embed", set_preview_desc: "Descripción de ejemplo de un embed",
+        set_prefix_title: "Prefijo de comandos", set_prefix_label: "Prefijo para comandos personalizados", set_prefix_hint: "Por defecto es ! (Los comandos slash siempre usan /).",
+        set_save_btn: "Guardar todos los ajustes", set_saved_ok: "✅ ¡Ajustes guardados!"
+      },
+      it: {
+        nav_dashboard: "Dashboard", nav_leaderboard: "Classifica", nav_personalizer: "Personalizza Bot",
+        nav_emojis: "Emoji", nav_settings: "Impostazioni", nav_support: "Supporto e Ticket",
+        grp_basics: "ESSENZIALI", grp_server: "GESTIONE SERVER", grp_utilities: "UTILITÀ", grp_social: "AVVISI SOCIAL",
+        nav_welcome: "Benvenuto e Addio", nav_reactionroles: "Ruoli di reazione", nav_automod: "Moderatore",
+        nav_levels: "Livelli", nav_starboard: "Starboard", nav_honeypot: "Moderatore Honeypot", nav_mow: "Membro della settimana",
+        nav_tickets: "Ticket", nav_customcommands: "Comandi personalizzati", nav_invites: "Tracker inviti",
+        nav_warnings: "Ammonizioni", nav_suggestions: "Suggerimenti", nav_polls: "Sondaggi",
+        nav_embed: "Messaggi Embed", nav_giveaways: "Giveaway", nav_reminders: "Promemoria",
+        nav_stats: "Canali statistiche", nav_tempvoice: "Canali temporanei", nav_afk: "Stato AFK e Aiuto",
+        top_server: "Server:", top_add_bot: "Aggiungi Bot", top_install_app: "Installa App", top_backup: "Backup Server",
+        set_lang_title: "Lingua (Language)", set_lang_desc: "Cambia la lingua predefinita del bot e della dashboard sul tuo server.", set_lang_label: "Lingua del bot",
+        set_tz_title: "Fuso orario", set_tz_desc: "Cambia il fuso orario predefinito del tuo server.", set_tz_label: "Fuso orario del bot",
+        set_color_title: "Colore embed predefinito", set_free_badge: "✨ Gratis", set_color_desc: "Cambia il colore predefinito degli embed del bot sul tuo server.",
+        set_preview_today: "Oggi", set_preview_title: "Titolo di esempio di un embed", set_preview_desc: "Descrizione di esempio di un embed",
+        set_prefix_title: "Prefisso comandi", set_prefix_label: "Prefisso per comandi personalizzati", set_prefix_hint: "Predefinito: ! (I comandi slash usano sempre /).",
+        set_save_btn: "Salva impostazioni", set_saved_ok: "✅ Impostazioni salvate!"
+      },
+      nl: {
+        nav_dashboard: "Dashboard", nav_leaderboard: "Ranglijst", nav_personalizer: "Bot Personalizer",
+        nav_emojis: "Emoji's", nav_settings: "Instellingen", nav_support: "Support & Ticket",
+        grp_basics: "BASIS", grp_server: "SERVERBEHEER", grp_utilities: "HULPMIDDELEN", grp_social: "SOCIAL ALERTS",
+        nav_welcome: "Welkom & Afscheid", nav_reactionroles: "Reactierollen", nav_automod: "Moderator",
+        nav_levels: "Levels", nav_starboard: "Starboard", nav_honeypot: "Honeypot Moderator", nav_mow: "Lid van de week",
+        nav_tickets: "Tickets", nav_customcommands: "Aangepaste commando's", nav_invites: "Uitnodigingstracker",
+        nav_warnings: "Waarschuwingen", nav_suggestions: "Suggesties", nav_polls: "Polls",
+        nav_embed: "Embed berichten", nav_giveaways: "Giveaways", nav_reminders: "Herinneringen",
+        nav_stats: "Statistiekkanalen", nav_tempvoice: "Tijdelijke kanalen", nav_afk: "AFK-status & Help",
+        top_server: "Server:", top_add_bot: "Bot toevoegen", top_install_app: "App installeren", top_backup: "Server-backup",
+        set_lang_title: "Taal (Language)", set_lang_desc: "Wijzig de standaardtaal van de bot en het dashboard voor jouw server.", set_lang_label: "Bot-taal",
+        set_tz_title: "Tijdzone", set_tz_desc: "Wijzig de standaardtijdzone van de bot voor jouw server.", set_tz_label: "Bot-tijdzone",
+        set_color_title: "Standaard embed-kleur", set_free_badge: "✨ Gratis", set_color_desc: "Wijzig de standaard embed-kleur van de bot op jouw server.",
+        set_preview_today: "Vandaag", set_preview_title: "Voorbeeldtitel van een embed", set_preview_desc: "Voorbeeldbeschrijving van een embed",
+        set_prefix_title: "Commando-prefix", set_prefix_label: "Prefix voor aangepaste commando's", set_prefix_hint: "Standaard is ! (Slash-commando's gebruiken altijd /).",
+        set_save_btn: "Instellingen opslaan", set_saved_ok: "✅ Instellingen opgeslagen!"
+      },
+      pl: {
+        nav_dashboard: "Panel", nav_leaderboard: "Ranking", nav_personalizer: "Personalizacja Bota",
+        nav_emojis: "Emoji", nav_settings: "Ustawienia", nav_support: "Pomoc i Ticket",
+        grp_basics: "PODSTAWY", grp_server: "ZARZĄDZANIE SERWEREM", grp_utilities: "NARZĘDZIA", grp_social: "ALERTY SPOŁECZNOŚCIOWE",
+        nav_welcome: "Powitania i Pożegnania", nav_reactionroles: "Role za reakcje", nav_automod: "Moderator",
+        nav_levels: "Poziomy", nav_starboard: "Starboard", nav_honeypot: "Moderator Honeypot", nav_mow: "Członek tygodnia",
+        nav_tickets: "Tickety", nav_customcommands: "Własne komendy", nav_invites: "Śledzenie zaproszeń",
+        nav_warnings: "Ostrzeżenia", nav_suggestions: "Propozycje", nav_polls: "Ankiety",
+        nav_embed: "Wiadomości Embed", nav_giveaways: "Konkursy", nav_reminders: "Przypomnienia",
+        nav_stats: "Kanały statystyk", nav_tempvoice: "Kanały tymczasowe", nav_afk: "Status AFK i Pomoc",
+        top_server: "Serwer:", top_add_bot: "Dodaj bota", top_install_app: "Zainstaluj aplikację", top_backup: "Kopia zapasowa",
+        set_lang_title: "Język (Language)", set_lang_desc: "Zmień domyślny język bota i panelu na swoim serwerze.", set_lang_label: "Język bota",
+        set_tz_title: "Strefa czasowa", set_tz_desc: "Zmień domyślną strefę czasową dla swojego serwera.", set_tz_label: "Strefa czasowa bota",
+        set_color_title: "Domyślny kolor embedu", set_free_badge: "✨ Za darmo", set_color_desc: "Zmień domyślny kolor embedów bota na swoim serwerze.",
+        set_preview_today: "Dzisiaj", set_preview_title: "Przykładowy tytuł embedu", set_preview_desc: "Przykładowy opis embedu",
+        set_prefix_title: "Prefiks komend", set_prefix_label: "Prefiks własnych komend", set_prefix_hint: "Domyślnie ! (Komendy slash zawsze używają /).",
+        set_save_btn: "Zapisz ustawienia", set_saved_ok: "✅ Zapisano ustawienia!"
+      },
+      tr: {
+        nav_dashboard: "Kontrol Paneli", nav_leaderboard: "Liderlik Tablosu", nav_personalizer: "Bot Kişiselleştirici",
+        nav_emojis: "Emojiler", nav_settings: "Ayarlar", nav_support: "Destek & Ticket",
+        grp_basics: "TEMELLER", grp_server: "SUNUCU YÖNETİMİ", grp_utilities: "ARAÇLAR", grp_social: "SOSYAL BİLDİRİMLER",
+        nav_welcome: "Karşılama & Veda", nav_reactionroles: "Tepki Rolleri", nav_automod: "Moderatör",
+        nav_levels: "Seviyeler", nav_starboard: "Starboard", nav_honeypot: "Honeypot Moderatör", nav_mow: "Haftanın Üyesi",
+        nav_tickets: "Ticket Sistemi", nav_customcommands: "Özel Komutlar", nav_invites: "Davet Takipçisi",
+        nav_warnings: "Uyarı Sistemi", nav_suggestions: "Öneri Kutusu", nav_polls: "Anketler",
+        nav_embed: "Embed Mesajlar", nav_giveaways: "Çekilişler", nav_reminders: "Hatırlatıcılar",
+        nav_stats: "İstatistik Kanalları", nav_tempvoice: "Geçici Kanallar", nav_afk: "AFK & Yardım",
+        top_server: "Sunucu:", top_add_bot: "Botu Sunucuya Ekle", top_install_app: "Uygulamayı Kur", top_backup: "Sunucu Yedeği",
+        set_lang_title: "Dil (Language)", set_lang_desc: "Sunucunuz için botun ve panelin varsayılan dilini değiştirin.", set_lang_label: "Bot dili",
+        set_tz_title: "Saat Dilimi", set_tz_desc: "Sunucunuz için varsayılan saat dilimini ayarlayın.", set_tz_label: "Bot saat dilimi",
+        set_color_title: "Varsayılan Embed Rengi", set_free_badge: "✨ Ücretsiz", set_color_desc: "Sunucunuzdaki bot embed mesajlarının varsayılan rengini değiştirin.",
+        set_preview_today: "Bugün", set_preview_title: "Örnek embed başlığı", set_preview_desc: "Örnek embed açıklaması",
+        set_prefix_title: "Komut Ön Eki", set_prefix_label: "Özel komutlar için ön ek", set_prefix_hint: "Varsayılan ! (Slash komutları her zaman / kullanır).",
+        set_save_btn: "Tüm ayarları kaydet", set_saved_ok: "✅ Ayarlar kaydedildi!"
+      },
+      pt: {
+        nav_dashboard: "Painel", nav_leaderboard: "Classificação", nav_personalizer: "Personalizar Bot",
+        nav_emojis: "Emojis", nav_settings: "Configurações", nav_support: "Suporte e Ticket",
+        grp_basics: "ESSENCIAIS", grp_server: "GERENCIAMENTO", grp_utilities: "UTILITÁRIOS", grp_social: "ALERTAS SOCIAIS",
+        nav_welcome: "Boas-vindas e Adeus", nav_reactionroles: "Cargos por Reação", nav_automod: "Moderador",
+        nav_levels: "Níveis", nav_starboard: "Starboard", nav_honeypot: "Moderador Honeypot", nav_mow: "Membro da Semana",
+        nav_tickets: "Tickets", nav_customcommands: "Comandos Personalizados", nav_invites: "Rastreador de Convites",
+        nav_warnings: "Avisos", nav_suggestions: "Sugestões", nav_polls: "Enquetes",
+        nav_embed: "Mensagens Embed", nav_giveaways: "Sorteios", nav_reminders: "Lembretes",
+        nav_stats: "Canais de Estatísticas", nav_tempvoice: "Canais Temporários", nav_afk: "AFK e Ajuda",
+        top_server: "Servidor:", top_add_bot: "Adicionar Bot", top_install_app: "Instalar App", top_backup: "Backup do Servidor",
+        set_lang_title: "Idioma (Language)", set_lang_desc: "Altere o idioma padrão do bot e do painel para o seu servidor.", set_lang_label: "Idioma do bot",
+        set_tz_title: "Fuso horário", set_tz_desc: "Altere o fuso horário padrão do bot no seu servidor.", set_tz_label: "Fuso horário do bot",
+        set_color_title: "Cor padrão de embed", set_free_badge: "✨ Grátis", set_color_desc: "Altere a cor padrão dos embeds do bot no seu servidor.",
+        set_preview_today: "Hoje", set_preview_title: "Título de exemplo de um embed", set_preview_desc: "Descrição de exemplo de um embed",
+        set_prefix_title: "Prefixo de comandos", set_prefix_label: "Prefixo para comandos personalizados", set_prefix_hint: "O padrão é ! (Comandos slash sempre usam /).",
+        set_save_btn: "Salvar configurações", set_saved_ok: "✅ Configurações salvas!"
+      },
+      ja: {
+        nav_dashboard: "ダッシュボード", nav_leaderboard: "ランキング", nav_personalizer: "ボットカスタマイズ",
+        nav_emojis: "絵文字", nav_settings: "設定", nav_support: "サポート＆チケット",
+        grp_basics: "基本機能", grp_server: "サーバー管理", grp_utilities: "ユーティリティ", grp_social: "ソーシャル通知",
+        nav_welcome: "ようこそ＆お別れ", nav_reactionroles: "リアクションロール", nav_automod: "モデレーター",
+        nav_levels: "レベル", nav_starboard: "スターボード", nav_honeypot: "ハニーポット保護", nav_mow: "今週のメンバー",
+        nav_tickets: "チケット", nav_customcommands: "カスタムコマンド", nav_invites: "招待トラッカー",
+        nav_warnings: "警告システム", nav_suggestions: "提案ボックス", nav_polls: "投票",
+        nav_embed: "埋め込みメッセージ", nav_giveaways: "ギブアウェイ", nav_reminders: "リマインダー",
+        nav_stats: "統計チャンネル", nav_tempvoice: "一時ボイスチャンネル", nav_afk: "AFK＆ヘルプ",
+        top_server: "サーバー:", top_add_bot: "ボットを追加", top_install_app: "アプリをインストール", top_backup: "バックアップ",
+        set_lang_title: "言語 (Language)", set_lang_desc: "サーバーでのボットとダッシュボードのデフォルト言語を変更します。", set_lang_label: "ボットの言語",
+        set_tz_title: "タイムゾーン (Timezone)", set_tz_desc: "サーバーのデフォルトタイムゾーンを設定します。", set_tz_label: "ボットのタイムゾーン",
+        set_color_title: "デフォルトEmbedカラー", set_free_badge: "✨ 無料", set_color_desc: "サーバー内のボットEmbedのデフォルトカラーを変更します。",
+        set_preview_today: "今日", set_preview_title: "Embedタイトルの例", set_preview_desc: "Embed説明文の例",
+        set_prefix_title: "コマンドプレフィックス", set_prefix_label: "カスタムコマンド用プレフィックス", set_prefix_hint: "デフォルトは !（スラッシュコマンドは常に /）。",
+        set_save_btn: "すべての設定を保存", set_saved_ok: "✅ 設定を保存しました！"
+      }
+    };
+
+    function applyDashboardLanguage(lang) {
+      const code = UI_I18N[lang] ? lang : "de";
+      const dict = UI_I18N[code];
+      document.documentElement.lang = code;
+      try { localStorage.setItem("dashboard_lang", code); } catch (_) {}
+      const sel = document.getElementById('serverLanguageSelect');
+      if (sel && sel.value !== code) sel.value = code;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+    }
+
+    function setQuickEmbedColor(hex) {
+      const inp = document.getElementById('defaultEmbedColorInput');
+      if (inp) {
+        inp.value = hex;
+        updateDefaultEmbedPreview();
+      }
+    }
+
+    function updateDefaultEmbedPreview() {
+      const color = safeHexColor(document.getElementById('defaultEmbedColorInput')?.value, "#5865F2");
+      const box = document.getElementById('previewDefaultEmbedBox');
+      const nameEl = document.getElementById('previewDefaultEmbedBotName');
+      const avEl = document.getElementById('previewDefaultEmbedAvatar');
+      if (box) box.style.borderLeftColor = color;
+      if (nameEl) nameEl.textContent = document.getElementById('botServerNickname')?.value.trim() || botDefaultName;
+      if (avEl && botDefaultAvatar) avEl.src = botDefaultAvatar;
     }
 
     function computeSimpleHash(str) {
@@ -4133,9 +4452,17 @@
     }
 
     function saveGeneralSettings() {
+      const lang = document.getElementById('serverLanguageSelect')?.value || "de";
+      const tz = document.getElementById('serverTimezoneSelect')?.value || "Europe/Berlin";
+      const embedColor = safeHexColor(document.getElementById('defaultEmbedColorInput')?.value, "#5865F2");
+      const okMsg = (UI_I18N[lang] && UI_I18N[lang].set_saved_ok) || '✅ Einstellungen gespeichert!';
+      applyDashboardLanguage(lang);
       saveSimpleModule('/api/settings/save', {
-        prefix: document.getElementById('serverPrefixInput').value.trim() || "!"
-      }, 'settingsSaveStatus', '✅ Einstellungen gespeichert!');
+        prefix: document.getElementById('serverPrefixInput').value.trim() || "!",
+        language: lang,
+        timezone: tz,
+        default_embed_color: embedColor
+      }, 'settingsSaveStatus', okMsg);
     }
 
     function saveLevelsSettings() {
@@ -4208,6 +4535,10 @@
       document.getElementById('afkEnabled').checked = true;
 
       document.getElementById('serverPrefixInput').value = "!";
+      if (document.getElementById('serverLanguageSelect')) document.getElementById('serverLanguageSelect').value = "de";
+      if (document.getElementById('serverTimezoneSelect')) document.getElementById('serverTimezoneSelect').value = "Europe/Berlin";
+      if (document.getElementById('defaultEmbedColorInput')) document.getElementById('defaultEmbedColorInput').value = "#5865F2";
+      updateDefaultEmbedPreview();
       document.getElementById('botServerNickname').value = "";
       document.getElementById('goodbyeEnabled').checked = false;
       document.getElementById('goodbyeTitle').value = "👋 Auf Wiedersehen!";
@@ -4296,6 +4627,11 @@
       }
       checkMixedContent();
       updateBotOwnerVisibility();
+      const savedLang = localStorage.getItem("dashboard_lang");
+      if (savedLang && UI_I18N[savedLang]) {
+        applyDashboardLanguage(savedLang);
+      }
+      updateDefaultEmbedPreview();
       loadBotInfo();
 
       // URL-Parameter "?updated=..." nach einem Update-Reload sauber entfernen
@@ -4536,10 +4872,25 @@
 
         if (data.config) {
           document.getElementById('serverPrefixInput').value = data.config.prefix || "!";
+          const srvLang = data.config.language || "de";
+          if (document.getElementById('serverLanguageSelect')) {
+            document.getElementById('serverLanguageSelect').value = srvLang;
+          }
+          applyDashboardLanguage(srvLang);
+          if (document.getElementById('serverTimezoneSelect')) {
+            document.getElementById('serverTimezoneSelect').value = data.config.timezone || "Europe/Berlin";
+          }
+          if (document.getElementById('defaultEmbedColorInput')) {
+            document.getElementById('defaultEmbedColorInput').value = safeHexColor(
+              data.config.default_embed_color || data.config.accent_color,
+              "#5865F2"
+            );
+          }
           if (document.getElementById('botAccentColor')) {
             document.getElementById('botAccentColor').value = safeHexColor(data.config.accent_color, "#5865F2");
           }
           updatePersonalizerPreview();
+          updateDefaultEmbedPreview();
 
           currentConfig.twitch_monitors = Array.isArray(data.config.twitch_monitors) ? data.config.twitch_monitors : [];
           renderTwitchMonitors();

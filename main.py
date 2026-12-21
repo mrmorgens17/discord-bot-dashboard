@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.12.0"
+BOT_VERSION = "2.13.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -385,6 +385,9 @@ async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, ma
 def default_guild_config():
     return {
         "prefix": "!",
+        "language": "de",
+        "timezone": "Europe/Berlin",
+        "default_embed_color": "#5865F2",
         "accent_color": "#5865F2",
         "twitch_monitors": [],
         "social_alerts": [],
@@ -464,6 +467,396 @@ def default_guild_config():
             "enabled": True,
         },
     }
+
+
+# --- MULTI-LANGUAGE (10 SPRACHEN) & SERVER-STANDARD-FARBE ---
+SUPPORTED_LANGUAGES = ("de", "en", "fr", "es", "it", "nl", "pl", "tr", "pt", "ja")
+
+TRANSLATIONS = {
+    "de": {
+        "server_only": "❌ Dieser Befehl funktioniert nur auf einem Server.",
+        "need_vc": "❌ Du musst zuerst in einem Sprachkanal sein!",
+        "same_vc": "❌ Du musst im selben Sprachkanal wie der Bot sein.",
+        "not_in_vc": "❌ Der Bot ist aktuell in keinem Sprachkanal.",
+        "skipped": "⏭️ Aktueller Song wurde übersprungen.",
+        "paused": "⏸️ Musik pausiert.",
+        "resumed": "▶️ Musik fortgesetzt.",
+        "stopped": "⏹️ Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.",
+        "volume_set": "🔊 Lautstärke auf **{pct}%** eingestellt.",
+        "automod_removed": "⚠️ {user}, deine Nachricht enthielt {reason} und wurde entfernt.",
+        "afk_set": "💤 {user} ist jetzt **AFK**: {reason}",
+        "afk_back": "👋 Willkommen zurück {user}, dein AFK-Status wurde entfernt!",
+        "afk_is": "💤 **{name}** ist aktuell AFK: _{reason}_",
+        "help_title": "📘 Bot-Hilfe & Befehlsübersicht",
+        "help_desc": "Hier sind alle aktiven Befehle auf diesem Server:",
+        "help_music": "🎵 Musik-Bot (YouTube & SoundCloud)",
+        "help_community": "🏆 Level & Community",
+        "help_mod": "🛡️ Moderation & Hilfsprogramme",
+        "help_support": "🎧 Support & Fragen",
+        "help_support_val": "Du brauchst Hilfe oder willst einen Fehler melden? Öffne ein Ticket auf unserem Support-Discord: {url}",
+        "rank_title": "🏆 Rang von {name}",
+        "lb_title": "🏆 Bestenliste • {server}",
+        "lb_empty": "📭 Es wurden auf diesem Server noch keine XP gesammelt.",
+        "warn_title": "⚠️ Verwarnung ausgesprochen",
+        "no_warns": "✅ **{name}** hat keine Verwarnungen.",
+        "warns_cleared": "🗑️ **{count}** Verwarnung(en) von {user} wurden gelöscht.",
+        "need_mod": "❌ Du benötigst Moderations-Rechte für diesen Befehl.",
+        "suggestion_title": "💡 Neuer Community-Vorschlag",
+        "suggestion_status_open": "🟡 Offen – stimmt unten ab!",
+        "suggestion_sent": "✅ Dein Vorschlag wurde in {channel} gepostet!",
+        "invites_title": "📨 Einladungen von {name}",
+        "invites_desc": "{user} hat bisher **{count}** Mitglied(er) auf **{server}** eingeladen!",
+        "remind_set": "⏰ Alles klar {user}! Ich erinnere dich <t:{ts}:R> an: **{msg}**",
+        "remind_title": "⏰ Erinnerung!",
+    },
+    "en": {
+        "server_only": "❌ This command can only be used inside a server.",
+        "need_vc": "❌ You must join a voice channel first!",
+        "same_vc": "❌ You need to be in the same voice channel as the bot.",
+        "not_in_vc": "❌ The bot is not currently in a voice channel.",
+        "skipped": "⏭️ Current track skipped.",
+        "paused": "⏸️ Playback paused.",
+        "resumed": "▶️ Playback resumed.",
+        "stopped": "⏹️ Music stopped, queue cleared and left the voice channel.",
+        "volume_set": "🔊 Volume set to **{pct}%**.",
+        "automod_removed": "⚠️ {user}, your message violated Auto-Mod rules ({reason}) and was removed.",
+        "afk_set": "💤 {user} is now **AFK**: {reason}",
+        "afk_back": "👋 Welcome back {user}, your AFK status has been removed!",
+        "afk_is": "💤 **{name}** is currently AFK: _{reason}_",
+        "help_title": "📘 Bot Help & Commands",
+        "help_desc": "Here are all active commands on this server:",
+        "help_music": "🎵 Music Bot (YouTube & SoundCloud)",
+        "help_community": "🏆 Levels & Community",
+        "help_mod": "🛡️ Moderation & Utilities",
+        "help_support": "🎧 Support & Questions",
+        "help_support_val": "Need help or found a bug? Open a ticket on our Support Discord: {url}",
+        "rank_title": "🏆 Rank of {name}",
+        "lb_title": "🏆 Leaderboard • {server}",
+        "lb_empty": "📭 No XP has been earned on this server yet.",
+        "warn_title": "⚠️ Warning issued",
+        "no_warns": "✅ **{name}** has no warnings.",
+        "warns_cleared": "🗑️ Cleared **{count}** warning(s) for {user}.",
+        "need_mod": "❌ You need moderation permissions to use this command.",
+        "suggestion_title": "💡 New Community Suggestion",
+        "suggestion_status_open": "🟡 Open – vote below!",
+        "suggestion_sent": "✅ Your suggestion was posted in {channel}!",
+        "invites_title": "📨 Invites of {name}",
+        "invites_desc": "{user} has invited **{count}** member(s) to **{server}**!",
+        "remind_set": "⏰ Got it {user}! I will remind you <t:{ts}:R> about: **{msg}**",
+        "remind_title": "⏰ Reminder!",
+    },
+    "fr": {
+        "server_only": "❌ Cette commande fonctionne uniquement sur un serveur.",
+        "need_vc": "❌ Tu dois d'abord rejoindre un salon vocal !",
+        "same_vc": "❌ Tu dois être dans le même salon vocal que le bot.",
+        "not_in_vc": "❌ Le bot n'est pas dans un salon vocal.",
+        "skipped": "⏭️ Musique suivante !",
+        "paused": "⏸️ Lecture en pause.",
+        "resumed": "▶️ Lecture reprise.",
+        "stopped": "⏹️ Musique arrêtée, file vidée et déconnexion du vocal.",
+        "volume_set": "🔊 Volume réglé sur **{pct}%**.",
+        "automod_removed": "⚠️ {user}, ton message a été supprimé par l'Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} est maintenant **AFK** : {reason}",
+        "afk_back": "👋 Bon retour {user}, ton statut AFK a été retiré !",
+        "afk_is": "💤 **{name}** est actuellement AFK : _{reason}_",
+        "help_title": "📘 Aide & Commandes du Bot",
+        "help_desc": "Voici toutes les commandes actives sur ce serveur :",
+        "help_music": "🎵 Bot Musical (YouTube & SoundCloud)",
+        "help_community": "🏆 Niveaux & Communauté",
+        "help_mod": "🛡️ Modération & Utilitaires",
+        "help_support": "🎧 Support & Questions",
+        "help_support_val": "Besoin d'aide ? Ouvre un ticket sur notre serveur Support : {url}",
+        "rank_title": "🏆 Rang de {name}",
+        "lb_title": "🏆 Classement • {server}",
+        "lb_empty": "📭 Aucun XP n'a encore été gagné sur ce serveur.",
+        "warn_title": "⚠️ Avertissement émis",
+        "no_warns": "✅ **{name}** n'a aucun avertissement.",
+        "warns_cleared": "🗑️ **{count}** avertissement(s) supprimé(s) pour {user}.",
+        "need_mod": "❌ Permissions de modération requises.",
+        "suggestion_title": "💡 Nouvelle Suggestion",
+        "suggestion_status_open": "🟡 Ouvert – votez ci-dessous !",
+        "suggestion_sent": "✅ Ta suggestion a été publiée dans {channel} !",
+        "invites_title": "📨 Invitations de {name}",
+        "invites_desc": "{user} a invité **{count}** membre(s) sur **{server}** !",
+        "remind_set": "⏰ C'est noté {user} ! Rappel <t:{ts}:R> : **{msg}**",
+        "remind_title": "⏰ Rappel !",
+    },
+    "es": {
+        "server_only": "❌ Este comando solo funciona en un servidor.",
+        "need_vc": "❌ ¡Primero debes unirte a un canal de voz!",
+        "same_vc": "❌ Debes estar en el mismo canal de voz que el bot.",
+        "not_in_vc": "❌ El bot no está en ningún canal de voz.",
+        "skipped": "⏭️ Canción omitida.",
+        "paused": "⏸️ Reproducción pausada.",
+        "resumed": "▶️ Reproducción reanudada.",
+        "stopped": "⏹️ Música detenida y canal de voz abandonado.",
+        "volume_set": "🔊 Volumen ajustado al **{pct}%**.",
+        "automod_removed": "⚠️ {user}, tu mensaje fue eliminado por Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} ahora está **AFK**: {reason}",
+        "afk_back": "👋 ¡Bienvenido de vuelta {user}, tu estado AFK fue eliminado!",
+        "afk_is": "💤 **{name}** está actualmente AFK: _{reason}_",
+        "help_title": "📘 Ayuda y Comandos del Bot",
+        "help_desc": "Aquí están todos los comandos activos en este servidor:",
+        "help_music": "🎵 Bot de Música (YouTube & SoundCloud)",
+        "help_community": "🏆 Niveles y Comunidad",
+        "help_mod": "🛡️ Moderación y Utilidades",
+        "help_support": "🎧 Soporte y Preguntas",
+        "help_support_val": "¿Necesitas ayuda? Abre un ticket en nuestro Discord de Soporte: {url}",
+        "rank_title": "🏆 Rango de {name}",
+        "lb_title": "🏆 Clasificación • {server}",
+        "lb_empty": "📭 Aún no se ha ganado XP en este servidor.",
+        "warn_title": "⚠️ Advertencia emitida",
+        "no_warns": "✅ **{name}** no tiene advertencias.",
+        "warns_cleared": "🗑️ Se eliminaron **{count}** advertencia(s) de {user}.",
+        "need_mod": "❌ Necesitas permisos de moderación para este comando.",
+        "suggestion_title": "💡 Nueva Sugerencia",
+        "suggestion_status_open": "🟡 Abierto – ¡vota abajo!",
+        "suggestion_sent": "✅ ¡Tu sugerencia se publicó en {channel}!",
+        "invites_title": "📨 Invitaciones de {name}",
+        "invites_desc": "¡{user} ha invitado a **{count}** miembro(s) a **{server}**!",
+        "remind_set": "⏰ ¡Listo {user}! Te recordaré <t:{ts}:R>: **{msg}**",
+        "remind_title": "⏰ ¡Recordatorio!",
+    },
+    "it": {
+        "server_only": "❌ Questo comando funziona solo in un server.",
+        "need_vc": "❌ Devi prima entrare in un canale vocale!",
+        "same_vc": "❌ Devi essere nello stesso canale vocale del bot.",
+        "not_in_vc": "❌ Il bot non è in un canale vocale.",
+        "skipped": "⏭️ Brano saltato.",
+        "paused": "⏸️ Riproduzione in pausa.",
+        "resumed": "▶️ Riproduzione ripresa.",
+        "stopped": "⏹️ Musica fermata e canale vocale lasciato.",
+        "volume_set": "🔊 Volume impostato al **{pct}%**.",
+        "automod_removed": "⚠️ {user}, il tuo messaggio è stato rimosso da Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} è ora **AFK**: {reason}",
+        "afk_back": "👋 Bentornato {user}, stato AFK rimosso!",
+        "afk_is": "💤 **{name}** è attualmente AFK: _{reason}_",
+        "help_title": "📘 Aiuto e Comandi del Bot",
+        "help_desc": "Ecco tutti i comandi attivi su questo server:",
+        "help_music": "🎵 Bot Musica (YouTube & SoundCloud)",
+        "help_community": "🏆 Livelli & Community",
+        "help_mod": "🛡️ Moderazione & Utilità",
+        "help_support": "🎧 Supporto & Domande",
+        "help_support_val": "Hai bisogno di aiuto? Apri un ticket sul nostro Discord di Supporto: {url}",
+        "rank_title": "🏆 Grado di {name}",
+        "lb_title": "🏆 Classifica • {server}",
+        "lb_empty": "📭 Nessun XP guadagnato su questo server.",
+        "warn_title": "⚠️ Ammonizione emessa",
+        "no_warns": "✅ **{name}** non ha ammonizioni.",
+        "warns_cleared": "🗑️ Rimosse **{count}** ammonizioni per {user}.",
+        "need_mod": "❌ Servono i permessi di moderazione.",
+        "suggestion_title": "💡 Nuovo Suggerimento",
+        "suggestion_status_open": "🟡 Aperto – vota sotto!",
+        "suggestion_sent": "✅ Il tuo suggerimento è stato pubblicato in {channel}!",
+        "invites_title": "📨 Inviti di {name}",
+        "invites_desc": "{user} ha invitato **{count}** membro/i su **{server}**!",
+        "remind_set": "⏰ Perfetto {user}! Ti avviserò <t:{ts}:R>: **{msg}**",
+        "remind_title": "⏰ Promemoria!",
+    },
+    "nl": {
+        "server_only": "❌ Dit commando werkt alleen op een server.",
+        "need_vc": "❌ Ga eerst in een spraakkanaal zitten!",
+        "same_vc": "❌ Je moet in hetzelfde spraakkanaal als de bot zitten.",
+        "not_in_vc": "❌ De bot zit momenteel niet in een spraakkanaal.",
+        "skipped": "⏭️ Huidig nummer overgeslagen.",
+        "paused": "⏸️ Muziek gepauzeerd.",
+        "resumed": "▶️ Muziek hervat.",
+        "stopped": "⏹️ Muziek gestopt en spraakkanaal verlaten.",
+        "volume_set": "🔊 Volume ingesteld op **{pct}%**.",
+        "automod_removed": "⚠️ {user}, je bericht is verwijderd door Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} is nu **AFK**: {reason}",
+        "afk_back": "👋 Welkom terug {user}, je AFK-status is verwijderd!",
+        "afk_is": "💤 **{name}** is momenteel AFK: _{reason}_",
+        "help_title": "📘 Bot Help & Commando's",
+        "help_desc": "Hier zijn alle actieve commando's op deze server:",
+        "help_music": "🎵 Muziekbot (YouTube & SoundCloud)",
+        "help_community": "🏆 Levels & Community",
+        "help_mod": "🛡️ Moderatie & Hulpmiddelen",
+        "help_support": "🎧 Support & Vragen",
+        "help_support_val": "Hulp nodig? Open een ticket op onze Support Discord: {url}",
+        "rank_title": "🏆 Rang van {name}",
+        "lb_title": "🏆 Ranglijst • {server}",
+        "lb_empty": "📭 Er is nog geen XP verdiend op deze server.",
+        "warn_title": "⚠️ Waarschuwing gegeven",
+        "no_warns": "✅ **{name}** heeft geen waarschuwingen.",
+        "warns_cleared": "🗑️ **{count}** waarschuwing(en) verwijderd voor {user}.",
+        "need_mod": "❌ Je hebt moderatierechten nodig.",
+        "suggestion_title": "💡 Nieuwe Suggestie",
+        "suggestion_status_open": "🟡 Open – stem hieronder!",
+        "suggestion_sent": "✅ Je suggestie is geplaatst in {channel}!",
+        "invites_title": "📨 Uitnodigingen van {name}",
+        "invites_desc": "{user} heeft **{count}** lid/leden uitgenodigd voor **{server}**!",
+        "remind_set": "⏰ Komt goed {user}! Ik herinner je <t:{ts}:R> aan: **{msg}**",
+        "remind_title": "⏰ Herinnering!",
+    },
+    "pl": {
+        "server_only": "❌ Ta komenda działa tylko na serwerze.",
+        "need_vc": "❌ Najpierw dołącz do kanału głosowego!",
+        "same_vc": "❌ Musisz być na tym samym kanale głosowym co bot.",
+        "not_in_vc": "❌ Bot nie znajduje się na żadnym kanale głosowym.",
+        "skipped": "⏭️ Pominięto utwór.",
+        "paused": "⏸️ Wstrzymano odtwarzanie.",
+        "resumed": "▶️ Wznowiono odtwarzanie.",
+        "stopped": "⏹️ Zatrzymano muzykę i opuszczono kanał głosowy.",
+        "volume_set": "🔊 Głośność ustawiona na **{pct}%**.",
+        "automod_removed": "⚠️ {user}, Twoja wiadomość została usunięta przez Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} jest teraz **AFK**: {reason}",
+        "afk_back": "👋 Witaj ponownie {user}, status AFK został usunięty!",
+        "afk_is": "💤 **{name}** jest obecnie AFK: _{reason}_",
+        "help_title": "📘 Pomoc i Komendy Bota",
+        "help_desc": "Oto wszystkie aktywne komendy na tym serwerze:",
+        "help_music": "🎵 Bot Muzyczny (YouTube & SoundCloud)",
+        "help_community": "🏆 Poziomy i Społeczność",
+        "help_mod": "🛡️ Moderacja i Narzędzia",
+        "help_support": "🎧 Pomoc i Pytania",
+        "help_support_val": "Potrzebujesz pomocy? Otwórz ticket na naszym Discordzie: {url}",
+        "rank_title": "🏆 Ranga użytkownika {name}",
+        "lb_title": "🏆 Ranking • {server}",
+        "lb_empty": "📭 Na tym serwerze nikt jeszcze nie zdobył XP.",
+        "warn_title": "⚠️ Ostrzeżenie wydane",
+        "no_warns": "✅ **{name}** nie ma żadnych ostrzeżeń.",
+        "warns_cleared": "🗑️ Usunięto **{count}** ostrzeżeń dla {user}.",
+        "need_mod": "❌ Wymagane uprawnienia moderacyjne.",
+        "suggestion_title": "💡 Nowa Propozycja",
+        "suggestion_status_open": "🟡 Otwarte – zagłosuj poniżej!",
+        "suggestion_sent": "✅ Twoja propozycja została wysłana na {channel}!",
+        "invites_title": "📨 Zaproszenia użytkownika {name}",
+        "invites_desc": "{user} zaprosił(a) **{count}** osób na **{server}**!",
+        "remind_set": "⏰ Jasne {user}! Przypomnę Ci <t:{ts}:R>: **{msg}**",
+        "remind_title": "⏰ Przypomnienie!",
+    },
+    "tr": {
+        "server_only": "❌ Bu komut yalnızca bir sunucuda kullanılabilir.",
+        "need_vc": "❌ Önce bir ses kanalına katılmalısın!",
+        "same_vc": "❌ Bot ile aynı ses kanalında olmalısın.",
+        "not_in_vc": "❌ Bot şu anda bir ses kanalında değil.",
+        "skipped": "⏭️ Şarkı atlandı.",
+        "paused": "⏸️ Müzik duraklatıldı.",
+        "resumed": "▶️ Müzik devam ediyor.",
+        "stopped": "⏹️ Müzik durduruldu ve ses kanalından çıkıldı.",
+        "volume_set": "🔊 Ses seviyesi **%{pct}** olarak ayarlandı.",
+        "automod_removed": "⚠️ {user}, mesajın Auto-Mod tarafından silindi ({reason}).",
+        "afk_set": "💤 {user} artık **AFK**: {reason}",
+        "afk_back": "👋 Tekrar hoş geldin {user}, AFK durumun kaldırıldı!",
+        "afk_is": "💤 **{name}** şu anda AFK: _{reason}_",
+        "help_title": "📘 Bot Yardım & Komutlar",
+        "help_desc": "Bu sunucudaki tüm aktif komutlar:",
+        "help_music": "🎵 Müzik Botu (YouTube & SoundCloud)",
+        "help_community": "🏆 Seviye & Topluluk",
+        "help_mod": "🛡️ Moderasyon & Araçlar",
+        "help_support": "🎧 Destek & Sorular",
+        "help_support_val": "Yardıma mı ihtiyacın var? Destek sunucumuzda ticket aç: {url}",
+        "rank_title": "🏆 {name} Sıralaması",
+        "lb_title": "🏆 Liderlik Tablosu • {server}",
+        "lb_empty": "📭 Bu sunucuda henüz XP kazanılmadı.",
+        "warn_title": "⚠️ Uyarı Verildi",
+        "no_warns": "✅ **{name}** hiç uyarı almamış.",
+        "warns_cleared": "🗑️ {user} kullanıcısının **{count}** uyarısı silindi.",
+        "need_mod": "❌ Moderasyon yetkisine ihtiyacın var.",
+        "suggestion_title": "💡 Yeni Topluluk Önerisi",
+        "suggestion_status_open": "🟡 Açık – aşağıdan oy ver!",
+        "suggestion_sent": "✅ Önerin {channel} kanalına gönderildi!",
+        "invites_title": "📨 {name} Davetleri",
+        "invites_desc": "{user} şimdiye kadar **{server}** sunucusuna **{count}** kişi davet etti!",
+        "remind_set": "⏰ Tamam {user}! Sana <t:{ts}:R> hatırlatacağım: **{msg}**",
+        "remind_title": "⏰ Hatırlatma!",
+    },
+    "pt": {
+        "server_only": "❌ Este comando só funciona em um servidor.",
+        "need_vc": "❌ Você precisa entrar em um canal de voz primeiro!",
+        "same_vc": "❌ Você precisa estar no mesmo canal de voz que o bot.",
+        "not_in_vc": "❌ O bot não está em nenhum canal de voz.",
+        "skipped": "⏭️ Música pulada.",
+        "paused": "⏸️ Reprodução pausada.",
+        "resumed": "▶️ Reprodução retomada.",
+        "stopped": "⏹️ Música parada e canal de voz deixado.",
+        "volume_set": "🔊 Volume definido para **{pct}%**.",
+        "automod_removed": "⚠️ {user}, sua mensagem foi removida pelo Auto-Mod ({reason}).",
+        "afk_set": "💤 {user} agora está **AFK**: {reason}",
+        "afk_back": "👋 Bem-vindo de volta {user}, seu status AFK foi removido!",
+        "afk_is": "💤 **{name}** está atualmente AFK: _{reason}_",
+        "help_title": "📘 Ajuda e Comandos do Bot",
+        "help_desc": "Aqui estão todos os comandos ativos neste servidor:",
+        "help_music": "🎵 Bot de Música (YouTube & SoundCloud)",
+        "help_community": "🏆 Níveis e Comunidade",
+        "help_mod": "🛡️ Moderação e Utilitários",
+        "help_support": "🎧 Suporte e Dúvidas",
+        "help_support_val": "Precisa de ajuda? Abra um ticket no nosso Discord de Suporte: {url}",
+        "rank_title": "🏆 Rank de {name}",
+        "lb_title": "🏆 Classificação • {server}",
+        "lb_empty": "📭 Nenhum XP foi ganho neste servidor ainda.",
+        "warn_title": "⚠️ Aviso emitido",
+        "no_warns": "✅ **{name}** não possui avisos.",
+        "warns_cleared": "🗑️ **{count}** aviso(s) removidos de {user}.",
+        "need_mod": "❌ Você precisa de permissões de moderação.",
+        "suggestion_title": "💡 Nova Sugestão",
+        "suggestion_status_open": "🟡 Aberto – vote abaixo!",
+        "suggestion_sent": "✅ Sua sugestão foi enviada em {channel}!",
+        "invites_title": "📨 Convites de {name}",
+        "invites_desc": "{user} convidou **{count}** membro(s) para **{server}**!",
+        "remind_set": "⏰ Combinado {user}! Vou lembrar você <t:{ts}:R>: **{msg}**",
+        "remind_title": "⏰ Lembrete!",
+    },
+    "ja": {
+        "server_only": "❌ このコマンドはサーバー内でのみ使用できます。",
+        "need_vc": "❌ 先にボイスチャンネルに参加してください！",
+        "same_vc": "❌ ボットと同じボイスチャンネルにいる必要があります。",
+        "not_in_vc": "❌ ボットは現在ボイスチャンネルにいません。",
+        "skipped": "⏭️ 現在の曲をスキップしました。",
+        "paused": "⏸️ 再生を一時停止しました。",
+        "resumed": "▶️ 再生を再開しました。",
+        "stopped": "⏹️ 音楽を停止し、ボイスチャンネルから退出しました。",
+        "volume_set": "🔊 音量を **{pct}%** に設定しました。",
+        "automod_removed": "⚠️ {user}、あなたのメッセージはAuto-Modにより削除されました ({reason})。",
+        "afk_set": "💤 {user} は **AFK** になりました: {reason}",
+        "afk_back": "👋 おかえりなさい {user}、AFKステータスを解除しました！",
+        "afk_is": "💤 **{name}** は現在AFKです: _{reason}_",
+        "help_title": "📘 ボットヘルプ＆コマンド一覧",
+        "help_desc": "このサーバーで利用可能なコマンド：",
+        "help_music": "🎵 音楽ボット (YouTube & SoundCloud)",
+        "help_community": "🏆 レベル＆コミュニティ",
+        "help_mod": "🛡️ モデレーション＆ツール",
+        "help_support": "🎧 サポート＆質問",
+        "help_support_val": "質問やバグ報告はこちらのサポートDiscordでチケットを作成してください: {url}",
+        "rank_title": "🏆 {name} のランク",
+        "lb_title": "🏆 ランキング • {server}",
+        "lb_empty": "📭 このサーバーではまだXPが獲得されていません。",
+        "warn_title": "⚠️ 警告を発行しました",
+        "no_warns": "✅ **{name}** に警告はありません。",
+        "warns_cleared": "🗑️ {user} の警告を **{count}** 件削除しました。",
+        "need_mod": "❌ このコマンドにはモデレーター権限が必要です。",
+        "suggestion_title": "💡 新しい提案",
+        "suggestion_status_open": "🟡 オープン – 下から投票してください！",
+        "suggestion_sent": "✅ 提案を {channel} に投稿しました！",
+        "invites_title": "📨 {name} の招待数",
+        "invites_desc": "{user} はこれまでに **{server}** へ **{count}** 人を招待しました！",
+        "remind_set": "⏰ 了解しました {user}！<t:{ts}:R> にリマインドします: **{msg}**",
+        "remind_title": "⏰ リマインダー！",
+    },
+}
+
+
+def get_guild_lang(guild_id) -> str:
+    if not guild_id:
+        return "de"
+    lang = str(get_guild_config(guild_id).get("language", "de") or "de").strip().lower()
+    return lang if lang in TRANSLATIONS else "de"
+
+
+def get_guild_embed_color(guild_id) -> int:
+    if not guild_id:
+        return 0x5865F2
+    g_cfg = get_guild_config(guild_id)
+    return parse_color(g_cfg.get("default_embed_color") or g_cfg.get("accent_color", "#5865F2"), default=0x5865F2)
+
+
+def t(guild_id, key: str, **kwargs) -> str:
+    lang = get_guild_lang(guild_id)
+    template = TRANSLATIONS.get(lang, {}).get(key) or TRANSLATIONS["en"].get(key) or TRANSLATIONS["de"].get(key) or key
+    try:
+        return template.format(**kwargs)
+    except Exception:
+        return template
 
 
 def load_server_data():
@@ -1398,14 +1791,12 @@ class MusicControlView(discord.ui.View):
 
     async def _check_same_vc(self, interaction: discord.Interaction):
         guild = interaction.guild
+        gid = guild.id if guild else None
         if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-            await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+            await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
             return False
         if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-            await interaction.response.send_message(
-                "❌ Du musst im selben Sprachkanal wie der Bot sein, um die Musik zu steuern.",
-                ephemeral=True,
-            )
+            await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
             return False
         return True
 
@@ -1416,12 +1807,12 @@ class MusicControlView(discord.ui.View):
         vc = interaction.guild.voice_client
         if vc.is_playing():
             vc.pause()
-            await interaction.response.send_message("⏸️ Wiedergabe pausiert.", ephemeral=True)
+            await interaction.response.send_message(t(self.guild_id, "paused"), ephemeral=True)
         elif vc.is_paused():
             vc.resume()
-            await interaction.response.send_message("▶️ Wiedergabe fortgesetzt.", ephemeral=True)
+            await interaction.response.send_message(t(self.guild_id, "resumed"), ephemeral=True)
         else:
-            await interaction.response.send_message("ℹ️ Aktuell läuft kein Song.", ephemeral=True)
+            await interaction.response.send_message("ℹ️ —", ephemeral=True)
 
     @discord.ui.button(label="Überspringen", style=discord.ButtonStyle.primary, emoji="⏭️")
     async def skip_track(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1430,9 +1821,9 @@ class MusicControlView(discord.ui.View):
         vc = interaction.guild.voice_client
         if vc.is_playing() or vc.is_paused():
             vc.stop()
-            await interaction.response.send_message("⏭️ Song übersprungen.")
+            await interaction.response.send_message(t(self.guild_id, "skipped"))
         else:
-            await interaction.response.send_message("ℹ️ Aktuell läuft kein Song zum Überspringen.", ephemeral=True)
+            await interaction.response.send_message("ℹ️ —", ephemeral=True)
 
     @discord.ui.button(label="Stopp", style=discord.ButtonStyle.danger, emoji="⏹️")
     async def stop_music(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1440,7 +1831,7 @@ class MusicControlView(discord.ui.View):
             return
         player = get_music_player(self.guild_id)
         await player.stop_and_clear(interaction.guild, disconnect=True)
-        await interaction.response.send_message("⏹️ Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.")
+        await interaction.response.send_message(t(self.guild_id, "stopped"))
 
 
 class GuildMusicPlayer:
@@ -1619,11 +2010,11 @@ def get_music_player(guild_id: int) -> GuildMusicPlayer:
 async def slash_play(interaction: discord.Interaction, link: str):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Dieser Befehl funktioniert nur auf einem Discord-Server.", ephemeral=True)
+        await interaction.response.send_message(t(None, "server_only"), ephemeral=True)
         return
 
     if not interaction.user.voice or not interaction.user.voice.channel:
-        await interaction.response.send_message("❌ Du musst zuerst in einem Sprachkanal sein!", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "need_vc"), ephemeral=True)
         return
 
     if yt_dlp is None:
@@ -1720,7 +2111,7 @@ async def slash_play(interaction: discord.Interaction, link: str):
             embed = discord.Embed(
                 title="📋 Playlist zur Warteschlange hinzugefügt",
                 description=f"**{len(tracks)} Songs** wurden zur Warteschlange hinzugefügt.",
-                color=0x5865F2,
+                color=get_guild_embed_color(guild.id),
             )
             embed.add_field(name="📋 Gesamt in Warteschlange", value=str(len(player.queue)), inline=True)
             await interaction.followup.send(embed=embed)
@@ -1742,81 +2133,84 @@ async def slash_play(interaction: discord.Interaction, link: str):
 @bot.tree.command(name="skip", description="Überspringt den aktuell laufenden Song")
 async def slash_skip(interaction: discord.Interaction):
     guild = interaction.guild
+    gid = guild.id if guild else None
     if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-        await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
         return
     if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-        await interaction.response.send_message("❌ Du musst im selben Sprachkanal wie der Bot sein.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
     if guild.voice_client.is_playing() or guild.voice_client.is_paused():
         guild.voice_client.stop()
-        await interaction.response.send_message("⏭️ Aktueller Song wurde übersprungen.")
+        await interaction.response.send_message(t(gid, "skipped"))
     else:
-        await interaction.response.send_message("ℹ️ Aktuell wird kein Song abgespielt.", ephemeral=True)
+        await interaction.response.send_message("ℹ️ —", ephemeral=True)
 
 
 @bot.tree.command(name="pause", description="Pausiert die aktuelle Musikwiedergabe")
 async def slash_pause(interaction: discord.Interaction):
     guild = interaction.guild
+    gid = guild.id if guild else None
     if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-        await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
         return
     if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-        await interaction.response.send_message("❌ Du musst im selben Sprachkanal wie der Bot sein.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
     if guild.voice_client.is_playing():
         guild.voice_client.pause()
-        await interaction.response.send_message("⏸️ Musik pausiert.")
+        await interaction.response.send_message(t(gid, "paused"))
     else:
-        await interaction.response.send_message("ℹ️ Es läuft gerade keine Musik.", ephemeral=True)
+        await interaction.response.send_message("ℹ️ —", ephemeral=True)
 
 
 @bot.tree.command(name="resume", description="Setzt die pausierte Musikwiedergabe fort")
 async def slash_resume(interaction: discord.Interaction):
     guild = interaction.guild
+    gid = guild.id if guild else None
     if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-        await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
         return
     if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-        await interaction.response.send_message("❌ Du musst im selben Sprachkanal wie der Bot sein.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
     if guild.voice_client.is_paused():
         guild.voice_client.resume()
-        await interaction.response.send_message("▶️ Musik fortgesetzt.")
+        await interaction.response.send_message(t(gid, "resumed"))
     else:
-        await interaction.response.send_message("ℹ️ Die Musik ist aktuell nicht pausiert.", ephemeral=True)
+        await interaction.response.send_message("ℹ️ —", ephemeral=True)
 
 
 @bot.tree.command(name="queue", description="Zeigt den aktuellen Song und die Warteschlange an")
 async def slash_queue(interaction: discord.Interaction):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message(t(None, "server_only"), ephemeral=True)
         return
 
     player = get_music_player(guild.id)
     if not player.current and not player.queue:
-        await interaction.response.send_message("📭 Die Warteschlange ist aktuell leer.", ephemeral=True)
+        await interaction.response.send_message("📭 —", ephemeral=True)
         return
 
     lines = []
     if player.current:
         lines.append(
-            f"**Spielt jetzt:** [{player.current.get('title')}]({player.current.get('webpage_url')}) "
+            f"**▶️** [{player.current.get('title')}]({player.current.get('webpage_url')}) "
             f"(`{format_duration(player.current.get('duration'))}`)"
         )
 
     if player.queue:
-        lines.append("\n**Als Nächstes:**")
+        lines.append("\n**📋 Queue:**")
         for idx, track in enumerate(list(player.queue)[:15], start=1):
             lines.append(
                 f"`{idx}.` [{track.get('title')}]({track.get('webpage_url')}) "
                 f"(`{format_duration(track.get('duration'))}`)"
             )
         if len(player.queue) > 15:
-            lines.append(f"_... und {len(player.queue) - 15} weitere Songs_")
+            lines.append(f"_+{len(player.queue) - 15}_")
 
-    embed = discord.Embed(title="🎵 Musik-Warteschlange", description="\n".join(lines), color=0x5865F2)
+    embed = discord.Embed(title="🎵 Queue", description="\n".join(lines), color=get_guild_embed_color(guild.id))
     await interaction.response.send_message(embed=embed)
 
 
@@ -1824,11 +2218,12 @@ async def slash_queue(interaction: discord.Interaction):
 @app_commands.describe(prozent="Lautstärke in Prozent (1 bis 100)")
 async def slash_volume(interaction: discord.Interaction, prozent: app_commands.Range[int, 1, 100]):
     guild = interaction.guild
+    gid = guild.id if guild else None
     if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-        await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
         return
     if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-        await interaction.response.send_message("❌ Du musst im selben Sprachkanal wie der Bot sein.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
 
     player = get_music_player(guild.id)
@@ -1836,22 +2231,23 @@ async def slash_volume(interaction: discord.Interaction, prozent: app_commands.R
     if isinstance(guild.voice_client.source, discord.PCMVolumeTransformer):
         guild.voice_client.source.volume = player.volume
 
-    await interaction.response.send_message(f"🔊 Lautstärke auf **{prozent}%** eingestellt.")
+    await interaction.response.send_message(t(gid, "volume_set", pct=prozent))
 
 
 @bot.tree.command(name="stop", description="Stoppt die Musik, leert die Warteschlange und verlässt den Sprachkanal")
 async def slash_stop(interaction: discord.Interaction):
     guild = interaction.guild
+    gid = guild.id if guild else None
     if not guild or not guild.voice_client or not guild.voice_client.is_connected():
-        await interaction.response.send_message("❌ Der Bot ist aktuell in keinem Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "not_in_vc"), ephemeral=True)
         return
     if not interaction.user.voice or interaction.user.voice.channel != guild.voice_client.channel:
-        await interaction.response.send_message("❌ Du musst im selben Sprachkanal wie der Bot sein.", ephemeral=True)
+        await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
 
     player = get_music_player(guild.id)
     await player.stop_and_clear(guild, disconnect=True)
-    await interaction.response.send_message("⏹️ Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.")
+    await interaction.response.send_message(t(gid, "stopped"))
 
 
 # --- AUTOMATISCHER GITHUB SELF-UPDATER (OHNE config.json ANZUFASSEN) ---
@@ -2132,13 +2528,13 @@ async def slash_rank(interaction: discord.Interaction, mitglied: discord.Member 
     rank_pos = next((idx for idx, (uid, _) in enumerate(sorted_users, start=1) if uid == str(target.id)), len(sorted_users) + 1)
 
     embed = discord.Embed(
-        title=f"🏆 Rang von {target.display_name}",
-        description=f"{bar} **{progress}/{needed} XP** bis Level **{level + 1}**",
-        color=0x5865F2,
+        title=t(guild.id, "rank_title", name=target.display_name),
+        description=f"{bar} **{progress}/{needed} XP** → Level **{level + 1}**",
+        color=get_guild_embed_color(guild.id),
     )
-    embed.add_field(name="📊 Rang", value=f"#{rank_pos}", inline=True)
+    embed.add_field(name="📊 Rank", value=f"#{rank_pos}", inline=True)
     embed.add_field(name="⭐ Level", value=str(level), inline=True)
-    embed.add_field(name="✨ Gesamt-XP", value=str(xp), inline=True)
+    embed.add_field(name="✨ XP", value=str(xp), inline=True)
     if target.display_avatar:
         embed.set_thumbnail(url=target.display_avatar.url)
     await interaction.response.send_message(embed=embed)
@@ -2154,7 +2550,7 @@ async def slash_leaderboard(interaction: discord.Interaction):
     gdata = get_guild_runtime_data(guild.id)
     levels_map = gdata.get("levels", {})
     if not levels_map:
-        await interaction.response.send_message("📭 Es wurden auf diesem Server noch keine XP gesammelt.", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "lb_empty"), ephemeral=True)
         return
 
     sorted_users = sorted(levels_map.items(), key=lambda kv: int(kv[1].get("xp", 0)), reverse=True)[:10]
@@ -2169,9 +2565,9 @@ async def slash_leaderboard(interaction: discord.Interaction):
         lines.append(f"{prefix} **{name}** — Level **{lvl}** (`{xp} XP`)")
 
     embed = discord.Embed(
-        title=f"🏆 Bestenliste • {guild.name}",
+        title=t(guild.id, "lb_title", server=guild.name),
         description="\n".join(lines),
-        color=0xFEE75C,
+        color=get_guild_embed_color(guild.id),
     )
     await interaction.response.send_message(embed=embed)
 
@@ -2217,7 +2613,7 @@ async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member,
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.moderate_members or perms.kick_members):
-        await interaction.response.send_message("❌ Du benötigst Moderations-Rechte für diesen Befehl.", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "need_mod"), ephemeral=True)
         return
     if mitglied.bot:
         await interaction.response.send_message("❌ Bots können nicht verwarnt werden.", ephemeral=True)
@@ -2260,12 +2656,12 @@ async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member,
             punishment_note = f"\n⚠️ Automatische Strafe fehlgeschlagen: {ex}"
 
     embed = discord.Embed(
-        title="⚠️ Verwarnung ausgesprochen",
+        title=t(guild.id, "warn_title"),
         description=(
-            f"**Mitglied:** {mitglied.mention}\n"
-            f"**Moderator:** {interaction.user.mention}\n"
-            f"**Grund:** {grund}\n"
-            f"**Verwarnungen gesamt:** `{count}`{punishment_note}"
+            f"**User:** {mitglied.mention}\n"
+            f"**Mod:** {interaction.user.mention}\n"
+            f"**Reason:** {grund}\n"
+            f"**Total:** `{count}`{punishment_note}"
         ),
         color=0xF0B232,
     )
@@ -2292,7 +2688,7 @@ async def slash_warnings(interaction: discord.Interaction, mitglied: discord.Mem
     gdata = get_guild_runtime_data(guild.id)
     user_warns = gdata.get("warnings", {}).get(str(target.id), [])
     if not user_warns:
-        await interaction.response.send_message(f"✅ **{target.display_name}** hat keine Verwarnungen.", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "no_warns", name=target.display_name), ephemeral=True)
         return
 
     lines = []
@@ -2315,14 +2711,14 @@ async def slash_clearwarns(interaction: discord.Interaction, mitglied: discord.M
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.moderate_members or perms.kick_members):
-        await interaction.response.send_message("❌ Du benötigst Moderations-Rechte für diesen Befehl.", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "need_mod"), ephemeral=True)
         return
 
     gdata = get_guild_runtime_data(guild.id)
     warns_map = gdata.setdefault("warnings", {})
     removed = len(warns_map.pop(str(mitglied.id), []))
     save_server_data()
-    await interaction.response.send_message(f"🗑️ **{removed}** Verwarnung(en) von {mitglied.mention} wurden gelöscht.")
+    await interaction.response.send_message(t(guild.id, "warns_cleared", count=removed, user=mitglied.mention))
 
 
 @bot.tree.command(name="vorschlag", description="Reicht einen Community-Vorschlag in der Vorschlagsbox ein")
@@ -2345,15 +2741,15 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
         return
 
     embed = discord.Embed(
-        title="💡 Neuer Community-Vorschlag",
+        title=t(guild.id, "suggestion_title"),
         description=text.strip()[:2000],
-        color=0x5865F2,
+        color=get_guild_embed_color(guild.id),
     )
     embed.set_author(
         name=interaction.user.display_name,
         icon_url=interaction.user.display_avatar.url if interaction.user.display_avatar else None,
     )
-    embed.add_field(name="Status", value="🟡 Offen – stimmt unten ab!", inline=True)
+    embed.add_field(name="Status", value=t(guild.id, "suggestion_status_open"), inline=True)
 
     try:
         msg = await ch.send(embed=embed, view=PersistentSuggestionView())
@@ -2364,7 +2760,7 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
                 await msg.create_thread(name=f"Diskussion: {text.strip()[:70]}")
             except Exception:
                 pass
-        await interaction.response.send_message(f"✅ Dein Vorschlag wurde in {ch.mention} gepostet!", ephemeral=True)
+        await interaction.response.send_message(t(guild.id, "suggestion_sent", channel=ch.mention), ephemeral=True)
     except discord.Forbidden:
         await interaction.response.send_message("❌ Dem Bot fehlen Berechtigungen im Vorschlags-Kanal.", ephemeral=True)
     except Exception as e:
@@ -2456,9 +2852,9 @@ async def slash_invites(interaction: discord.Interaction, mitglied: discord.Memb
 
     count_display = max(tracked, live_uses) if live_uses is not None else tracked
     embed = discord.Embed(
-        title=f"📨 Einladungen von {target.display_name}",
-        description=f"{target.mention} hat bisher **{count_display}** Mitglied(er) auf **{guild.name}** eingeladen!",
-        color=0x5865F2,
+        title=t(guild.id, "invites_title", name=target.display_name),
+        description=t(guild.id, "invites_desc", user=target.mention, count=count_display, server=guild.name),
+        color=get_guild_embed_color(guild.id),
     )
     await interaction.response.send_message(embed=embed)
 
@@ -2492,7 +2888,7 @@ async def slash_remind(interaction: discord.Interaction, minuten: app_commands.R
     save_server_data()
 
     await interaction.response.send_message(
-        f"⏰ Alles klar {interaction.user.mention}! Ich erinnere dich <t:{remind_at}:R> (auch nach einem Bot-Neustart) an: **{clean_msg}**",
+        t(interaction.guild_id, "remind_set", user=interaction.user.mention, ts=remind_at, msg=clean_msg),
         ephemeral=True,
     )
 
@@ -2512,49 +2908,50 @@ async def slash_afk(interaction: discord.Interaction, grund: str = "Gerade nicht
 
     gdata = get_guild_runtime_data(guild.id)
     gdata.setdefault("afk", {})[str(interaction.user.id)] = {
-        "reason": grund.strip()[:200] or "Gerade nicht am Platz",
+        "reason": grund.strip()[:200] or "AFK",
         "since": int(time.time()),
         "name": interaction.user.display_name,
     }
     save_server_data()
-    await interaction.response.send_message(f"💤 {interaction.user.mention} ist jetzt **AFK**: {grund}")
+    await interaction.response.send_message(t(guild.id, "afk_set", user=interaction.user.mention, reason=grund))
 
 
 @bot.tree.command(name="help", description="Zeigt alle verfügbaren Bot-Befehle auf diesem Server an")
 async def slash_help(interaction: discord.Interaction):
     guild = interaction.guild
+    gid = guild.id if guild else None
     g_cfg = get_guild_config(guild.id) if guild else default_guild_config()
     prefix = g_cfg.get("prefix", "!")
     custom_cmds = g_cfg.get("custom_commands", [])
 
     embed = discord.Embed(
-        title="📘 Bot-Hilfe & Befehlsübersicht",
-        description="Hier sind alle aktiven Befehle auf diesem Server:",
-        color=0x5865F2,
+        title=t(gid, "help_title"),
+        description=t(gid, "help_desc"),
+        color=get_guild_embed_color(gid),
     )
     embed.add_field(
-        name="🎵 Musik-Bot (YouTube & SoundCloud)",
+        name=t(gid, "help_music"),
         value="`/play` • `/skip` • `/pause` • `/resume` • `/queue` • `/volume` • `/stop`",
         inline=False,
     )
     embed.add_field(
-        name="🏆 Level & Community",
+        name=t(gid, "help_community"),
         value="`/rank` • `/leaderboard` • `/mitglied-der-woche` • `/vorschlag` • `/vorschlag-status` • `/invites`",
         inline=False,
     )
     embed.add_field(
-        name="🛡️ Moderation & Hilfsprogramme",
+        name=t(gid, "help_mod"),
         value="`/warn` • `/warnings` • `/clearwarns` • `/remind` • `/afk` • `/serverstats-setup` • `/invite` • `/help`",
         inline=False,
     )
     if isinstance(custom_cmds, list) and custom_cmds:
         triggers = ", ".join(f"`{prefix}{c.get('trigger')}`" for c in custom_cmds[:20] if isinstance(c, dict) and c.get("trigger"))
         if triggers:
-            embed.add_field(name=f"⚡ Benutzerdefinierte Befehle ({prefix})", value=triggers, inline=False)
+            embed.add_field(name=f"⚡ Custom Commands ({prefix})", value=triggers, inline=False)
 
     embed.add_field(
-        name="🎧 Support & Fragen",
-        value=f"Du brauchst Hilfe oder willst einen Fehler melden? Öffne ein Ticket auf unserem Support-Discord: {SUPPORT_SERVER_URL}",
+        name=t(gid, "help_support"),
+        value=t(gid, "help_support_val", url=SUPPORT_SERVER_URL),
         inline=False,
     )
 
@@ -3720,7 +4117,12 @@ async def process_persistent_timers():
                 continue
 
         try:
-            embed = discord.Embed(title="⏰ Erinnerung!", description=msg_text, color=0x5865F2)
+            rem_gid = parse_int(rem.get("guild_id"))
+            embed = discord.Embed(
+                title=t(rem_gid, "remind_title"),
+                description=msg_text,
+                color=get_guild_embed_color(rem_gid),
+            )
             await channel.send(
                 content=f"<@{user_id}>",
                 embed=embed,
@@ -3882,6 +4284,9 @@ async def handle_guild_data(request):
     g_cfg = get_guild_config(guild.id)
     saved_config = {
         "prefix": g_cfg.get("prefix", "!"),
+        "language": g_cfg.get("language", "de"),
+        "timezone": g_cfg.get("timezone", "Europe/Berlin"),
+        "default_embed_color": g_cfg.get("default_embed_color", g_cfg.get("accent_color", "#5865F2")),
         "accent_color": g_cfg.get("accent_color", "#5865F2"),
         "twitch_monitors": g_cfg.get("twitch_monitors", []),
         "social_alerts": g_cfg.get("social_alerts", []),
@@ -4457,10 +4862,35 @@ async def handle_save_settings(request):
         return err
 
     prefix = str(data.get("prefix", "!") or "!").strip()[:5] or "!"
-    if not await save_guild_section(guild.id, "prefix", prefix):
-        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
-    print(f"⚙️ Server-Prefix für '{guild.name}' auf '{prefix}' gesetzt.")
-    return json_response({"success": True, "prefix": prefix})
+    language = str(data.get("language", "de") or "de").strip().lower()
+    if language not in SUPPORTED_LANGUAGES:
+        language = "de"
+    timezone_str = str(data.get("timezone", "Europe/Berlin") or "Europe/Berlin").strip()[:64] or "Europe/Berlin"
+    default_embed_color = color_to_hex(data.get("default_embed_color", "#5865F2"), default="#5865F2")
+
+    async with config_lock:
+        cfg = dict(get_config())
+        guilds = dict(cfg.get("guilds", {})) if isinstance(cfg.get("guilds"), dict) else {}
+        g_cfg = dict(guilds.get(str(guild.id), default_guild_config()))
+        g_cfg["prefix"] = prefix
+        g_cfg["language"] = language
+        g_cfg["timezone"] = timezone_str
+        g_cfg["default_embed_color"] = default_embed_color
+        guilds[str(guild.id)] = g_cfg
+        cfg["guilds"] = guilds
+        if not save_config(cfg):
+            return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+
+    print(f"⚙️ Einstellungen für '{guild.name}' gespeichert (Sprache={language}, Zeitzone={timezone_str}, Prefix={prefix}).")
+    return json_response(
+        {
+            "success": True,
+            "prefix": prefix,
+            "language": language,
+            "timezone": timezone_str,
+            "default_embed_color": default_embed_color,
+        }
+    )
 
 
 async def handle_save_personalizer(request):
@@ -5504,7 +5934,7 @@ async def on_message(message):
         try:
             await message.delete()
             warn = await message.channel.send(
-                f"⚠️ {message.author.mention}, deine Nachricht enthielt {violated_reason} und wurde entfernt."
+                t(message.guild.id, "automod_removed", user=message.author.mention, reason=violated_reason)
             )
             await asyncio.sleep(4)
             try:
@@ -5607,7 +6037,7 @@ async def on_message(message):
                 afk_map.pop(author_uid, None)
                 save_server_data()
                 try:
-                    back_msg = await message.channel.send(f"👋 Willkommen zurück {message.author.mention}, dein AFK-Status wurde entfernt!")
+                    back_msg = await message.channel.send(t(message.guild.id, "afk_back", user=message.author.mention))
                     await asyncio.sleep(5)
                     await back_msg.delete()
                 except Exception:
@@ -5620,7 +6050,7 @@ async def on_message(message):
             if m_afk:
                 try:
                     await message.channel.send(
-                        f"💤 **{mentioned.display_name}** ist aktuell AFK: _{m_afk.get('reason', 'Abwesend')}_",
+                        t(message.guild.id, "afk_is", name=mentioned.display_name, reason=m_afk.get("reason", "AFK")),
                         delete_after=10,
                     )
                 except Exception:
