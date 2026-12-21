@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.18.1"
+BOT_VERSION = "2.19.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -493,12 +493,14 @@ def default_twitch_chatbot_config():
                 "trigger": "discord",
                 "response": "Tritt unserem Discord-Server bei! 💬",
                 "cooldown": 15,
+                "user_cooldown": 15,
                 "userlevel": "everyone",
                 "enabled": True,
                 "count": 0,
             }
         ],
         "modules": {
+            "chat_alerts": True,
             "uptime": True,
             "shoutout": True,
             "eightball": True,
@@ -547,6 +549,23 @@ TWITCH_8BALL_ANSWERS = [
 
 def default_twitch_module_configs():
     return {
+        "chat_alerts": {
+            "follow_enabled": True,
+            "follow_msg": "💜 Danke für deinen Follow, @{user}! Willkommen im Stream!",
+            "sub_enabled": True,
+            "sub_msg": "🌟 Vielen Dank für dein Abo, @{user}!",
+            "resub_enabled": True,
+            "resub_msg": "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!",
+            "subgift_enabled": True,
+            "subgift_msg": "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!",
+            "community_gift_enabled": True,
+            "community_gift_msg": "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!",
+            "raid_enabled": True,
+            "raid_msg": "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!",
+            "cheer_enabled": True,
+            "cheer_msg": "💎 Danke für {bits} Bits, @{user}!",
+            "cheer_min_bits": 1,
+        },
         "uptime": {
             "online_text": "⏱️ {channel} ist seit {uptime} live!",
             "offline_text": "⚫ {channel} ist aktuell offline.",
@@ -3688,6 +3707,7 @@ class TwitchChatbotWorker:
         self.task = None
         self.timer_task = None
         self.watchtime_task = None
+        self.follower_alert_task = None
         self.ws = None
         self.stop_event = asyncio.Event()
         self.connected = False
@@ -3711,6 +3731,9 @@ class TwitchChatbotWorker:
         self._helix_user_ids = {}  # login_lower -> user_id str
         self._se_channel_id = None  # StreamElements channel _id (für automatische All-Time-Watchtime-Übernahme)
         self._se_top_synced = False
+        self._seen_follower_ids = set()
+        self._followers_seeded = False
+        self._recent_mass_gifts = {}  # gifter_lower -> (expires_at, remaining_count)
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -3734,6 +3757,7 @@ class TwitchChatbotWorker:
         self.task = asyncio.create_task(self._run_loop())
         self.timer_task = asyncio.create_task(self._timer_loop())
         self.watchtime_task = asyncio.create_task(self._watchtime_loop())
+        self.follower_alert_task = asyncio.create_task(self._follower_alert_loop())
 
     async def stop(self):
         self.stop_event.set()
@@ -3744,7 +3768,7 @@ class TwitchChatbotWorker:
                 await self.ws.close()
             except Exception:
                 pass
-        for tsk in (self.watchtime_task, self.timer_task, self.task):
+        for tsk in (self.follower_alert_task, self.watchtime_task, self.timer_task, self.task):
             if tsk and not tsk.done():
                 tsk.cancel()
                 try:
@@ -4097,11 +4121,126 @@ class TwitchChatbotWorker:
             pass
         return None, "konnte nicht abgerufen werden (bitte einmal neu mit Twitch verbinden)"
 
+    async def _follower_alert_loop(self):
+        """Prüft alle 25 Sek. per Twitch Helix API auf neue Follower und postet Follow-Benachrichtigungen im Chat."""
+        while not self.stop_event.is_set():
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=25)
+                return
+            except asyncio.TimeoutError:
+                pass
+
+            if not self.connected or not self.channel:
+                continue
+
+            cfg = get_guild_twitch_chatbot_config(self.guild_id)
+            if not cfg.get("modules", {}).get("chat_alerts", True):
+                continue
+            ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
+            if not ca_cfg.get("follow_enabled", True):
+                continue
+
+            headers, ids = await self._get_helix_headers_and_ids([self.channel])
+            bid = ids.get(self.channel) if headers else None
+            if not headers or not bid:
+                continue
+
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        f"https://api.twitch.tv/helix/channels/followers?broadcaster_id={bid}&first=10",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as resp:
+                        if resp.status != 200:
+                            continue
+                        payload = await resp.json()
+                        followers = payload.get("data") or []
+                        if not self._followers_seeded:
+                            for f in followers:
+                                uid = str(f.get("user_id") or "")
+                                if uid:
+                                    self._seen_follower_ids.add(uid)
+                            self._followers_seeded = True
+                            continue
+
+                        new_ones = []
+                        for f in reversed(followers):
+                            uid = str(f.get("user_id") or "")
+                            if uid and uid not in self._seen_follower_ids:
+                                self._seen_follower_ids.add(uid)
+                                new_ones.append(f)
+
+                        if len(self._seen_follower_ids) > 500:
+                            self._seen_follower_ids = set(list(self._seen_follower_ids)[-250:])
+
+                        tpl = ca_cfg.get("follow_msg") or "💜 Danke für deinen Follow, @{user}! Willkommen im Stream!"
+                        for f in new_ones[:5]:
+                            fname = str(f.get("user_name") or f.get("user_login") or "Jemand").strip()
+                            msg = tpl.replace("{user}", fname).replace("{channel}", self.channel)
+                            await self.send_chat(msg)
+                            self._log(f"💜 Follow-Alert gesendet für {fname}")
+            except Exception:
+                pass
+
+    async def _handle_usernotice(self, raw_line: str):
+        """Reagiert live auf Twitch IRC USERNOTICE-Events (Abo, Resub, Geschenk-Abo, Community-Gift, Raid)."""
+        tags = {}
+        rest = raw_line
+        if rest.startswith("@"):
+            tag_part, _, rest = rest[1:].partition(" ")
+            tags = _parse_irc_tags(tag_part)
+
+        msg_id = str(tags.get("msg-id") or "").strip().lower()
+        if not msg_id:
+            return
+
+        cfg = get_guild_twitch_chatbot_config(self.guild_id)
+        if not cfg.get("modules", {}).get("chat_alerts", True):
+            return
+        ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
+
+        user_disp = str(tags.get("display-name") or tags.get("login") or "Jemand").strip()
+        user_low = str(tags.get("login") or user_disp).strip().lower()
+        now = time.time()
+
+        if msg_id == "sub" and ca_cfg.get("sub_enabled", True):
+            tpl = ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!"
+            await self.send_chat(tpl.replace("{user}", user_disp).replace("{channel}", self.channel))
+            self._log(f"🌟 Sub-Alert gesendet für {user_disp}")
+        elif msg_id == "resub" and ca_cfg.get("resub_enabled", True):
+            months = str(tags.get("msg-param-cumulative-months") or tags.get("msg-param-months") or "1")
+            tpl = ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!"
+            await self.send_chat(tpl.replace("{user}", user_disp).replace("{months}", months).replace("{channel}", self.channel))
+            self._log(f"🔥 Resub-Alert ({months} Mon.) für {user_disp}")
+        elif msg_id == "submysterygift" and ca_cfg.get("community_gift_enabled", True):
+            amount = max(1, parse_int(tags.get("msg-param-mass-gift-count")) or 1)
+            self._recent_mass_gifts[user_low] = (now + 12, amount)
+            tpl = ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!"
+            await self.send_chat(tpl.replace("{user}", user_disp).replace("{amount}", str(amount)).replace("{channel}", self.channel))
+            self._log(f"🎁 Community-Gift-Alert ({amount}x) für {user_disp}")
+        elif msg_id in ("subgift", "anonsubgift") and ca_cfg.get("subgift_enabled", True):
+            mg = self._recent_mass_gifts.get(user_low)
+            if mg and now < mg[0] and mg[1] > 0:
+                self._recent_mass_gifts[user_low] = (mg[0], mg[1] - 1)
+                return
+            recipient = str(tags.get("msg-param-recipient-display-name") or tags.get("msg-param-recipient-user-name") or "jemanden").strip()
+            gifter = "Ein anonymer Zuschauer" if msg_id == "anonsubgift" else user_disp
+            tpl = ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!"
+            await self.send_chat(tpl.replace("{user}", gifter).replace("{recipient}", recipient).replace("{channel}", self.channel))
+            self._log(f"🎁 Gift-Sub-Alert: {gifter} → {recipient}")
+        elif msg_id == "raid" and ca_cfg.get("raid_enabled", True):
+            raider = str(tags.get("msg-param-displayName") or user_disp).strip()
+            viewers = str(tags.get("msg-param-viewerCount") or "1")
+            tpl = ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!"
+            await self.send_chat(tpl.replace("{user}", raider).replace("{viewers}", viewers).replace("{channel}", self.channel))
+            self._log(f"🚨 Raid-Alert: {raider} ({viewers} Zuschauer)")
+
     async def _render_twitch_template(self, template: str, display_name: str, touser: str, args_text: str) -> str:
         out = str(template or "")
-        if "{uptime}" in out:
+        if "{uptime}" in out or "$(uptime)" in out or "${uptime}" in out:
             up_val = await self._fetch_uptime_text()
-            out = out.replace("{uptime}", up_val)
+            out = out.replace("{uptime}", up_val).replace("$(uptime)", up_val).replace("${uptime}", up_val)
         out = re.sub(
             r"\{random:(\d+)-(\d+)\}",
             lambda m: str(random.randint(min(int(m.group(1)), int(m.group(2))), max(int(m.group(1)), int(m.group(2))))),
@@ -4109,10 +4248,20 @@ class TwitchChatbotWorker:
         )
         return (
             out.replace("{user}", display_name)
+            .replace("$(user)", display_name)
+            .replace("${user}", display_name)
+            .replace("${sender.name}", display_name)
+            .replace("$(sender)", display_name)
             .replace("{touser}", touser)
+            .replace("$(touser)", touser)
+            .replace("${touser}", touser)
             .replace("{target}", touser)
             .replace("{channel}", self.channel)
+            .replace("$(channel)", self.channel)
+            .replace("${channel}", self.channel)
             .replace("{args}", args_text)
+            .replace("$(args)", args_text)
+            .replace("${args}", args_text)
         )
 
     async def _run_loop(self):
@@ -4188,6 +4337,8 @@ class TwitchChatbotWorker:
                                             self._log(f"ℹ️ Twitch: {notice_msg[:120]}")
                                     elif " PRIVMSG " in raw_line:
                                         await self._handle_privmsg(raw_line)
+                                    elif " USERNOTICE " in raw_line:
+                                        await self._handle_usernotice(raw_line)
                                     elif " JOIN #" in raw_line:
                                         jm = re.match(r"^:([^!\s]+)![^\s]+\s+JOIN\s+#([^\s]+)", raw_line)
                                         if jm and jm.group(2).lower() == channel:
@@ -4299,6 +4450,16 @@ class TwitchChatbotWorker:
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
         prefix = str(cfg.get("prefix") or "!")
+
+        # 0) Bits/Cheer Chat-Benachrichtigung
+        cheer_bits = parse_int(tags.get("bits"))
+        if cheer_bits and cheer_bits > 0 and cfg.get("modules", {}).get("chat_alerts", True):
+            ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
+            min_bits = max(1, parse_int(ca_cfg.get("cheer_min_bits", 1)) or 1)
+            if ca_cfg.get("cheer_enabled", True) and cheer_bits >= min_bits:
+                c_tpl = ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!"
+                await self.send_chat(c_tpl.replace("{user}", display_name).replace("{bits}", str(cheer_bits)).replace("{channel}", self.channel))
+                self._log(f"💎 Bits-Alert ({cheer_bits} Bits) für {display_name}")
 
         # 1) Verbotene Wörter (Broadcaster & Mods ausgenommen)
         if user_level < 2:
@@ -4743,27 +4904,23 @@ class TwitchChatbotWorker:
             if user_level < req_lvl:
                 return
 
-            cd_sec = max(0, parse_int(c_item.get("cooldown", 10)) or 0)
+            cd_sec = max(0, parse_int(c_item.get("cooldown", 5)) or 0)
+            ucd_sec = max(0, parse_int(c_item.get("user_cooldown", 15)) or 0)
             cd_key = f"cmd:{trig}"
-            if user_level < 2 and cd_sec > 0 and (now - self.command_cooldowns.get(cd_key, 0)) < cd_sec:
-                return
+            ucd_key = f"ucmd:{trig}:{username}"
+            if user_level < 2:
+                if cd_sec > 0 and (now - self.command_cooldowns.get(cd_key, 0)) < cd_sec:
+                    return
+                if ucd_sec > 0 and (now - self.command_cooldowns.get(ucd_key, 0)) < ucd_sec:
+                    return
             self.command_cooldowns[cd_key] = now
+            self.command_cooldowns[ucd_key] = now
 
             new_count = (parse_int(c_item.get("count", 0)) or 0) + 1
             commands_list[c_idx]["count"] = new_count
 
-            resp_text = str(c_item.get("response") or "")
-            if "{uptime}" in resp_text:
-                up_val = await self._fetch_uptime_text()
-                resp_text = resp_text.replace("{uptime}", up_val)
-
-            resp_text = (
-                resp_text.replace("{user}", display_name)
-                .replace("{touser}", touser)
-                .replace("{channel}", self.channel)
-                .replace("{count}", str(new_count))
-                .replace("{args}", args_text)
-            )
+            raw_resp = str(c_item.get("response") or "").replace("{count}", str(new_count)).replace("$(count)", str(new_count))
+            resp_text = await self._render_twitch_template(raw_resp, display_name, touser, args_text)
             self.commands_handled += 1
             await self.send_chat(resp_text)
             return
@@ -6054,6 +6211,24 @@ async def handle_save_twitch_client_id(request):
         if not save_config(cfg):
             return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
     return json_response({"success": True, "twitch_client_id": raw_cid})
+
+
+async def handle_bot_check_update(request):
+    """Nur für den Bot-Besitzer: Prüft GitHub sofort auf neue Updates und installiert sie direkt (wie /update)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf GitHub-Updates direkt auf dem Bot auslösen."}, status=403)
+    updated, msg = await perform_github_update_check(trigger_restart=True)
+    restarting = bool(updated and "neu" in str(msg).lower())
+    return json_response({
+        "success": True,
+        "updated": bool(updated),
+        "restarting": restarting,
+        "message": msg,
+        "bot_version": BOT_VERSION,
+        "boot_id": BOT_BOOT_ID,
+    })
 
 
 async def handle_guild_data(request):
@@ -7531,7 +7706,8 @@ async def handle_save_twitch_chatbot(request):
                 {
                     "trigger": trig[:32],
                     "response": resp_txt,
-                    "cooldown": max(0, min(600, parse_int(item.get("cooldown", 10)) or 0)),
+                    "cooldown": max(0, min(600, parse_int(item.get("cooldown", 5)) or 0)),
+                    "user_cooldown": max(0, min(600, parse_int(item.get("user_cooldown", 15)) or 0)),
                     "userlevel": ul,
                     "enabled": bool(item.get("enabled", True)),
                     "count": max(0, parse_int(item.get("count", 0)) or 0),
@@ -7542,7 +7718,7 @@ async def handle_save_twitch_chatbot(request):
     if "modules" in data and isinstance(data["modules"], dict):
         m = current.get("modules", default_twitch_chatbot_config()["modules"])
         all_mod_keys = (
-            "uptime", "shoutout", "eightball", "dice", "lurk", "commands_list",
+            "chat_alerts", "uptime", "shoutout", "eightball", "dice", "lurk", "commands_list",
             "quotes_enabled", "coin", "love", "hug", "slots", "followage", "watchtime",
         )
         for k in all_mod_keys:
@@ -7564,7 +7740,9 @@ async def handle_save_twitch_chatbot(request):
                     entry[fk] = max(0, min(600, parse_int(fv) or 0))
                 elif fk == "max_sides":
                     entry[fk] = max(2, min(1000, parse_int(fv) or 6))
-                elif fk == "only_when_live":
+                elif fk == "cheer_min_bits":
+                    entry[fk] = max(1, min(100000, parse_int(fv) or 1))
+                elif fk == "only_when_live" or fk.endswith("_enabled"):
                     entry[fk] = bool(fv)
                 elif fk == "userlevel":
                     ul = str(fv or "mod").lower()
@@ -7736,6 +7914,41 @@ async def handle_twitch_chatbot_test(request):
     if not ok:
         return json_response({"error": worker.last_error or "Konnte Test-Nachricht nicht senden."}, status=500)
     return json_response({"success": True, "runtime": worker.get_status_dict()})
+
+
+async def handle_twitch_chatbot_test_alert(request):
+    """Sendet eine Beispiel-Chat-Benachrichtigung (Follow, Sub, Resub, Gift, Raid, Bits) zum Testen in den Twitch-Chat."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+    worker = twitch_chatbots.get(guild.id)
+    if not worker or not worker.connected:
+        return json_response({"error": "Twitch Chatbot ist aktuell nicht verbunden. Bitte zuerst unter Einstellungen verbinden."}, status=400)
+
+    alert_type = str(data.get("alert_type") or "follow").strip().lower()
+    cfg = get_guild_twitch_chatbot_config(guild.id)
+    ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", default_twitch_module_configs()["chat_alerts"])
+    ch = worker.channel or "kanal"
+    sample_map = {
+        "follow": (ca_cfg.get("follow_msg") or "💜 Danke für deinen Follow, @{user}!").replace("{user}", "TestZuschauer").replace("{channel}", ch),
+        "sub": (ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!").replace("{user}", "TestSub").replace("{channel}", ch),
+        "resub": (ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent!").replace("{user}", "TestResub").replace("{months}", "12").replace("{channel}", ch),
+        "subgift": (ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt!").replace("{user}", "TestGifter").replace("{recipient}", "TestEmpfänger").replace("{channel}", ch),
+        "community_gift": (ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt!").replace("{user}", "TestGifter").replace("{amount}", "5").replace("{channel}", ch),
+        "raid": (ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern!").replace("{user}", "TestRaider").replace("{viewers}", "120").replace("{channel}", ch),
+        "cheer": (ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!").replace("{user}", "TestCheerer").replace("{bits}", "500").replace("{channel}", ch),
+    }
+    msg = sample_map.get(alert_type) or sample_map["follow"]
+    ok = await worker.send_chat(msg)
+    if not ok:
+        return json_response({"error": "Test-Benachrichtigung konnte nicht gesendet werden."}, status=500)
+    worker._log(f"🧪 Test-Chat-Alert ({alert_type}) gesendet")
+    return json_response({"success": True, "sent": msg})
 
 
 async def handle_twitch_chatbot_import_se(request):
@@ -7912,6 +8125,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/afk/save", handle_save_afk)
 
     # Twitch Chatbot Routen (pro Server isoliert)
+    app.router.add_route("POST", "/api/bot/check-update", handle_bot_check_update)
+    app.router.add_route("OPTIONS", "/api/bot/check-update", handle_bot_check_update)
     app.router.add_route("POST", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("OPTIONS", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("GET", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
@@ -7924,6 +8139,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/reconnect", handle_twitch_chatbot_reconnect)
     app.router.add_route("POST", "/api/twitch-chatbot/import-se", handle_twitch_chatbot_import_se)
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/import-se", handle_twitch_chatbot_import_se)
+    app.router.add_route("POST", "/api/twitch-chatbot/test-alert", handle_twitch_chatbot_test_alert)
+    app.router.add_route("OPTIONS", "/api/twitch-chatbot/test-alert", handle_twitch_chatbot_test_alert)
 
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)
