@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.20.1"
+BOT_VERSION = "2.21.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -3302,7 +3302,7 @@ async def slash_help(interaction: discord.Interaction):
     )
     embed.add_field(
         name="🛠️ Hilfsprogramme",
-        value="`/steal` (Discord/7TV/BTTV) • `/7tv` • `/google` • `/wetter` • 🎵 Automatische Spotify-Rolle",
+        value="`/steal` (Discord/7TV/BTTV) • `/7tv` • `/google` • `/wetter` • `/ask` (KI-Hilfe) • 🎵 Spotify-Rolle",
         inline=False,
     )
     if isinstance(custom_cmds, list) and custom_cmds:
@@ -4041,6 +4041,374 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
         await interaction.followup.send(embed=embed)
     except Exception as e:
         await interaction.followup.send(f"❌ Fehler beim Abrufen der Wetterdaten: {e}")
+
+
+# --- KI-HILFE-CHATBOT (HYBRID: OPTIONAL GOOGLE GEMINI + EINGEBAUTE SMART-BOT-KI) ---
+ai_help_rate_limits = {}  # key -> deque of timestamps
+
+BOT_AI_SYSTEM_PROMPT = (
+    "Du bist der freundliche, hilfreiche KI-Support-Assistent für den kostenlosen 'Morgens Discord Bot' "
+    "(100 % kostenlos, Multi-Server-fähig, Web-Dashboard + PWA-App für PC/Handy). "
+    "Antworte immer kurz, klar, freundlich und in der Sprache des Nutzers (Standard: Deutsch). "
+    "Nutze Schritt-für-Schritt-Listen, wenn nach einer Einrichtung gefragt wird. "
+    "Bekannte Funktionen & Befehle des Bots:\n"
+    "- Einrichtung: Im Dashboard auf 'Mit Discord verbinden' klicken, oben links Server wählen (Admin oder 'Server verwalten' nötig), 'Bot zu Server hinzufügen' klicken.\n"
+    "- Musik-Bot: /play <Link oder Suchbegriff> (YouTube & SoundCloud), /skip, /pause, /resume, /queue, /volume, /stop. Nutzer muss im Sprachkanal sein.\n"
+    "- Ticketsystem: Im Dashboard unter 'Ticketsystem' Kanal, Titel, Text und bis zu 15 Support-/Team-Rollen wählen -> 'Ticket-Panel in Discord posten'. Supporter können Tickets mit 'Ticket übernehmen' claimen.\n"
+    "- Social Alerts (11 Plattformen): Twitch (nur 1x pro Streamstart), YouTube, Bluesky, Reddit, Kick, Podcast, RSS, Spiel-Updates & Gratis-Spiele (0 € Aktionen von Epic/Steam, auch /freegames).\n"
+    "- Twitch Chatbot (eigene Seitenleiste mit 9 Unterseiten): 1-Klick 'Mit Twitch verbinden', Chat-Befehle-Tabelle (An/Aus-Schalter, Global-/User-Cooldown, Inline-Editor, $(user)/{user}), Module (Chat-Benachrichtigungen für Follow/Sub/Resub/Gift/Raid/Bits, Uptime, Shoutout, 8-Ball, Würfel, Lurk, Followage, Watchtime im Format 3d 4h 34min inkl. StreamElements-Import), Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
+    "- Community & Moderation: Willkommen/Abschied + Auto-Rolle, Reaktionsrollen (WICHTIG: Bot-Rolle muss in Discord-Einstellungen über den zu vergebenden Rollen stehen!), Auto-Mod, Honeypot-Spamschutz, Warnsystem (/warn, /warnings, /clearwarns), Level & Bestenliste (/rank, /leaderboard), Mitglied der Woche (/mitglied-der-woche), Vorschlagsbox (/vorschlag, /vorschlag-status), Einladungs-Tracker (/invites), Giveaways, Erinnerungen (/remind), AFK (/afk).\n"
+    "- Kanäle: Server Stats / Statistikkanäle (# members-112 via Dashboard oder /serverstats-setup), Temporäre Sprachkanäle (Join-to-Create Temp-Voice).\n"
+    "- Hilfsprogramme: Emojis von Discord/7TV/BetterTTV kopieren & hochladen (/steal, /7tv oder im Dashboard unter 'Emojis'), Kanal sperren/entsperren (/lock, /unlock oder Dashboard), Nachrichten löschen (/clear 1-100), Google-Suche (/google), Live-Wetter (/wetter), Automatische Spotify-Rolle (im Tab 'Hilfsprogramme', benötigt Presence Intent im Discord Developer Portal).\n"
+    "- Anpassung: 10 Sprachen, Zeitzone & Standard-Embed-Farbe unter 'Einstellungen'; Bot-Spitzname & Akzentfarbe unter 'Bot Personalizer'.\n"
+    "- App & Updates: PC-/Handy-App inkl. QR-Code über 'App installieren'; Updates über 'Nach Update suchen' oder /update (Owner).\n"
+    f"- Persönliche Hilfe / Bug / Ticket: Offizieller Support-Discord {SUPPORT_SERVER_URL}.\n"
+    "Erfinde keine nicht existierenden Befehle. Wenn ein Problem nur direkt im Team lösbar ist, verweise freundlich auf den Support-Discord."
+)
+
+BOT_AI_KB = [
+    {
+        "tab": "discord",
+        "tab_label": "Dashboard & Login",
+        "keywords": ["einrichten", "einladen", "invite", "hinzufügen", "start", "anfang", "server nicht", "sehe meinen server", "verbinden", "login", "admin"],
+        "answer": (
+            "🚀 **So richtest du den Morgens-Bot auf deinem Server ein:**\n"
+            "1. Klicke im Dashboard auf **„Mit Discord verbinden“**.\n"
+            "2. Wähle oben links deinen Server aus *(du brauchst dort „Administrator“ oder „Server verwalten“)*.\n"
+            "3. Klicke auf **„Bot zu Server hinzufügen“**.\n"
+            "4. **Wichtiger Tipp:** Ziehe die Rolle des Bots in deinen Discord-Servereinstellungen unter *Rollen* möglichst weit nach oben – danach funktionieren alle Rollen- & Moderations-Features sofort!"
+        ),
+    },
+    {
+        "tab": "tickets",
+        "tab_label": "Ticketsystem",
+        "keywords": ["ticket", "tickets", "support-rolle", "supporter", "übernehmen", "claim", "panel"],
+        "answer": (
+            "🎫 **Ticketsystem einrichten:**\n"
+            "1. Öffne links **Ticketsystem**.\n"
+            "2. Wähle den Textkanal für das Ticket-Panel und passe Titel, Beschreibung & Farbe an.\n"
+            "3. Füge unter **🛡️ Support- / Team-Rollen** bis zu 15 Rollen hinzu, die Tickets sehen & bearbeiten dürfen (optional mit Ping bei neuem Ticket).\n"
+            "4. Klicke auf **„Ticket-Einstellungen speichern“** und dann auf **„Ticket-Panel in Discord posten“**.\n"
+            "In offenen Tickets können Teammitglieder direkt auf **🙋 Ticket übernehmen** oder **🔒 Ticket schließen** klicken!"
+        ),
+    },
+    {
+        "tab": "reaction",
+        "tab_label": "Reaktionsrollen",
+        "keywords": ["reaktionsrolle", "reaktion", "rolle wird nicht", "rollen", "berechtigung", "hierarchie", "auto-rolle", "willkommensrolle"],
+        "answer": (
+            "🎭 **Reaktionsrollen & Rollen-Probleme lösen:**\n"
+            "• Öffne **Reaktionsrollen**, wähle Kanal, Nachrichten-ID, Emoji & Rolle und speichere.\n"
+            "• **Falls eine Rolle nicht vergeben wird:** Öffne in Discord deine *Servereinstellungen → Rollen* und **ziehe die Rolle des Bots über die Rolle**, die er vergeben soll! Discord erlaubt Bots nur Rollen unterhalb ihrer eigenen Position zu vergeben."
+        ),
+    },
+    {
+        "tab": "tc-settings",
+        "tab_label": "Twitch Chatbot Einstellungen",
+        "keywords": ["twitch chatbot", "twitch verbinden", "twitch bot", "irc", "bot-name", "bot name", "chatbot"],
+        "answer": (
+            "🟣 **Twitch Chatbot verbinden & einrichten:**\n"
+            "1. Klappe links **Twitch Chatbot** auf und öffne **Einstellungen**.\n"
+            "2. Klicke einfach auf **„🟣 Mit Twitch verbinden“** und bestätige den Login.\n"
+            "3. Trage deinen Twitch-Kanalnamen ein, aktiviere den Schalter und klicke auf **Speichern**.\n"
+            "• Tipp: Wenn der Bot unter einem eigenen Namen schreiben soll, logge dich beim Verbinden einfach mit deinem Zweit-/Bot-Twitch-Account ein und gib ihn als Mod in deinem Kanal frei!"
+        ),
+    },
+    {
+        "tab": "tc-commands",
+        "tab_label": "Twitch Chat-Befehle",
+        "keywords": ["chat-befehl", "chat befehl", "twitch befehl", "abklingzeit", "cooldown", "benutzer-cooldown", "an und aus", "platzhalter"],
+        "answer": (
+            "💬 **Twitch Chat-Befehle verwalten:**\n"
+            "• Unter **Twitch Chatbot → Chat-Befehle** kannst du neue Befehle (z. B. `!dc`, `!socials`) mit Global-Cooldown, Benutzer-Cooldown & Zugriffsebene anlegen.\n"
+            "• In der Tabelle darunter schaltest du Befehle per **Toggle-Schalter** sofort an/aus und klappst sie mit **⌄** zum Bearbeiten auf.\n"
+            "• Platzhalter: `{user}` / `$(user)`, `{touser}`, `{channel}`, `{count}`, `{uptime}`, `{args}`."
+        ),
+    },
+    {
+        "tab": "tc-modules",
+        "tab_label": "Twitch Module",
+        "keywords": ["watchtime", "zuschauzeit", "followage", "streamelements", "jwt", "chat-benachrichtigung", "raid", "sub", "resub", "bits", "twitch modul", "bibliothek"],
+        "answer": (
+            "🧩 **Twitch Module (Watchtime, Followage & Chat-Benachrichtigungen):**\n"
+            "• Öffne **Twitch Chatbot → Module** – dort sind alle 14 Module (inkl. **🔔 Chat-Benachrichtigungen** für Follow/Sub/Resub/Gift/Raid/Bits, **⏳ Watchtime** & **📅 Followage**) direkt per **✏️ Bearbeiten** anpassbar.\n"
+            "• **Watchtime (`!watchtime`):** Zählt dauerhaft im Format `3d 4h 34min` (`!watchtime top` für Top 5, Mods können `!watchtime set/add @user <min>` nutzen). Alte StreamElements-Zeiten lassen sich dort per 1-Klick-Import (optional mit SE JWT-Token) übernehmen.\n"
+            "• Weiter unten findest du zusätzlich die **📚 Modul-Bibliothek** & **🧩 Eigene Module**!"
+        ),
+    },
+    {
+        "tab": "twitch",
+        "tab_label": "Twitch-Benachrichtigungen",
+        "keywords": ["live-alert", "stream alert", "twitch benachrichtigung", "zweimal", "doppelt", "stream live"],
+        "answer": (
+            "📡 **Twitch Live-Benachrichtigungen (in Discord):**\n"
+            "• Öffne links unter **Social Alerts → Twitch-Benachrichtigungen**, trage den Twitch-Kanalnamen ein, wähle deinen Discord-Kanal und speichere.\n"
+            "• Du kannst mehrere Streamer gleichzeitig überwachen – der Bot benachrichtigt automatisch **nur 1× pro Streamstart** (inkl. Live-Vorschau)."
+        ),
+    },
+    {
+        "tab": "social",
+        "tab_label": "Social Alerts & Gratis-Spiele",
+        "keywords": ["gratis", "free game", "kostenlos", "0 euro", "epic", "steam", "youtube alert", "bluesky", "reddit", "kick", "podcast", "rss", "spiel-update", "freegames"],
+        "answer": (
+            "🎁 **Social Alerts & Gratis-Spiele (0 €):**\n"
+            "• Unter **Social Alerts** unterstützt der Bot 11 Plattformen (Twitch, YouTube, Bluesky, Reddit, Kick, Podcast, RSS, TikTok/X/Insta via RSS & **Spiel-Updates**).\n"
+            "• **Gratis-Spiele (100 % Rabatt):** Öffne **Social Alerts → Spiel-Updates**, wähle oben im Dropdown **„🎁 Alle Gratis-Spiele“** (oder Epic/Steam) und deinen Discord-Kanal. Mit `/freegames` kannst du aktuelle 0 €-Angebote auch jederzeit sofort abrufen!"
+        ),
+    },
+    {
+        "tab": "emojis",
+        "tab_label": "Emojis & 7TV-Uploader",
+        "keywords": ["emoji", "7tv", "betterttv", "bttv", "steal", "stehlen", "kopieren", "emote", "hochladen"],
+        "answer": (
+            "✨ **Emojis von Discord, 7TV & BetterTTV kopieren:**\n"
+            "• **In Discord:** Nutze `/steal <Discord-Emoji oder 7TV/BTTV-Link> [name]` oder `/7tv <Link oder Suchbegriff>` (z. B. `/7tv KEKW`).\n"
+            "• **Im Dashboard:** Öffne links **Emojis** – dort kannst du Links direkt hochladen oder live auf **7TV suchen** und Emotes mit 1 Klick hinzufügen.\n"
+            "*(Der Bot braucht dafür die Berechtigung „Emojis verwalten“.)*"
+        ),
+    },
+    {
+        "tab": "utilities",
+        "tab_label": "Hilfsprogramme & Spotify-Rolle",
+        "keywords": ["spotify", "wetter", "weather", "google", "lock", "unlock", "sperren", "entsperren", "clear", "nachrichten löschen", "hilfsprogramm", "presence"],
+        "answer": (
+            "🛠️ **Hilfsprogramme & Spotify-Rolle:**\n"
+            "• **🎵 Spotify-Rolle:** Öffne links **Hilfsprogramme**, wähle eine Rolle und aktiviere den Schalter – Mitglieder erhalten sie automatisch beim Spotify-Hören! *(Im Discord Developer Portal muss dafür „Presence Intent“ aktiv sein.)*\n"
+            "• **Slash-Befehle:** `/lock` & `/unlock` (Kanal sperren/entsperren, auch direkt im Dashboard), `/clear <1-100> [benutzer]` (Nachrichten löschen), `/google <suche>` und `/wetter <ort>`."
+        ),
+    },
+    {
+        "tab": "afk",
+        "tab_label": "Befehlsübersicht & Musik",
+        "keywords": ["musik", "music", "play", "soundcloud", "youtube", "lied", "song", "sprachkanal", "voice", "skip", "queue", "volume"],
+        "answer": (
+            "🎵 **Musik-Bot nutzen:**\n"
+            "1. Tritt zuerst einem **Sprachkanal** bei.\n"
+            "2. Tippe `/play <SoundCloud-Link, YouTube-Link oder Suchbegriff>`.\n"
+            "3. Weitere Befehle: `/skip`, `/pause`, `/resume`, `/queue`, `/volume <1-100>` und `/stop` (plus interaktive Steuer-Buttons direkt unter dem Song!).\n"
+            "*(Hinweis: Bei YouTube-Bot-Sperren auf Hosting-IPs funktionieren SoundCloud-Links zuverlässig.)*"
+        ),
+    },
+    {
+        "tab": "stats",
+        "tab_label": "Statistikkanäle (Server Stats)",
+        "keywords": ["server stats", "statistik", "mitgliederzähler", "members", "zähler", "serverstats"],
+        "answer": (
+            "📊 **Server Stats (z. B. `# members-112`) einrichten:**\n"
+            "• **1-Klick-Setup:** Tippe `/serverstats-setup` in Discord ODER öffne im Dashboard **Statistikkanäle** und klicke auf **„📊 Kategorie & Kanäle automatisch erstellen“**.\n"
+            "• Der Bot aktualisiert Mitglieder, Bots, Kanäle & Boosts danach automatisch!"
+        ),
+    },
+    {
+        "tab": "tempvoice",
+        "tab_label": "Temporäre Sprachkanäle",
+        "keywords": ["temp", "temporär", "sprachkanal", "join to create", "tempvoice", "temp-voice"],
+        "answer": (
+            "🔊 **Temporäre Sprachkanäle (Join-to-Create):**\n"
+            "1. Erstelle in Discord einen Sprachkanal (z. B. `➕ Kanal erstellen`).\n"
+            "2. Wähle ihn im Dashboard unter **Temporäre Kanäle** aus, lege Vorlage (`🔊 {user}s Kanal`) & Nutzerlimit fest und aktiviere ihn.\n"
+            "Sobald jemand beitritt, erstellt der Bot einen eigenen Kanal und löscht ihn wieder, wenn er leer ist!"
+        ),
+    },
+    {
+        "tab": "levels",
+        "tab_label": "Ebenen & Bestenliste",
+        "keywords": ["level", "ebene", "xp", "rang", "rank", "bestenliste", "leaderboard", "mitglied der woche"],
+        "answer": (
+            "🏆 **Level-System & Bestenliste:**\n"
+            "• Aktiviere es unter **Ebenen (Level-System)**, lege XP pro Nachricht & automatische **Level-Rollen-Belohnungen** fest.\n"
+            "• Befehle: `/rank` (eigenes Level), `/leaderboard` (Top 10) und `/mitglied-der-woche`."
+        ),
+    },
+    {
+        "tab": "automod",
+        "tab_label": "Auto-Mod & Schutz",
+        "keywords": ["automod", "auto-mod", "honeypot", "spam", "warn", "verwarn", "wortfilter", "caps", "links block"],
+        "answer": (
+            "🛡️ **Schutz & Moderation:**\n"
+            "• **Auto-Mod:** Sperrt verbotene Wörter, Links und CAPS-Spam.\n"
+            "• **Honeypot-Spamschutz:** Richtet einen Köder-Kanal gegen Spam-Bots ein (Timeout/Kick/Ban).\n"
+            "• **Warnsystem:** `/warn`, `/warnings` und `/clearwarns` inkl. automatischer Strafen ab X Verwarnungen."
+        ),
+    },
+    {
+        "tab": "giveaway",
+        "tab_label": "Giveaways & Erinnerungen",
+        "keywords": ["giveaway", "gewinnspiel", "erinnerung", "remind", "afk", "vorschlag", "suggestion", "umfrage", "poll"],
+        "answer": (
+            "🎉 **Giveaways, Erinnerungen, Umfragen & Vorschläge:**\n"
+            "• **Giveaways:** Direkt im Dashboard starten (neustart-fest mit automatischer Auslosung).\n"
+            "• **Erinnerungen:** Geplante Server-Nachrichten im Dashboard oder persönlich via `/remind`.\n"
+            "• **Vorschlagsbox:** Nutzer senden Ideen per `/vorschlag`, Mods/Admins stellen den Status per Button oder `/vorschlag-status` auf *Offen / Angenommen / Geschlossen*."
+        ),
+    },
+    {
+        "tab": "settings",
+        "tab_label": "Einstellungen & Personalizer",
+        "keywords": ["sprache", "language", "englisch", "deutsch", "zeitzone", "timezone", "farbe", "personalizer", "spitzname", "nickname", "status"],
+        "answer": (
+            "⚙️ **Sprache, Zeitzone & Bot Personalizer:**\n"
+            "• Unter **Einstellungen** wählst du aus **10 Sprachen**, deiner Zeitzone und der Standard-Embed-Farbe (mit Live-Vorschau).\n"
+            "• Unter **Bot Personalizer** kannst du den Server-Spitznamen und die Akzentfarbe des Bots anpassen."
+        ),
+    },
+    {
+        "tab": "support",
+        "tab_label": "Support & App-Download",
+        "keywords": ["app", "download", "handy", "pc", "qr", "install", "update", "aktualisieren", "fehler", "bug", "hilfe", "support", "kontakt", "datenschutz", "nutzungsbedingungen"],
+        "answer": (
+            "📱 **App, Updates & persönlicher Support:**\n"
+            "• **App für PC & Handy:** Klicke oben rechts auf **„App installieren“** (inkl. QR-Code fürs Handy).\n"
+            "• **Updates:** Klicke oben rechts auf **„🔄 Nach Update suchen“** (Bot-Betreiber aktualisieren damit direkt von GitHub).\n"
+            f"• **Persönliche Hilfe / Bug melden:** Komm auf unseren Support-Discord und öffne dort ein Ticket: {SUPPORT_SERVER_URL}"
+        ),
+    },
+    {
+        "tab": "afk",
+        "tab_label": "Alle Befehle",
+        "keywords": ["befehl", "befehle", "command", "commands", "funktionen", "was kann", "übersicht", "help"],
+        "answer": (
+            "📋 **Wichtigste Befehle des Morgens-Bots:**\n"
+            "• **🎵 Musik:** `/play`, `/skip`, `/pause`, `/resume`, `/queue`, `/volume`, `/stop`\n"
+            "• **🛠️ Hilfsprogramme:** `/steal`, `/7tv`, `/lock`, `/unlock`, `/clear`, `/google`, `/wetter`, `/ask`\n"
+            "• **🏆 Community:** `/rank`, `/leaderboard`, `/mitglied-der-woche`, `/vorschlag`, `/invites`, `/freegames`\n"
+            "• **🛡️ Mod & Tools:** `/warn`, `/warnings`, `/clearwarns`, `/remind`, `/afk`, `/serverstats-setup`, `/invite`, `/help`"
+        ),
+    },
+]
+
+
+def _check_ai_rate_limit(client_key: str, max_per_min: int = 15) -> bool:
+    now = time.time()
+    dq = ai_help_rate_limits.setdefault(client_key, deque(maxlen=max_per_min + 2))
+    while dq and (now - dq[0]) > 60:
+        dq.popleft()
+    if len(dq) >= max_per_min:
+        return False
+    dq.append(now)
+    return True
+
+
+def _match_bot_kb(question: str):
+    q_low = str(question or "").strip().lower()
+    if re.fullmatch(r"(hi|hey|hallo|moin|servus|hello|yo|guten tag|guten abend|na)[!?. ]*", q_low):
+        return (
+            "👋 Hey! Ich bin der **Morgens-Bot KI-Assistent**.\n"
+            "Frag mich einfach alles rund um den Bot – z. B. wie du das **Ticketsystem**, **Reaktionsrollen**, **Server Stats**, **7TV-Emojis**, die **Spotify-Rolle** oder den **Twitch Chatbot** einrichtest!",
+            None,
+            None,
+        )
+
+    best_score = 0
+    best_entry = None
+    second_entry = None
+    second_score = 0
+    for entry in BOT_AI_KB:
+        score = 0
+        for kw in entry["keywords"]:
+            if kw in q_low:
+                score += 3 if len(kw) >= 6 else 2
+        if score > best_score:
+            second_score, second_entry = best_score, best_entry
+            best_score, best_entry = score, entry
+        elif score > second_score:
+            second_score, second_entry = score, entry
+
+    if best_entry and best_score >= 2:
+        ans = best_entry["answer"]
+        if second_entry and second_score >= 3 and second_entry is not best_entry and len(ans) < 500:
+            ans = f"{ans}\n\n{second_entry['answer']}"
+        return ans, best_entry.get("tab"), best_entry.get("tab_label")
+
+    return (
+        "🤔 Dazu habe ich in meiner Schnellhilfe leider keinen direkten Treffer gefunden.\n"
+        "Du kannst mich z. B. fragen zu: **Einrichtung**, **Tickets**, **Reaktionsrollen**, **Musik (`/play`)**, **Twitch Chatbot & Watchtime**, **Gratis-Spielen**, **7TV-Emojis (`/steal`, `/7tv`)**, **Spotify-Rolle**, **Kanal sperren (`/lock`)**, **Wetter (`/wetter`)** oder **Befehlen**.\n\n"
+        f"Für persönliche Hilfe oder Bug-Meldungen öffne gerne ein Ticket auf unserem Support-Discord: {SUPPORT_SERVER_URL}",
+        "support",
+        "Support & Ticket",
+    )
+
+
+async def answer_bot_help_question(question: str, history=None, client_key: str = "global"):
+    q_clean = str(question or "").strip()[:450]
+    if not q_clean:
+        return {"answer": "Bitte stell mir eine kurze Frage zum Bot!", "mode": "kb", "suggested_tab": None, "suggested_tab_label": None}
+    if not _check_ai_rate_limit(client_key):
+        return {"error": "Zu viele Fragen in kurzer Zeit – bitte warte ein paar Sekunden."}
+
+    # Passenden Dashboard-Tab immer lokal erkennen (für 1-Klick-Sprungbutton)
+    kb_answer, kb_tab, kb_tab_label = _match_bot_kb(q_clean)
+
+    # 1) Optional: Echte Google Gemini KI nutzen, falls vom Bot-Betreiber hinterlegt
+    gemini_key = str(os.environ.get("GEMINI_API_KEY") or get_config().get("gemini_api_key") or "").strip()
+    if gemini_key:
+        contents = []
+        if isinstance(history, list):
+            for h in history[-4:]:
+                if not isinstance(h, dict):
+                    continue
+                role = "model" if h.get("role") in ("assistant", "model", "bot") else "user"
+                txt = str(h.get("text") or "").strip()[:400]
+                if txt:
+                    contents.append({"role": role, "parts": [{"text": txt}]})
+        contents.append({"role": "user", "parts": [{"text": q_clean}]})
+
+        payload = {
+            "system_instruction": {"parts": [{"text": BOT_AI_SYSTEM_PROMPT}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 450},
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={quote(gemini_key)}",
+                    json=payload,
+                    headers={"Content-Type": "application/json"},
+                    timeout=aiohttp.ClientTimeout(total=14),
+                ) as resp:
+                    if resp.status == 200:
+                        gdata = await resp.json()
+                        cands = gdata.get("candidates") or []
+                        if cands:
+                            parts = ((cands[0].get("content") or {}).get("parts")) or []
+                            ai_txt = "".join(str(p.get("text") or "") for p in parts).strip()
+                            if ai_txt:
+                                return {
+                                    "answer": ai_txt[:1800],
+                                    "mode": "gemini",
+                                    "suggested_tab": kb_tab,
+                                    "suggested_tab_label": kb_tab_label,
+                                }
+        except Exception as e:
+            print(f"⚠️ Gemini KI-Hilfe Fallback aktiv: {str(e)[:100]}")
+
+    # 2) Sofort einsatzbereite eingebaute Bot-Hilfe-KI (100 % kostenlos, kein API-Key nötig)
+    return {
+        "answer": kb_answer,
+        "mode": "kb",
+        "suggested_tab": kb_tab,
+        "suggested_tab_label": kb_tab_label,
+    }
+
+
+@bot.tree.command(name="ask", description="Frage den KI-Assistenten alles rund um den Bot & seine Funktionen")
+@app_commands.describe(frage="Deine Frage zum Bot (z. B. Wie richte ich das Ticketsystem ein?)")
+async def slash_ask(interaction: discord.Interaction, frage: str):
+    await interaction.response.defer(ephemeral=True)
+    res = await answer_bot_help_question(frage, client_key=f"dc:{interaction.user.id}")
+    if res.get("error"):
+        await interaction.followup.send(f"⏳ {res['error']}", ephemeral=True)
+        return
+    mode_lbl = "Gemini KI-Assistent" if res.get("mode") == "gemini" else "Morgens-Bot KI-Hilfe"
+    embed = discord.Embed(
+        title="🤖 Bot-Hilfe KI-Assistent",
+        description=res.get("answer", ""),
+        color=get_guild_embed_color(interaction.guild.id if interaction.guild else None),
+    )
+    embed.set_footer(text=f"{mode_lbl} • Frage: {frage[:80]}")
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Support-Discord", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL, emoji="🎧"))
+    await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 
 
 @bot.tree.command(name="freegames", description="Zeigt alle aktuell kostenlosen Spiele (0 € / 100 % Rabatt) auf Epic, Steam, GOG & mehr")
@@ -6838,6 +7206,7 @@ async def handle_bot_info(request):
             "owner_ids": sorted(bot_owner_ids),
             "bot_presence": get_bot_presence_config(),
             "presence_intent_active": bool(intents.presences),
+            "has_gemini_api_key": bool(str(os.environ.get("GEMINI_API_KEY") or get_config().get("gemini_api_key") or "").strip()),
         }
     )
 
@@ -6902,6 +7271,43 @@ async def handle_bot_check_update(request):
         "bot_version": BOT_VERSION,
         "boot_id": BOT_BOOT_ID,
     })
+
+
+async def handle_save_gemini_key(request):
+    """Nur für den Bot-Besitzer: Speichert optional einen Google Gemini API-Key für den KI-Hilfe-Chatbot."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf den KI API-Key speichern."}, status=403)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    raw_key = str(data.get("gemini_api_key") or "").strip()[:200]
+    async with config_lock:
+        cfg = dict(get_config())
+        if raw_key:
+            cfg["gemini_api_key"] = raw_key
+        else:
+            cfg.pop("gemini_api_key", None)
+        if not save_config(cfg):
+            return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True, "has_gemini_api_key": bool(raw_key)})
+
+
+async def handle_ai_assistant(request):
+    """Beantwortet Nutzerfragen zum Bot im Dashboard-KI-Chat (mit Rate-Limit, ohne Login-Zwang)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    question = str(data.get("question") or "").strip()
+    history = data.get("history") if isinstance(data.get("history"), list) else []
+    client_ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote or "anon"
+    res = await answer_bot_help_question(question, history=history, client_key=f"web:{client_ip}")
+    if res.get("error"):
+        return json_response({"error": res["error"]}, status=429)
+    return json_response(res)
 
 
 async def handle_guild_data(request):
@@ -8935,6 +9341,10 @@ async def start_api_server():
     # Twitch Chatbot Routen (pro Server isoliert)
     app.router.add_route("POST", "/api/bot/check-update", handle_bot_check_update)
     app.router.add_route("OPTIONS", "/api/bot/check-update", handle_bot_check_update)
+    app.router.add_route("POST", "/api/bot/gemini-key", handle_save_gemini_key)
+    app.router.add_route("OPTIONS", "/api/bot/gemini-key", handle_save_gemini_key)
+    app.router.add_route("POST", "/api/ai-assistant", handle_ai_assistant)
+    app.router.add_route("OPTIONS", "/api/ai-assistant", handle_ai_assistant)
     app.router.add_route("POST", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("OPTIONS", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("GET", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)

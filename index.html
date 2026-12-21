@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.20.1">
+  <meta name="dashboard-version" content="2.21.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -875,6 +875,124 @@
       padding: 4px 8px;
       font-size: 0.82rem;
     }
+
+    /* Schwebender KI-Hilfe-Chatbot */
+    .ai-chat-fab {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 950;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(165, 180, 252, 0.45);
+      background: linear-gradient(135deg, #5865F2, #9146FF);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(88, 101, 242, 0.45);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .ai-chat-fab:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 32px rgba(145, 70, 255, 0.55);
+    }
+    .ai-chat-panel {
+      position: fixed;
+      right: 22px;
+      bottom: 82px;
+      width: 390px;
+      max-width: calc(100vw - 24px);
+      height: 540px;
+      max-height: calc(100vh - 110px);
+      background: #141621;
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 960;
+    }
+    .ai-chat-panel.open {
+      display: flex;
+    }
+    .ai-chat-header {
+      padding: 14px 16px;
+      background: linear-gradient(135deg, rgba(88, 101, 242, 0.28), rgba(145, 70, 255, 0.24));
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .ai-chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ai-msg {
+      max-width: 88%;
+      padding: 10px 13px;
+      border-radius: 12px;
+      font-size: 0.87rem;
+      line-height: 1.5;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .ai-msg.bot {
+      align-self: flex-start;
+      background: #1e2233;
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+    .ai-msg.user {
+      align-self: flex-end;
+      background: var(--primary);
+      color: #fff;
+    }
+    .ai-chat-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 0 14px 10px;
+    }
+    .ai-chip {
+      background: #1b1f2f;
+      border: 1px solid var(--border-color);
+      color: #c7d2fe;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .ai-chip:hover {
+      background: rgba(88, 101, 242, 0.28);
+      color: #fff;
+    }
+    .ai-chat-input-row {
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #10121a;
+      border-top: 1px solid var(--border-color);
+    }
+    .ai-chat-input-row input {
+      flex: 1;
+      padding: 9px 12px;
+      font-size: 0.86rem;
+    }
+    @media (max-width: 640px) {
+      .ai-chat-fab { right: 14px; bottom: 14px; padding: 11px 15px; }
+      .ai-chat-panel { right: 12px; bottom: 72px; width: calc(100vw - 24px); }
+    }
   </style>
 </head>
 <body>
@@ -1334,9 +1452,22 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.20.1</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.21.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
+              </div>
+
+              <div class="form-group" style="margin-top: 14px; margin-bottom: 0; padding-top: 14px; border-top: 1px solid var(--border-color);">
+                <label style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span>🤖 KI-Hilfe-Chatbot: Google Gemini API-Key (Optional)</span>
+                  <span id="ownerGeminiKeyBadge" class="status-badge disconnected" style="font-size: 0.72rem;">Eingebaute Smart-KI aktiv</span>
+                </label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <input type="password" id="botOwnerGeminiKeyInput" placeholder="Optional: AIza... (leer + Speichern = nur eingebaute Smart-KI)" style="flex: 1; min-width: 220px;">
+                  <button type="button" class="btn btn-primary" onclick="saveBotGeminiKey()">💾 KI-Key speichern</button>
+                </div>
+                <small style="color: var(--text-muted);">Der KI-Assistent (<code>/ask</code> &amp; Dashboard-Chat) funktioniert bereits <strong>100 % kostenlos ohne Key</strong>! Mit einem kostenlosen Key von <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color: #93c5fd;">aistudio.google.com/apikey</a> antwortet zusätzlich Google Gemini KI noch freier.</small>
+                <span id="botOwnerGeminiStatus" style="font-size: 0.85rem;"></span>
               </div>
             </div>
           </details>
@@ -2406,6 +2537,9 @@
             </a>
             <button class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="copySupportInviteLink()">
               <i class="fa-solid fa-copy"></i> Einladungslink kopieren
+            </button>
+            <button class="btn" style="background: linear-gradient(135deg, #5865F2, #9146FF); color: #fff;" onclick="toggleAiHelpChat(true)">
+              <i class="fa-solid fa-robot"></i> KI-Assistent sofort fragen
             </button>
             <a href="./terms.html" target="_blank" rel="noopener noreferrer" class="btn" style="background: #181b26; color: var(--text-muted); border: 1px solid var(--border-color);">
               📜 Nutzungsbedingungen
@@ -3841,6 +3975,49 @@
     </button>
   </div>
 
+  <!-- Schwebender KI-Hilfe-Chatbot (für Fragen rund um den Bot) -->
+  <button type="button" id="aiChatFab" class="ai-chat-fab" onclick="toggleAiHelpChat()" title="KI-Hilfe-Assistent öffnen">
+    <i class="fa-solid fa-robot"></i>
+    <span>KI-Hilfe</span>
+  </button>
+
+  <div id="aiChatPanel" class="ai-chat-panel" role="dialog" aria-label="Morgens-Bot KI-Hilfe">
+    <div class="ai-chat-header">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div style="width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #5865F2, #9146FF); display: flex; align-items: center; justify-content: center; color: #fff;">
+          <i class="fa-solid fa-robot"></i>
+        </div>
+        <div>
+          <div style="font-weight: 700; font-size: 0.94rem; color: #fff;">Bot-Hilfe KI-Assistent</div>
+          <div id="aiChatModeLabel" style="font-size: 0.74rem; color: #a5b4fc;">🟢 Sofort bereit • Auch via /ask in Discord</div>
+        </div>
+      </div>
+      <button type="button" class="update-toast-close" onclick="toggleAiHelpChat(false)" title="Schließen">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div id="aiChatMessages" class="ai-chat-messages">
+      <div class="ai-msg bot">👋 Hey! Ich bin dein <strong>Morgens-Bot KI-Assistent</strong>. Frag mich einfach alles zur Einrichtung, zu Befehlen, zum Twitch Chatbot, Ticketsystem, 7TV-Emojis oder zur Spotify-Rolle!</div>
+    </div>
+
+    <div class="ai-chat-chips" id="aiChatChips">
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich den Bot auf meinem Server ein?')">🚀 Bot einrichten</button>
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich das Ticketsystem mit Support-Rollen ein?')">🎫 Ticketsystem</button>
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Warum werden Reaktionsrollen nicht vergeben?')">🎭 Rollen-Problem</button>
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie verbinde ich den Twitch Chatbot?')">🟣 Twitch Chatbot</button>
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie lade ich 7TV Emojis hoch?')">✨ 7TV Emojis</button>
+      <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Welche Befehle gibt es?')">📋 Alle Befehle</button>
+    </div>
+
+    <div class="ai-chat-input-row">
+      <input type="text" id="aiChatInput" maxlength="400" placeholder="Stell eine Frage zum Bot..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendAiHelpQuestion();}">
+      <button type="button" id="aiChatSendBtn" class="btn btn-primary" style="padding: 8px 14px;" onclick="sendAiHelpQuestion()">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </div>
+  </div>
+
   <script>
     let currentConfig = {
       bot_token: "DEIN_BOT_TOKEN",
@@ -5161,6 +5338,22 @@
             spBadge.textContent = '⚠️ Presence Intent im Discord Developer Portal aktivieren';
           }
         }
+        const gemBadge = document.getElementById('ownerGeminiKeyBadge');
+        const aiModeLbl = document.getElementById('aiChatModeLabel');
+        if (gemBadge) {
+          if (info.has_gemini_api_key) {
+            gemBadge.className = 'status-badge connected';
+            gemBadge.textContent = '✨ Google Gemini KI aktiv';
+          } else {
+            gemBadge.className = 'status-badge disconnected';
+            gemBadge.textContent = '🤖 Eingebaute Smart-KI aktiv';
+          }
+        }
+        if (aiModeLbl) {
+          aiModeLbl.textContent = info.has_gemini_api_key
+            ? '✨ Google Gemini KI aktiv • Auch via /ask in Discord'
+            : '🟢 Smart-Hilfe-KI bereit • Auch via /ask in Discord';
+        }
         updatePersonalizerPreview();
         badge.className = 'status-badge connected';
         badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
@@ -5540,6 +5733,129 @@
       saveSimpleModule('/api/afk/save', {
         enabled: document.getElementById('afkEnabled').checked
       }, 'afkSaveStatus', '✅ AFK-Einstellung gespeichert!');
+    }
+
+    // --- KI-HILFE-CHATBOT (DASHBOARD) ---
+    let aiChatHistory = [];
+    let aiChatBusy = false;
+
+    function toggleAiHelpChat(forceOpen) {
+      const panel = document.getElementById('aiChatPanel');
+      if (!panel) return;
+      const shouldOpen = (forceOpen !== undefined) ? Boolean(forceOpen) : !panel.classList.contains('open');
+      panel.classList.toggle('open', shouldOpen);
+      if (shouldOpen) {
+        setTimeout(() => document.getElementById('aiChatInput')?.focus(), 80);
+      }
+    }
+
+    function formatAiTextSafe(rawText) {
+      const esc = String(rawText || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      return esc
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code style="background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px;">$1</code>')
+        .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color: #93c5fd; text-decoration: underline;">$1</a>');
+    }
+
+    function appendAiHelpMessage(role, text, suggestedTab, suggestedTabLabel) {
+      const box = document.getElementById('aiChatMessages');
+      if (!box) return null;
+      const msg = document.createElement('div');
+      msg.className = `ai-msg ${role === 'user' ? 'user' : 'bot'}`;
+      if (role === 'user') {
+        msg.textContent = text;
+      } else {
+        msg.innerHTML = formatAiTextSafe(text);
+        if (suggestedTab && suggestedTabLabel) {
+          const jumpWrap = document.createElement('div');
+          jumpWrap.style.marginTop = '8px';
+          const jumpBtn = document.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'btn';
+          jumpBtn.style.cssText = 'padding: 5px 10px; font-size: 0.78rem; background: rgba(88,101,242,0.22); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.45);';
+          jumpBtn.textContent = `👉 Direkt zu „${suggestedTabLabel}“`;
+          jumpBtn.onclick = () => {
+            if (suggestedTab === 'social') {
+              openSocialTab('game_updates');
+            } else {
+              switchTab(suggestedTab);
+            }
+          };
+          jumpWrap.appendChild(jumpBtn);
+          msg.appendChild(jumpWrap);
+        }
+      }
+      box.appendChild(msg);
+      box.scrollTop = box.scrollHeight;
+      return msg;
+    }
+
+    async function sendAiHelpQuestion(presetQuestion) {
+      if (aiChatBusy) return;
+      const inp = document.getElementById('aiChatInput');
+      const sendBtn = document.getElementById('aiChatSendBtn');
+      const q = (presetQuestion !== undefined ? String(presetQuestion) : (inp?.value || '')).trim();
+      if (!q) return;
+
+      if (inp && presetQuestion === undefined) inp.value = "";
+      appendAiHelpMessage('user', q);
+      const typingEl = appendAiHelpMessage('bot', '💭 Denke nach...');
+      aiChatBusy = true;
+      if (sendBtn) sendBtn.disabled = true;
+
+      try {
+        const resp = await fetch(`${getApiBase()}/api/ai-assistant`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, history: aiChatHistory.slice(-4) })
+        });
+        const data = await resp.json();
+        if (typingEl) typingEl.remove();
+        if (!resp.ok) {
+          appendAiHelpMessage('bot', `⚠️ ${data.error || 'KI-Antwort konnte gerade nicht geladen werden.'}`);
+        } else {
+          const ans = data.answer || "Ich konnte leider keine Antwort finden.";
+          appendAiHelpMessage('bot', ans, data.suggested_tab, data.suggested_tab_label);
+          aiChatHistory.push({ role: 'user', text: q }, { role: 'assistant', text: ans });
+          if (aiChatHistory.length > 8) aiChatHistory = aiChatHistory.slice(-8);
+        }
+      } catch (e) {
+        if (typingEl) typingEl.remove();
+        appendAiHelpMessage('bot', '⚠️ Bot-API aktuell nicht erreichbar. Du kannst jederzeit ein Ticket auf unserem Support-Discord öffnen: https://discord.gg/M2EQRjjmaH');
+      } finally {
+        aiChatBusy = false;
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    }
+
+    async function saveBotGeminiKey() {
+      const inp = document.getElementById('botOwnerGeminiKeyInput');
+      const st = document.getElementById('botOwnerGeminiStatus');
+      const rawKey = inp ? inp.value.trim() : "";
+      if (st) { st.textContent = "Speichere..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/bot/gemini-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gemini_api_key: rawKey })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        const data = await resp.json();
+        if (inp) inp.value = "";
+        if (st) {
+          st.textContent = data.has_gemini_api_key
+            ? "✅ Google Gemini KI-Key gespeichert – echte Gemini KI ist jetzt aktiv!"
+            : "✅ KI-Key entfernt – eingebaute Smart-KI ist aktiv.";
+          st.style.color = "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 5000);
+        }
+        loadBotInfo();
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
     }
 
     function saveUtilitiesSettings() {
