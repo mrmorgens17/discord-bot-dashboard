@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.14.4">
+  <meta name="dashboard-version" content="2.15.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -2930,78 +2930,122 @@
         </div>
       </div>
 
-      <!-- 3. TWITCH CHATBOT: MODULE -->
+      <!-- 3. TWITCH CHATBOT: MODULE (BEARBEITBAR + BIBLIOTHEK + EIGENE MODULE) -->
       <div id="tab-tc-modules" class="tab-pane" style="display: none;">
-        <div class="card">
+        <!-- EINGEBAUTE MODULE MIT INLINE-EDITOR -->
+        <div class="card" style="margin-bottom: 20px;">
           <div class="card-title">
-            <span><i class="fa-solid fa-cubes" style="color: var(--twitch);"></i> Eingebaute Twitch-Module</span>
+            <span><i class="fa-solid fa-cubes" style="color: var(--twitch);"></i> Eingebaute Twitch-Module (alle bearbeitbar)</span>
+            <span class="status-badge connected" id="tcBuiltinCountBadge">12 Module</span>
           </div>
           <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
-            Aktiviere oder deaktiviere fertige Standard-Befehle für deinen Twitch-Chat mit einem Klick.
+            Aktiviere fertige Standard-Module oder klicke auf <strong>✏️ Bearbeiten</strong>, um Antwort-Texte, Cooldowns, Berechtigungen, Würfel-Seiten oder 8-Ball-Antworten nach deinem Geschmack anzupassen!
           </p>
 
-          <div class="toggle-row">
-            <div>
-              <strong>⏱️ Stream-Uptime (<code>!uptime</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Zeigt Zuschauern an, wie lange der Stream bereits läuft.</div>
-            </div>
-            <input type="checkbox" id="tcModUptime" checked>
-          </div>
+          <div id="tcBuiltinModulesContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
 
-          <div class="toggle-row">
-            <div>
-              <strong>📢 Shoutout (<code>!so @name</code> / <code>!shoutout</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Moderatoren können andere Streamer direkt mit Twitch-Link verlinken.</div>
-            </div>
-            <input type="checkbox" id="tcModShoutout" checked>
-          </div>
-
-          <div class="toggle-row">
-            <div>
-              <strong>🎱 Magische 8-Ball (<code>!8ball &lt;Frage&gt;</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Beantwortet lustige Ja/Nein-Fragen im Chat.</div>
-            </div>
-            <input type="checkbox" id="tcModEightball" checked>
-          </div>
-
-          <div class="toggle-row">
-            <div>
-              <strong>🎲 Würfel (<code>!dice</code> / <code>!würfel</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Würfelt eine Zufallszahl zwischen 1 und 6.</div>
-            </div>
-            <input type="checkbox" id="tcModDice" checked>
-          </div>
-
-          <div class="toggle-row">
-            <div>
-              <strong>👀 Lurk-Befehl (<code>!lurk</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Bedankt sich freundlich bei Zuschauern, die im Hintergrund zuschauen.</div>
-            </div>
-            <input type="checkbox" id="tcModLurk" checked>
-          </div>
-
-          <div class="toggle-row">
-            <div>
-              <strong>📋 Befehlsliste (<code>!commands</code> / <code>!befehle</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Postet alle aktiven Befehle und Zähler im Twitch-Chat.</div>
-            </div>
-            <input type="checkbox" id="tcModCommandsList" checked>
-          </div>
-
-          <div class="toggle-row">
-            <div>
-              <strong>💬 Zitate-System (<code>!zitat</code> / <code>!quote</code>)</strong>
-              <div style="font-size: 0.82rem; color: var(--text-muted);">Zufällige Zitate abrufen und per <code>!zitat add ...</code> speichern.</div>
-            </div>
-            <input type="checkbox" id="tcModQuotes" checked>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap;">
             <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchModules()">
-              💾 Module speichern
+              💾 Alle Modul-Einstellungen speichern
+            </button>
+            <button class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="resetBuiltinModuleTexts()">
+              ↺ Standardtexte wiederherstellen
             </button>
             <span id="tcModSaveStatus" style="font-size: 0.9rem;"></span>
           </div>
+        </div>
+
+        <!-- MODUL-BIBLIOTHEK (1-KLICK-VORLAGEN) -->
+        <div class="card" style="margin-bottom: 20px; border-color: rgba(145, 70, 255, 0.45);">
+          <div class="card-title" style="flex-wrap: wrap; gap: 10px;">
+            <span><i class="fa-solid fa-book-open" style="color: var(--twitch);"></i> Modul-Bibliothek (1-Klick-Vorlagen)</span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button class="btn" id="tcLibFilterAll" style="padding: 5px 10px; font-size: 0.78rem; background: var(--twitch); color: #fff;" onclick="filterTwitchModuleLibrary('all')">Alle</button>
+              <button class="btn" id="tcLibFilterFun" style="padding: 5px 10px; font-size: 0.78rem; background: #23283a; color: #fff;" onclick="filterTwitchModuleLibrary('Fun')">🎉 Fun</button>
+              <button class="btn" id="tcLibFilterCommunity" style="padding: 5px 10px; font-size: 0.78rem; background: #23283a; color: #fff;" onclick="filterTwitchModuleLibrary('Community')">💜 Community</button>
+              <button class="btn" id="tcLibFilterStream" style="padding: 5px 10px; font-size: 0.78rem; background: #23283a; color: #fff;" onclick="filterTwitchModuleLibrary('Stream')">🎮 Stream &amp; Info</button>
+            </div>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+            Wähle fertige Module aus der Bibliothek aus – sie werden sofort zu deinen Modulen hinzugefügt und können danach frei bearbeitet werden!
+          </p>
+          <div id="tcModuleLibraryGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;"></div>
+        </div>
+
+        <!-- EIGENE MODULE ERSTELLEN & VERWALTEN -->
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-puzzle-piece" style="color: var(--success);"></i> Eigene &amp; hinzugefügte Module</span>
+            <span id="tcCustomModEditBadge" class="status-badge disconnected" style="display: none;">✏️ Bearbeitungsmodus</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+            Erstelle eigene Module mit mehreren Alias-Befehlen, Cooldown und <strong>Zufalls-Antworten</strong> (schreibe einfach mehrere Zeilen – der Bot wählt zufällig eine aus!). Platzhalter: <code>{user}</code>, <code>{touser}</code>, <code>{channel}</code>, <code>{args}</code>, <code>{random:1-100}</code>, <code>{uptime}</code>.
+          </p>
+
+          <input type="hidden" id="tcCustomModEditId" value="">
+          <div class="form-group" style="display: grid; grid-template-columns: 80px 1.4fr 1fr; gap: 10px;">
+            <div>
+              <label>Emoji</label>
+              <input type="text" id="tcCustomModIcon" value="🧩" maxlength="8" style="text-align: center;">
+            </div>
+            <div>
+              <label>Modul-Name</label>
+              <input type="text" id="tcCustomModName" placeholder="z. B. Hype-Check">
+            </div>
+            <div>
+              <label>Kategorie</label>
+              <select id="tcCustomModCategory">
+                <option value="Fun">🎉 Fun</option>
+                <option value="Community">💜 Community</option>
+                <option value="Stream">🎮 Stream &amp; Info</option>
+                <option value="Eigenes Modul">🧩 Eigenes Modul</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1.5fr 1fr 110px; gap: 10px;">
+            <div>
+              <label>Auslöser / Befehle (ohne !, kommagetrennt)</label>
+              <input type="text" id="tcCustomModTriggers" placeholder="z. B. hype, party">
+            </div>
+            <div>
+              <label>Berechtigung</label>
+              <select id="tcCustomModLevel">
+                <option value="everyone">Alle Zuschauer</option>
+                <option value="vip_sub">Nur VIPs &amp; Subscriber</option>
+                <option value="mod">Nur Moderatoren</option>
+                <option value="broadcaster">Nur Streamer</option>
+              </select>
+            </div>
+            <div>
+              <label>Cooldown (s)</label>
+              <input type="number" id="tcCustomModCooldown" min="0" max="600" value="10">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Kurze Beschreibung (für dich im Dashboard)</label>
+            <input type="text" id="tcCustomModDesc" placeholder="z. B. Misst das aktuelle Hype-Level im Chat">
+          </div>
+
+          <div class="form-group">
+            <label>Antwort(en) – 1 Antwort pro Zeile (bei mehreren Zeilen wählt der Bot zufällig aus!)</label>
+            <textarea id="tcCustomModResponses" rows="3" placeholder="🔥 @{user} startet den Hype-Train! Hype-Level: {random:60-100}%!&#10;🚀 MAXIMUM HYPE bei {channel}! ({random:80-100}%)"></textarea>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px;">
+            <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveCustomModuleForm()">
+              <i class="fa-solid fa-plus"></i> <span id="tcCustomModSubmitLabel">Modul hinzufügen &amp; speichern</span>
+            </button>
+            <button class="btn" id="tcCustomModCancelBtn" style="display: none; background: #23283a; color: #fff;" onclick="cancelEditCustomModule()">
+              Abbrechen
+            </button>
+            <span id="tcCustomModSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+          <label>Deine hinzugefügten Module</label>
+          <div id="tcCustomModulesList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
         </div>
       </div>
 
@@ -5289,7 +5333,12 @@
       tcState.counters = Array.isArray(tc.counters) ? tc.counters : [];
       tcState.banned_words = Array.isArray(tc.banned_words) ? tc.banned_words : [];
       tcState.quotes = Array.isArray(tc.quotes) ? tc.quotes : [];
-      tcState.modules = Object.assign({ uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true }, tc.modules || {});
+      tcState.modules = Object.assign({
+        uptime: true, shoutout: true, eightball: true, dice: true, lurk: true,
+        commands_list: true, quotes_enabled: true, coin: true, love: true, hug: true, slots: true, followage: true
+      }, tc.modules || {});
+      tcState.module_configs = mergeBuiltinModuleConfigs(tc.module_configs);
+      tcState.custom_modules = Array.isArray(tc.custom_modules) ? tc.custom_modules : [];
       tcState.spam_filter = Object.assign({ block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" }, tc.spam_filter || {});
       tcState.runtime = tc.runtime || tcState.runtime || {};
 
@@ -5319,14 +5368,10 @@
           : 'Klicke rechts auf „Mit Twitch verbinden“, um deinen Twitch-Chatbot automatisch zu verknüpfen.';
       }
 
-      // Module
-      setChk('tcModUptime', tcState.modules.uptime);
-      setChk('tcModShoutout', tcState.modules.shoutout);
-      setChk('tcModEightball', tcState.modules.eightball);
-      setChk('tcModDice', tcState.modules.dice);
-      setChk('tcModLurk', tcState.modules.lurk);
-      setChk('tcModCommandsList', tcState.modules.commands_list);
-      setChk('tcModQuotes', tcState.modules.quotes_enabled);
+      // Module (Eingebaut + Bibliothek + Eigene)
+      renderBuiltinTwitchModules();
+      renderTwitchModuleLibrary();
+      renderTwitchCustomModules();
 
       // Spamfilter
       setChk('tcSpamLinks', tcState.spam_filter.block_links);
@@ -5545,19 +5590,471 @@
       saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', '✅ Befehl entfernt!');
     }
 
-    // 3. Module
-    function saveTwitchModules() {
-      saveTwitchChatbotSection({
-        modules: {
-          uptime: document.getElementById('tcModUptime').checked,
-          shoutout: document.getElementById('tcModShoutout').checked,
-          eightball: document.getElementById('tcModEightball').checked,
-          dice: document.getElementById('tcModDice').checked,
-          lurk: document.getElementById('tcModLurk').checked,
-          commands_list: document.getElementById('tcModCommandsList').checked,
-          quotes_enabled: document.getElementById('tcModQuotes').checked
+    // 3. Module (Bearbeitbare Standard-Module + Modul-Bibliothek + Eigene Module)
+    const DEFAULT_TWITCH_8BALL = [
+      "🎱 Ja, absolut!",
+      "🎱 Sieht sehr gut aus!",
+      "🎱 Auf jeden Fall!",
+      "🎱 Frag später noch einmal...",
+      "🎱 Kann ich gerade nicht genau sagen.",
+      "🎱 Eher nicht.",
+      "🎱 Meine Quellen sagen Nein.",
+      "🎱 Sehr unwahrscheinlich!"
+    ];
+
+    const DEFAULT_BUILTIN_MODULE_CONFIGS = {
+      uptime: { online_text: "⏱️ {channel} ist seit {uptime} live!", offline_text: "⚫ {channel} ist aktuell offline.", cooldown: 10 },
+      shoutout: { response: "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜", userlevel: "mod" },
+      eightball: { response: "@{user} {answer}", answers: DEFAULT_TWITCH_8BALL.slice(), cooldown: 5 },
+      dice: { max_sides: 6, response: "🎲 @{user} würfelt eine **{roll}** (1–{max})!", cooldown: 5 },
+      lurk: { response: "👀 Danke für deinen Lurk, @{user}! Mach es dir gemütlich 💜", cooldown: 30 },
+      commands_list: { response: "📋 Aktive Befehle: {list}", cooldown: 15 },
+      quotes_enabled: { response: "💬 Zitat #{id}: „{text}“ — {author}" },
+      coin: { heads: "Kopf", tails: "Zahl", response: "🪙 @{user} wirft eine Münze: **{result}**!", cooldown: 5 },
+      love: { response: "💕 Zwischen @{user} und @{touser} besteht eine **{percent}%**-Chance auf wahre Liebe!", cooldown: 10 },
+      hug: { response: "🤗 @{user} nimmt @{touser} ganz fest in den Arm! 💜", cooldown: 10 },
+      slots: { response: "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}", win_text: "🎉 JACKPOT!!", lose_text: "Viel Glück beim nächsten Mal!", cooldown: 10 },
+      followage: { response: "📅 @{touser} folgt {channel}: {followage}", cooldown: 10 }
+    };
+
+    const BUILTIN_TWITCH_MODULES = [
+      { key: "uptime", icon: "⏱️", title: "Stream-Uptime", cmd: "!uptime", desc: "Zeigt Zuschauern an, wie lange der Stream bereits läuft.", fields: [
+        { name: "online_text", label: "Online-Nachricht ({channel}, {uptime})", type: "text" },
+        { name: "offline_text", label: "Offline-Nachricht ({channel})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "shoutout", icon: "📢", title: "Shoutout", cmd: "!so @name / !shoutout", desc: "Verlinkt andere Streamer mit einem eigenen Shoutout-Text.", fields: [
+        { name: "response", label: "Shoutout-Text ({target}, {user}, {channel})", type: "text" },
+        { name: "userlevel", label: "Wer darf es nutzen?", type: "level" }
+      ]},
+      { key: "eightball", icon: "🎱", title: "Magische 8-Ball", cmd: "!8ball <Frage>", desc: "Beantwortet lustige Ja/Nein-Fragen zufällig im Chat.", fields: [
+        { name: "response", label: "Ausgabe-Vorlage ({user}, {answer})", type: "text" },
+        { name: "answers", label: "Mögliche Antworten (1 Antwort pro Zeile)", type: "lines" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "dice", icon: "🎲", title: "Würfel", cmd: "!dice / !würfel", desc: "Würfelt eine Zufallszahl (z. B. 1–6 oder 1–20).", fields: [
+        { name: "max_sides", label: "Höchste Augenzahl (z. B. 6 oder 20)", type: "number" },
+        { name: "response", label: "Antwort-Text ({user}, {roll}, {max})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "lurk", icon: "👀", title: "Lurk-Befehl", cmd: "!lurk", desc: "Bedankt sich freundlich bei Zuschauern im Hintergrund.", fields: [
+        { name: "response", label: "Lurk-Nachricht ({user}, {channel})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "coin", icon: "🪙", title: "Münzwurf", cmd: "!coin / !münze", desc: "Wirft eine virtuelle Münze (Kopf oder Zahl).", fields: [
+        { name: "heads", label: "Text für Seite 1", type: "text" },
+        { name: "tails", label: "Text für Seite 2", type: "text" },
+        { name: "response", label: "Antwort-Text ({user}, {result})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "love", icon: "💕", title: "Liebesmeter", cmd: "!love @name", desc: "Berechnet eine zufällige Prozentzahl zwischen zwei Zuschauern.", fields: [
+        { name: "response", label: "Antwort-Text ({user}, {touser}, {percent})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "hug", icon: "🤗", title: "Umarmung", cmd: "!hug @name / !knuddel", desc: "Sendet eine freundliche virtuelle Umarmung im Chat.", fields: [
+        { name: "response", label: "Antwort-Text ({user}, {touser})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "slots", icon: "🎰", title: "Mini-Slots", cmd: "!slots", desc: "Kleines Slot-Minispiel mit 3 Symbolen & Jackpot-Nachricht.", fields: [
+        { name: "response", label: "Ausgabe ({user}, {s1}, {s2}, {s3}, {outcome})", type: "text" },
+        { name: "win_text", label: "Jackpot-Text (3 gleiche)", type: "text" },
+        { name: "lose_text", label: "Text bei keinem Treffer", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "followage", icon: "📅", title: "Followage", cmd: "!followage", desc: "Zeigt an, wie lange ein Zuschauer deinem Kanal schon folgt.", fields: [
+        { name: "response", label: "Antwort-Text ({touser}, {channel}, {followage})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "commands_list", icon: "📋", title: "Befehlsliste", cmd: "!commands / !befehle", desc: "Listet alle aktiven Befehle, Zähler & Module im Chat auf.", fields: [
+        { name: "response", label: "Vorlage ({list})", type: "text" },
+        { name: "cooldown", label: "Cooldown (Sek.)", type: "number" }
+      ]},
+      { key: "quotes_enabled", icon: "💬", title: "Zitate-System", cmd: "!zitat / !quote", desc: "Zufällige Zitate abrufen und per !zitat add ... speichern.", fields: [
+        { name: "response", label: "Ausgabe-Vorlage ({id}, {text}, {author})", type: "text" }
+      ]}
+    ];
+
+    const TWITCH_MODULE_LIBRARY = [
+      { id: "lib_hydrate", icon: "💧", name: "Trink-Erinnerung", category: "Community", triggers: ["hydrate", "wasser", "trinken"], desc: "Erinnert dich und den Chat daran, genug Wasser zu trinken!", cooldown: 30, userlevel: "everyone", responses: [
+        "💧 Hey {channel} & Chat! Kurze Erinnerung: Trinkt einen Schluck Wasser! Stay hydrated! 💙"
+      ]},
+      { id: "lib_posture", icon: "🪑", name: "Haltungscheck", category: "Community", triggers: ["posture", "rücken", "haltung"], desc: "Erinnert Streamer & Zuschauer an eine gerade Sitzhaltung.", cooldown: 30, userlevel: "everyone", responses: [
+        "🪑 HALTUNGSCHECK! Rücken gerade, Schultern locker und kurz durchatmen – danke @{user}! 💪"
+      ]},
+      { id: "lib_duel", icon: "⚔️", name: "Chat-Duell", category: "Fun", triggers: ["duel", "duell"], desc: "Lustiges Mini-Duell zwischen zwei Zuschauern mit zufälligem Ausgang.", cooldown: 10, userlevel: "everyone", responses: [
+        "⚔️ @{user} fordert @{touser} zum Duell heraus – und @{user} gewinnt mit {random:51-100} Punkten! 🏆",
+        "⚔️ @{user} fordert @{touser} heraus, stolpert aber – @{touser} gewinnt knapp! 😂",
+        "⚔️ Epischer Kampf zwischen @{user} und @{touser}! Ergebnis: Unentschieden ({random:45-55}:{random:45-55})! 🤝"
+      ]},
+      { id: "lib_vibe", icon: "🌤️", name: "Chat-Vibe-Check", category: "Fun", triggers: ["vibe", "stimmung"], desc: "Misst das aktuelle Vibe-Level eines Zuschauers in Prozent.", cooldown: 10, userlevel: "everyone", responses: [
+        "✨ Vibe-Check für @{user}: Dein aktueller Stream-Vibe liegt bei **{random:65-100}%**! 🔥",
+        "😎 @{user} bringt heute entspannte **{random:75-100}%** Chill-Vibes in den Chat! 💜"
+      ]},
+      { id: "lib_compliment", icon: "🌟", name: "Tages-Kompliment", category: "Community", triggers: ["kompliment", "ehre"], desc: "Verteilt zufällige nette Komplimente an Zuschauer.", cooldown: 10, userlevel: "everyone", responses: [
+        "🌟 @{touser}, du machst diesen Chat heute um 1000 % besser! 💜",
+        "✨ Ehre an @{touser} – richtig stabiler Mensch! 🙌",
+        "💜 Schön, dass du da bist @{touser}! Bleib genau so wie du bist!"
+      ]},
+      { id: "lib_wop", icon: "🎲", name: "Wahrheit oder Pflicht", category: "Fun", triggers: ["wop", "truth"], desc: "Gibt eine zufällige witzige Stream-Frage oder Mini-Aufgabe aus.", cooldown: 15, userlevel: "everyone", responses: [
+        "🤔 Wahrheit für @{user}: Welches Spiel hast du zuletzt viel zu lange gesuchtet?",
+        "🎯 Pflicht für @{user}: Schreib deine nächste Nachricht komplett ohne den Buchstaben 'E'!",
+        "🤔 Wahrheit für @{user}: Pizza mit oder ohne Ananas – sei ehrlich! 🍕",
+        "🎯 Pflicht für @{user}: Mach jemandem im Chat ein nettes Kompliment! 💜"
+      ]},
+      { id: "lib_specs", icon: "💻", name: "PC-Specs & Setup", category: "Stream", triggers: ["specs", "pc", "setup"], desc: "Zeigt dein PC-Setup im Chat an (Text nach dem Hinzufügen anpassen!).", cooldown: 20, userlevel: "everyone", responses: [
+        "💻 Setup von {channel}: GPU: RTX ... | CPU: ... | RAM: 32 GB | Mikrofon: ... (Passe diesen Text unter Module → Bearbeiten an!)"
+      ]},
+      { id: "lib_socials", icon: "📱", name: "Alle Socials", category: "Stream", triggers: ["socials", "links"], desc: "Gebündelte Übersicht deiner Social-Media-Kanäle.", cooldown: 20, userlevel: "everyone", responses: [
+        "📱 Folge {channel} überall: Discord • YouTube • TikTok • Instagram (Links unter Module → Bearbeiten eintragen!)"
+      ]},
+      { id: "lib_playlist", icon: "🎵", name: "Stream-Playlist", category: "Stream", triggers: ["playlist", "musik", "song"], desc: "Teilt den Link zu deiner aktuellen Stream-Musik-Playlist.", cooldown: 20, userlevel: "everyone", responses: [
+        "🎵 Unsere Stream-Playlist findest du hier: https://... (Link unter Module → Bearbeiten eintragen!)"
+      ]},
+      { id: "lib_join", icon: "🎮", name: "Mitspielen-Info", category: "Stream", triggers: ["join", "mitspielen"], desc: "Erklärt Zuschauern kurz, wie sie bei Community-Runden mitspielen können.", cooldown: 20, userlevel: "everyone", responses: [
+        "🎮 Du möchtest mitspielen, @{user}? Komm einfach auf unseren Discord-Server (!discord) – dort gibt's die Lobby-Infos!"
+      ]}
+    ];
+
+    let activeTcLibraryFilter = "all";
+    const openBuiltinEditors = new Set();
+
+    function mergeBuiltinModuleConfigs(incoming) {
+      const merged = {};
+      Object.keys(DEFAULT_BUILTIN_MODULE_CONFIGS).forEach(k => {
+        const base = DEFAULT_BUILTIN_MODULE_CONFIGS[k];
+        const copy = Object.assign({}, base);
+        if (Array.isArray(base.answers)) copy.answers = base.answers.slice();
+        if (incoming && incoming[k] && typeof incoming[k] === 'object') {
+          Object.assign(copy, incoming[k]);
+          if (Array.isArray(incoming[k].answers)) copy.answers = incoming[k].answers.slice();
         }
-      }, 'tcModSaveStatus', '✅ Module gespeichert!');
+        merged[k] = copy;
+      });
+      return merged;
+    }
+
+    function toggleBuiltinEditor(modKey) {
+      if (openBuiltinEditors.has(modKey)) openBuiltinEditors.delete(modKey);
+      else openBuiltinEditors.add(modKey);
+      const panel = document.getElementById(`tcBuiltinEdit_${modKey}`);
+      if (panel) panel.style.display = openBuiltinEditors.has(modKey) ? 'block' : 'none';
+    }
+
+    function renderBuiltinTwitchModules() {
+      const container = document.getElementById('tcBuiltinModulesContainer');
+      if (!container) return;
+      container.innerHTML = "";
+      if (!tcState.module_configs) tcState.module_configs = mergeBuiltinModuleConfigs(null);
+
+      const badge = document.getElementById('tcBuiltinCountBadge');
+      const activeCount = BUILTIN_TWITCH_MODULES.filter(m => tcState.modules[m.key] !== false).length;
+      if (badge) badge.textContent = `${activeCount}/${BUILTIN_TWITCH_MODULES.length} aktiv`;
+
+      BUILTIN_TWITCH_MODULES.forEach(mod => {
+        const isEnabled = tcState.modules[mod.key] !== false;
+        const cfg = tcState.module_configs[mod.key] || DEFAULT_BUILTIN_MODULE_CONFIGS[mod.key] || {};
+        const isOpen = openBuiltinEditors.has(mod.key);
+
+        const wrap = document.createElement('div');
+        wrap.style.cssText = "background: #12141c; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px;";
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;";
+        topRow.innerHTML = `
+          <div style="flex: 1; min-width: 200px;">
+            <strong>${mod.icon} ${escapeHtml(mod.title)} (<code>${escapeHtml(mod.cmd)}</code>)</strong>
+            <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(mod.desc)}</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.8rem; background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="toggleBuiltinEditor('${mod.key}')">
+              <i class="fa-solid fa-pen"></i> Bearbeiten
+            </button>
+            <input type="checkbox" id="tcModChk_${mod.key}" ${isEnabled ? 'checked' : ''} style="width: 20px; height: 20px; accent-color: var(--twitch); cursor: pointer;">
+          </div>
+        `;
+        wrap.appendChild(topRow);
+
+        const editPanel = document.createElement('div');
+        editPanel.id = `tcBuiltinEdit_${mod.key}`;
+        editPanel.style.cssText = `display: ${isOpen ? 'block' : 'none'}; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color);`;
+
+        mod.fields.forEach(f => {
+          const fg = document.createElement('div');
+          fg.className = 'form-group';
+          fg.style.marginBottom = '10px';
+          const lbl = document.createElement('label');
+          lbl.textContent = f.label;
+          fg.appendChild(lbl);
+
+          const fieldId = `tcModCfg_${mod.key}_${f.name}`;
+          if (f.type === 'lines') {
+            const ta = document.createElement('textarea');
+            ta.id = fieldId;
+            ta.rows = 4;
+            ta.value = Array.isArray(cfg[f.name]) ? cfg[f.name].join('\n') : '';
+            fg.appendChild(ta);
+          } else if (f.type === 'level') {
+            const sel = document.createElement('select');
+            sel.id = fieldId;
+            sel.innerHTML = `
+              <option value="everyone">Alle Zuschauer</option>
+              <option value="vip_sub">Nur VIPs &amp; Subscriber</option>
+              <option value="mod">Nur Moderatoren</option>
+              <option value="broadcaster">Nur Streamer</option>
+            `;
+            sel.value = cfg[f.name] || 'mod';
+            fg.appendChild(sel);
+          } else if (f.type === 'number') {
+            const inp = document.createElement('input');
+            inp.type = 'number';
+            inp.id = fieldId;
+            inp.min = f.name === 'max_sides' ? '2' : '0';
+            inp.max = f.name === 'max_sides' ? '1000' : '600';
+            inp.style.maxWidth = '150px';
+            inp.value = cfg[f.name] ?? 0;
+            fg.appendChild(inp);
+          } else {
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.id = fieldId;
+            inp.value = cfg[f.name] ?? '';
+            fg.appendChild(inp);
+          }
+          editPanel.appendChild(fg);
+        });
+
+        wrap.appendChild(editPanel);
+        container.appendChild(wrap);
+      });
+    }
+
+    function saveTwitchModules() {
+      const modulesPayload = {};
+      const configsPayload = {};
+      BUILTIN_TWITCH_MODULES.forEach(mod => {
+        const chk = document.getElementById(`tcModChk_${mod.key}`);
+        modulesPayload[mod.key] = chk ? chk.checked : true;
+        const cObj = {};
+        mod.fields.forEach(f => {
+          const el = document.getElementById(`tcModCfg_${mod.key}_${f.name}`);
+          if (!el) return;
+          if (f.type === 'lines') {
+            cObj[f.name] = el.value.split('\n').map(s => s.trim()).filter(Boolean);
+          } else if (f.type === 'number') {
+            cObj[f.name] = parseInt(el.value, 10) || 0;
+          } else {
+            cObj[f.name] = el.value.trim();
+          }
+        });
+        configsPayload[mod.key] = cObj;
+      });
+      saveTwitchChatbotSection({ modules: modulesPayload, module_configs: configsPayload }, 'tcModSaveStatus', '✅ Alle Module & Texte gespeichert!');
+    }
+
+    function resetBuiltinModuleTexts() {
+      if (!confirm("Möchtest du alle Antwort-Texte der eingebauten Module auf Standard zurücksetzen?")) return;
+      tcState.module_configs = mergeBuiltinModuleConfigs(null);
+      renderBuiltinTwitchModules();
+      saveTwitchModules();
+    }
+
+    function filterTwitchModuleLibrary(cat) {
+      activeTcLibraryFilter = cat;
+      const btnMap = { all: 'tcLibFilterAll', Fun: 'tcLibFilterFun', Community: 'tcLibFilterCommunity', Stream: 'tcLibFilterStream' };
+      Object.entries(btnMap).forEach(([k, id]) => {
+        const b = document.getElementById(id);
+        if (b) b.style.background = (k === cat) ? 'var(--twitch)' : '#23283a';
+      });
+      renderTwitchModuleLibrary();
+    }
+
+    function renderTwitchModuleLibrary() {
+      const grid = document.getElementById('tcModuleLibraryGrid');
+      if (!grid) return;
+      grid.innerHTML = "";
+      const pfx = tcState.prefix || "!";
+      const addedIds = new Set((tcState.custom_modules || []).map(m => m.id));
+      const list = activeTcLibraryFilter === "all"
+        ? TWITCH_MODULE_LIBRARY
+        : TWITCH_MODULE_LIBRARY.filter(item => item.category === activeTcLibraryFilter);
+
+      list.forEach(item => {
+        const isAdded = addedIds.has(item.id);
+        const card = document.createElement('div');
+        card.className = 'status-box';
+        card.style.cssText = "flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; justify-content: space-between;";
+        const trigText = item.triggers.map(t => `${pfx}${t}`).join(' / ');
+        card.innerHTML = `
+          <div style="width: 100%;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+              <strong>${item.icon} ${escapeHtml(item.name)}</strong>
+              <span class="status-badge connected" style="font-size: 0.7rem;">${escapeHtml(item.category)}</span>
+            </div>
+            <div style="font-size: 0.78rem; color: #b78aff; margin-bottom: 4px;"><code>${escapeHtml(trigText)}</code></div>
+            <div style="font-size: 0.81rem; color: var(--text-muted); line-height: 1.4;">${escapeHtml(item.desc)}</div>
+          </div>
+          <div style="width: 100%; display: flex; gap: 6px; margin-top: 4px;">
+            ${isAdded
+              ? `<button class="btn" style="flex: 1; padding: 6px 10px; font-size: 0.8rem; background: rgba(35,165,90,0.18); color: #4ade80; border: 1px solid var(--success);" onclick="editCustomModuleById('${item.id}')"><i class="fa-solid fa-pen"></i> Hinzugefügt • Bearbeiten</button>`
+              : `<button class="btn" style="flex: 1; padding: 6px 10px; font-size: 0.8rem; background: var(--twitch); color: #fff;" onclick="installLibraryModule('${item.id}')"><i class="fa-solid fa-plus"></i> Hinzufügen</button>`
+            }
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function installLibraryModule(libId) {
+      const preset = TWITCH_MODULE_LIBRARY.find(x => x.id === libId);
+      if (!preset) return;
+      const existing = (tcState.custom_modules || []).filter(m => m.id !== libId);
+      existing.push({
+        id: preset.id,
+        name: preset.name,
+        icon: preset.icon,
+        description: preset.desc,
+        category: preset.category,
+        triggers: preset.triggers.slice(),
+        responses: preset.responses.slice(),
+        cooldown: preset.cooldown,
+        userlevel: preset.userlevel,
+        enabled: true
+      });
+      saveTwitchChatbotSection({ custom_modules: existing }, 'tcCustomModSaveStatus', `✅ Modul „${preset.name}“ hinzugefügt!`);
+    }
+
+    function renderTwitchCustomModules() {
+      const box = document.getElementById('tcCustomModulesList');
+      if (!box) return;
+      box.innerHTML = "";
+      const list = tcState.custom_modules || [];
+      const pfx = tcState.prefix || "!";
+      const lvlNames = { everyone: "Alle", vip_sub: "VIP/Sub", mod: "Mods", broadcaster: "Streamer" };
+      if (!list.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine eigenen oder Bibliotheks-Module hinzugefügt. Klicke oben in der Modul-Bibliothek auf „Hinzufügen“ oder erstelle ein eigenes!</span>';
+        return;
+      }
+      list.forEach((cm, idx) => {
+        const div = document.createElement('div');
+        div.className = 'status-box';
+        div.style.gap = '10px';
+        const trigStr = (cm.triggers || []).map(t => `${pfx}${t}`).join(', ');
+        const respCount = (cm.responses || []).length;
+        div.innerHTML = `
+          <div style="overflow: hidden; flex: 1;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <strong style="color: #fff;"></strong>
+              <code style="color: #b78aff;"></code>
+              <span class="status-badge connected" style="font-size: 0.72rem;">${lvlNames[cm.userlevel] || 'Alle'}</span>
+              <span class="status-badge disconnected" style="font-size: 0.72rem;">${cm.cooldown || 0}s CD • ${respCount} Antw.</span>
+            </div>
+            <div class="cm-preview-txt" style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; word-break: break-word;"></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <input type="checkbox" ${cm.enabled !== false ? 'checked' : ''} title="Aktivieren / Deaktivieren" style="width: 19px; height: 19px; accent-color: var(--twitch); cursor: pointer;" onchange="toggleCustomModuleEnabled(${idx}, this.checked)">
+            <button class="btn" style="padding: 5px 9px; font-size: 0.8rem; background: #23283a; color: #fff;" title="Bearbeiten" onclick="editCustomModule(${idx})"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger" style="padding: 5px 9px; font-size: 0.8rem;" title="Löschen" onclick="removeCustomModule(${idx})"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        `;
+        div.querySelector('strong').textContent = `${cm.icon || '🧩'} ${cm.name || 'Modul'}`;
+        div.querySelector('code').textContent = trigStr;
+        div.querySelector('.cm-preview-txt').textContent = cm.description || (cm.responses && cm.responses[0]) || "";
+        box.appendChild(div);
+      });
+    }
+
+    function editCustomModule(idx) {
+      const cm = (tcState.custom_modules || [])[idx];
+      if (!cm) return;
+      document.getElementById('tcCustomModEditId').value = cm.id || "";
+      document.getElementById('tcCustomModIcon').value = cm.icon || "🧩";
+      document.getElementById('tcCustomModName').value = cm.name || "";
+      document.getElementById('tcCustomModCategory').value = cm.category || "Eigenes Modul";
+      document.getElementById('tcCustomModTriggers').value = (cm.triggers || []).join(", ");
+      document.getElementById('tcCustomModLevel').value = cm.userlevel || "everyone";
+      document.getElementById('tcCustomModCooldown').value = cm.cooldown ?? 10;
+      document.getElementById('tcCustomModDesc').value = cm.description || "";
+      document.getElementById('tcCustomModResponses').value = (cm.responses || []).join("\n");
+      document.getElementById('tcCustomModSubmitLabel').textContent = "Änderungen speichern";
+      document.getElementById('tcCustomModCancelBtn').style.display = "inline-flex";
+      document.getElementById('tcCustomModEditBadge').style.display = "inline-block";
+      document.getElementById('tcCustomModName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function editCustomModuleById(id) {
+      const idx = (tcState.custom_modules || []).findIndex(m => m.id === id);
+      if (idx >= 0) editCustomModule(idx);
+    }
+
+    function cancelEditCustomModule() {
+      document.getElementById('tcCustomModEditId').value = "";
+      document.getElementById('tcCustomModIcon').value = "🧩";
+      document.getElementById('tcCustomModName').value = "";
+      document.getElementById('tcCustomModTriggers').value = "";
+      document.getElementById('tcCustomModDesc').value = "";
+      document.getElementById('tcCustomModResponses').value = "";
+      document.getElementById('tcCustomModCooldown').value = 10;
+      document.getElementById('tcCustomModLevel').value = "everyone";
+      document.getElementById('tcCustomModSubmitLabel').textContent = "Modul hinzufügen & speichern";
+      document.getElementById('tcCustomModCancelBtn').style.display = "none";
+      document.getElementById('tcCustomModEditBadge').style.display = "none";
+    }
+
+    function saveCustomModuleForm() {
+      const editId = document.getElementById('tcCustomModEditId').value.trim();
+      const icon = document.getElementById('tcCustomModIcon').value.trim() || "🧩";
+      const name = document.getElementById('tcCustomModName').value.trim();
+      const category = document.getElementById('tcCustomModCategory').value;
+      const triggers = document.getElementById('tcCustomModTriggers').value
+        .split(',')
+        .map(s => s.trim().toLowerCase().replace(/^!+/, "").replace(/\s+/g, ""))
+        .filter(Boolean);
+      const userlevel = document.getElementById('tcCustomModLevel').value;
+      const cooldown = Math.max(0, parseInt(document.getElementById('tcCustomModCooldown').value, 10) || 0);
+      const description = document.getElementById('tcCustomModDesc').value.trim();
+      const responses = document.getElementById('tcCustomModResponses').value
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      if (!triggers.length) return alert("Bitte gib mindestens einen Auslöser-Befehl ein (z. B. hype).");
+      if (!responses.length) return alert("Bitte gib mindestens eine Antwort-Zeile ein.");
+
+      const next = (tcState.custom_modules || []).slice();
+      const entry = {
+        id: editId || `cmod_${Date.now()}`,
+        name: name || triggers[0],
+        icon,
+        description,
+        category,
+        triggers,
+        responses,
+        cooldown,
+        userlevel,
+        enabled: true
+      };
+      const existingIdx = editId ? next.findIndex(m => m.id === editId) : -1;
+      if (existingIdx >= 0) {
+        entry.enabled = next[existingIdx].enabled !== false;
+        next[existingIdx] = entry;
+      } else {
+        next.push(entry);
+      }
+
+      cancelEditCustomModule();
+      saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', existingIdx >= 0 ? '✅ Modul aktualisiert!' : '✅ Neues Modul gespeichert!');
+    }
+
+    function toggleCustomModuleEnabled(idx, isChecked) {
+      const next = (tcState.custom_modules || []).map((m, i) => i === idx ? Object.assign({}, m, { enabled: Boolean(isChecked) }) : m);
+      saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', isChecked ? '✅ Modul aktiviert!' : '⏸️ Modul pausiert!');
+    }
+
+    function removeCustomModule(idx) {
+      const next = (tcState.custom_modules || []).slice();
+      next.splice(idx, 1);
+      cancelEditCustomModule();
+      saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', '🗑️ Modul gelöscht!');
     }
 
     // 4. Timer
@@ -5957,6 +6454,7 @@
       renderBadWords();
       renderReactionRoles();
       renderTwitchMonitors();
+      resetTwitchChatbotState();
       updateTwitchPreview();
       updateWelcomePreview();
       updateTicketPreview();

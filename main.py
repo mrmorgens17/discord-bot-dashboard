@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.14.4"
+BOT_VERSION = "2.15.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -182,6 +182,7 @@ MAX_TWITCH_CHATBOT_TIMERS = 25
 MAX_TWITCH_CHATBOT_COUNTERS = 40
 MAX_TWITCH_CHATBOT_QUOTES = 200
 MAX_TWITCH_CHATBOT_BANNED_WORDS = 150
+MAX_TWITCH_CUSTOM_MODULES = 50
 
 UPTIME_UNIT_SECONDS = {
     "second": 1,
@@ -504,7 +505,14 @@ def default_twitch_chatbot_config():
             "lurk": True,
             "commands_list": True,
             "quotes_enabled": True,
+            "coin": True,
+            "love": True,
+            "hug": True,
+            "slots": True,
+            "followage": True,
         },
+        "module_configs": default_twitch_module_configs(),
+        "custom_modules": [],
         "timers": [],
         "counters": [],
         "spam_filter": {
@@ -523,6 +531,77 @@ def default_twitch_chatbot_config():
     }
 
 
+TWITCH_8BALL_ANSWERS = [
+    "🎱 Ja, absolut!",
+    "🎱 Sieht sehr gut aus!",
+    "🎱 Auf jeden Fall!",
+    "🎱 Frag später noch einmal...",
+    "🎱 Kann ich gerade nicht genau sagen.",
+    "🎱 Eher nicht.",
+    "🎱 Meine Quellen sagen Nein.",
+    "🎱 Sehr unwahrscheinlich!",
+]
+
+
+def default_twitch_module_configs():
+    return {
+        "uptime": {
+            "online_text": "⏱️ {channel} ist seit {uptime} live!",
+            "offline_text": "⚫ {channel} ist aktuell offline.",
+            "cooldown": 10,
+        },
+        "shoutout": {
+            "response": "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜",
+            "userlevel": "mod",
+        },
+        "eightball": {
+            "response": "@{user} {answer}",
+            "answers": list(TWITCH_8BALL_ANSWERS),
+            "cooldown": 5,
+        },
+        "dice": {
+            "max_sides": 6,
+            "response": "🎲 @{user} würfelt eine **{roll}** (1–{max})!",
+            "cooldown": 5,
+        },
+        "lurk": {
+            "response": "👀 Danke für deinen Lurk, @{user}! Mach es dir gemütlich 💜",
+            "cooldown": 30,
+        },
+        "commands_list": {
+            "response": "📋 Aktive Befehle: {list}",
+            "cooldown": 15,
+        },
+        "quotes_enabled": {
+            "response": "💬 Zitat #{id}: „{text}“ — {author}",
+        },
+        "coin": {
+            "heads": "Kopf",
+            "tails": "Zahl",
+            "response": "🪙 @{user} wirft eine Münze: **{result}**!",
+            "cooldown": 5,
+        },
+        "love": {
+            "response": "💕 Zwischen @{user} und @{touser} besteht eine **{percent}%**-Chance auf wahre Liebe!",
+            "cooldown": 10,
+        },
+        "hug": {
+            "response": "🤗 @{user} nimmt @{touser} ganz fest in den Arm! 💜",
+            "cooldown": 10,
+        },
+        "slots": {
+            "response": "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}",
+            "win_text": "🎉 JACKPOT!!",
+            "lose_text": "Viel Glück beim nächsten Mal!",
+            "cooldown": 10,
+        },
+        "followage": {
+            "response": "📅 @{touser} folgt {channel}: {followage}",
+            "cooldown": 10,
+        },
+    }
+
+
 def get_guild_twitch_chatbot_config(guild_id):
     g_cfg = get_guild_config(guild_id)
     raw = g_cfg.get("twitch_chatbot")
@@ -533,6 +612,14 @@ def get_guild_twitch_chatbot_config(guild_id):
             m = default_twitch_chatbot_config()["modules"]
             m.update(raw["modules"])
             merged["modules"] = m
+        mc_defaults = default_twitch_module_configs()
+        if isinstance(raw.get("module_configs"), dict):
+            for mk, mv in raw["module_configs"].items():
+                if mk in mc_defaults and isinstance(mv, dict):
+                    mc_defaults[mk].update(mv)
+        merged["module_configs"] = mc_defaults
+        if not isinstance(merged.get("custom_modules"), list):
+            merged["custom_modules"] = []
         if isinstance(raw.get("spam_filter"), dict):
             sf = default_twitch_chatbot_config()["spam_filter"]
             sf.update(raw["spam_filter"])
@@ -3428,16 +3515,6 @@ async def before_twitch_check():
 
 
 # --- LIVE TWITCH IRC CHATBOT ENGINE (REINES AIOHTTP WEBSOCKET, PRO SERVER ISOLIERT) ---
-TWITCH_8BALL_ANSWERS = [
-    "🎱 Ja, absolut!",
-    "🎱 Sieht sehr gut aus!",
-    "🎱 Auf jeden Fall!",
-    "🎱 Frag später noch einmal...",
-    "🎱 Kann ich gerade nicht genau sagen.",
-    "🎱 Eher nicht.",
-    "🎱 Meine Quellen sagen Nein.",
-    "🎱 Sehr unwahrscheinlich!",
-]
 
 
 def _parse_irc_tags(tag_str: str) -> dict:
@@ -3571,6 +3648,39 @@ class TwitchChatbotWorker:
         except Exception:
             pass
         return "unbekannt"
+
+    async def _fetch_followage_text(self, target_user: str) -> str:
+        if not self.channel or not target_user:
+            return "unbekannt"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://decapi.me/twitch/followage/{self.channel}/{quote(target_user.lower())}",
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as resp:
+                    if resp.status == 200:
+                        return (await resp.text()).strip()
+        except Exception:
+            pass
+        return "konnte nicht abgerufen werden"
+
+    async def _render_twitch_template(self, template: str, display_name: str, touser: str, args_text: str) -> str:
+        out = str(template or "")
+        if "{uptime}" in out:
+            up_val = await self._fetch_uptime_text()
+            out = out.replace("{uptime}", up_val)
+        out = re.sub(
+            r"\{random:(\d+)-(\d+)\}",
+            lambda m: str(random.randint(min(int(m.group(1)), int(m.group(2))), max(int(m.group(1)), int(m.group(2))))),
+            out,
+        )
+        return (
+            out.replace("{user}", display_name)
+            .replace("{touser}", touser)
+            .replace("{target}", touser)
+            .replace("{channel}", self.channel)
+            .replace("{args}", args_text)
+        )
 
     async def _run_loop(self):
         backoff = 5
@@ -3910,54 +4020,148 @@ class TwitchChatbotWorker:
             if not picked:
                 picked = random.choice(quotes)
             self.commands_handled += 1
-            await self.send_chat(f"💬 Zitat #{picked.get('id', '?')}: „{picked.get('text', '')}“ — {picked.get('author', self.channel)}")
+            q_tpl = (cfg.get("module_configs") or {}).get("quotes_enabled", {}).get("response") or "💬 Zitat #{id}: „{text}“ — {author}"
+            await self.send_chat(
+                q_tpl.replace("{id}", str(picked.get("id", "?")))
+                .replace("{text}", str(picked.get("text", "")))
+                .replace("{author}", str(picked.get("author", self.channel)))
+            )
             return
 
-        # 6) Eingebaute Module
+        # 6) Eingebaute & bearbeitbare Module
+        mc = cfg.get("module_configs") or default_twitch_module_configs()
+
         if cmd == "uptime" and modules.get("uptime", True):
-            if now - self.command_cooldowns.get("mod:uptime", 0) < 10:
+            u_cfg = mc.get("uptime", {})
+            u_cd = max(0, parse_int(u_cfg.get("cooldown", 10)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:uptime", 0)) < u_cd:
                 return
             self.command_cooldowns["mod:uptime"] = now
             up = await self._fetch_uptime_text()
             self.commands_handled += 1
             if "offline" in up.lower():
-                await self.send_chat(f"⚫ {self.channel} ist aktuell offline.")
+                tpl = u_cfg.get("offline_text") or "⚫ {channel} ist aktuell offline."
+                await self.send_chat(tpl.replace("{channel}", self.channel).replace("{user}", display_name))
             else:
-                await self.send_chat(f"⏱️ {self.channel} ist seit {up} live!")
+                tpl = u_cfg.get("online_text") or "⏱️ {channel} ist seit {uptime} live!"
+                await self.send_chat(tpl.replace("{channel}", self.channel).replace("{uptime}", up).replace("{user}", display_name))
             return
 
-        if cmd in ("so", "shoutout") and modules.get("shoutout", True) and user_level >= 2 and args:
-            target = args[0].lstrip("@")
-            self.commands_handled += 1
-            await self.send_chat(f"📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜")
-            return
+        if cmd in ("so", "shoutout") and modules.get("shoutout", True) and args:
+            so_cfg = mc.get("shoutout", {})
+            req_so = _required_level_num(so_cfg.get("userlevel", "mod"))
+            if user_level >= req_so:
+                target = args[0].lstrip("@")
+                tpl = so_cfg.get("response") or "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜"
+                self.commands_handled += 1
+                await self.send_chat(tpl.replace("{target}", target).replace("{touser}", target).replace("{user}", display_name).replace("{channel}", self.channel))
+                return
 
         if cmd == "8ball" and modules.get("eightball", True):
-            if now - self.command_cooldowns.get("mod:8ball", 0) < 5:
+            eb_cfg = mc.get("eightball", {})
+            eb_cd = max(0, parse_int(eb_cfg.get("cooldown", 5)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:8ball", 0)) < eb_cd:
                 return
             self.command_cooldowns["mod:8ball"] = now
+            pool = eb_cfg.get("answers") if isinstance(eb_cfg.get("answers"), list) and eb_cfg.get("answers") else TWITCH_8BALL_ANSWERS
+            ans = random.choice(pool)
+            tpl = eb_cfg.get("response") or "@{user} {answer}"
             self.commands_handled += 1
-            await self.send_chat(f"@{display_name} {random.choice(TWITCH_8BALL_ANSWERS)}")
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{answer}", str(ans)).replace("{channel}", self.channel))
             return
 
         if cmd in ("dice", "würfel", "wuerfel") and modules.get("dice", True):
-            if now - self.command_cooldowns.get("mod:dice", 0) < 5:
+            d_cfg = mc.get("dice", {})
+            d_cd = max(0, parse_int(d_cfg.get("cooldown", 5)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:dice", 0)) < d_cd:
                 return
             self.command_cooldowns["mod:dice"] = now
+            max_sides = max(2, min(1000, parse_int(d_cfg.get("max_sides", 6)) or 6))
+            roll = random.randint(1, max_sides)
+            tpl = d_cfg.get("response") or "🎲 @{user} würfelt eine **{roll}** (1–{max})!"
             self.commands_handled += 1
-            await self.send_chat(f"🎲 @{display_name} würfelt eine **{random.randint(1, 6)}**!")
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{roll}", str(roll)).replace("{max}", str(max_sides)))
             return
 
         if cmd == "lurk" and modules.get("lurk", True):
-            if now - self.command_cooldowns.get(f"mod:lurk:{username}", 0) < 30:
+            l_cfg = mc.get("lurk", {})
+            l_cd = max(0, parse_int(l_cfg.get("cooldown", 30)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get(f"mod:lurk:{username}", 0)) < l_cd:
                 return
             self.command_cooldowns[f"mod:lurk:{username}"] = now
+            tpl = l_cfg.get("response") or "👀 Danke für deinen Lurk, @{user}! Mach es dir gemütlich 💜"
             self.commands_handled += 1
-            await self.send_chat(f"👀 Danke für deinen Lurk, @{display_name}! Mach es dir gemütlich 💜")
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{channel}", self.channel))
+            return
+
+        if cmd in ("coin", "münze", "muenze", "flip") and modules.get("coin", True):
+            c_cfg = mc.get("coin", {})
+            c_cd = max(0, parse_int(c_cfg.get("cooldown", 5)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:coin", 0)) < c_cd:
+                return
+            self.command_cooldowns["mod:coin"] = now
+            res = random.choice([c_cfg.get("heads") or "Kopf", c_cfg.get("tails") or "Zahl"])
+            tpl = c_cfg.get("response") or "🪙 @{user} wirft eine Münze: **{result}**!"
+            self.commands_handled += 1
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{result}", str(res)))
+            return
+
+        if cmd == "love" and modules.get("love", True):
+            lv_cfg = mc.get("love", {})
+            lv_cd = max(0, parse_int(lv_cfg.get("cooldown", 10)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:love", 0)) < lv_cd:
+                return
+            self.command_cooldowns["mod:love"] = now
+            pct = random.randint(0, 100)
+            tpl = lv_cfg.get("response") or "💕 Zwischen @{user} und @{touser} besteht eine **{percent}%**-Chance auf wahre Liebe!"
+            self.commands_handled += 1
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{touser}", touser).replace("{percent}", str(pct)))
+            return
+
+        if cmd in ("hug", "knuddel", "umarmung") and modules.get("hug", True):
+            h_cfg = mc.get("hug", {})
+            h_cd = max(0, parse_int(h_cfg.get("cooldown", 10)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:hug", 0)) < h_cd:
+                return
+            self.command_cooldowns["mod:hug"] = now
+            tpl = h_cfg.get("response") or "🤗 @{user} nimmt @{touser} ganz fest in den Arm! 💜"
+            self.commands_handled += 1
+            await self.send_chat(tpl.replace("{user}", display_name).replace("{touser}", touser).replace("{channel}", self.channel))
+            return
+
+        if cmd in ("slots", "slot") and modules.get("slots", True):
+            sl_cfg = mc.get("slots", {})
+            sl_cd = max(0, parse_int(sl_cfg.get("cooldown", 10)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:slots", 0)) < sl_cd:
+                return
+            self.command_cooldowns["mod:slots"] = now
+            icons = ["🍒", "🍋", "🔔", "💎", "7️⃣", "💜"]
+            s1, s2, s3 = random.choice(icons), random.choice(icons), random.choice(icons)
+            outcome = (sl_cfg.get("win_text") or "🎉 JACKPOT!!") if (s1 == s2 == s3) else (sl_cfg.get("lose_text") or "Viel Glück beim nächsten Mal!")
+            tpl = sl_cfg.get("response") or "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}"
+            self.commands_handled += 1
+            await self.send_chat(
+                tpl.replace("{user}", display_name).replace("{s1}", s1).replace("{s2}", s2).replace("{s3}", s3).replace("{outcome}", outcome)
+            )
+            return
+
+        if cmd == "followage" and modules.get("followage", True):
+            fa_cfg = mc.get("followage", {})
+            fa_cd = max(0, parse_int(fa_cfg.get("cooldown", 10)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get(f"mod:fa:{username}", 0)) < fa_cd:
+                return
+            self.command_cooldowns[f"mod:fa:{username}"] = now
+            fa_target = args[0].lstrip("@") if args else display_name
+            fa_text = await self._fetch_followage_text(fa_target)
+            tpl = fa_cfg.get("response") or "📅 @{touser} folgt {channel}: {followage}"
+            self.commands_handled += 1
+            await self.send_chat(tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel).replace("{followage}", fa_text))
             return
 
         if cmd in ("commands", "befehle") and modules.get("commands_list", True):
-            if now - self.command_cooldowns.get("mod:commands", 0) < 15:
+            cl_cfg = mc.get("commands_list", {})
+            cl_cd = max(0, parse_int(cl_cfg.get("cooldown", 15)) or 0)
+            if user_level < 2 and (now - self.command_cooldowns.get("mod:commands", 0)) < cl_cd:
                 return
             self.command_cooldowns["mod:commands"] = now
             names = [
@@ -3966,14 +4170,47 @@ class TwitchChatbotWorker:
                 if isinstance(c, dict) and c.get("enabled", True) and c.get("trigger")
             ]
             names += [f"{prefix}{c.get('name')}" for c in counters if isinstance(c, dict) and c.get("name")]
-            if modules.get("uptime"):
-                names.append(f"{prefix}uptime")
-            if modules.get("lurk"):
-                names.append(f"{prefix}lurk")
-            if modules.get("quotes_enabled"):
-                names.append(f"{prefix}zitat")
+            for cm in cfg.get("custom_modules", []):
+                if isinstance(cm, dict) and cm.get("enabled", True) and cm.get("triggers"):
+                    first_t = str(cm["triggers"][0]).strip()
+                    if first_t:
+                        names.append(f"{prefix}{first_t}")
+            builtin_cmds = [
+                ("uptime", "uptime"), ("lurk", "lurk"), ("quotes_enabled", "zitat"),
+                ("eightball", "8ball"), ("dice", "dice"), ("coin", "coin"),
+                ("love", "love"), ("hug", "hug"), ("slots", "slots"), ("followage", "followage"),
+            ]
+            for mod_key, cmd_lbl in builtin_cmds:
+                if modules.get(mod_key):
+                    names.append(f"{prefix}{cmd_lbl}")
+            tpl = cl_cfg.get("response") or "📋 Aktive Befehle: {list}"
             self.commands_handled += 1
-            await self.send_chat("📋 Aktive Befehle: " + (", ".join(names[:25]) or "Keine"))
+            await self.send_chat(tpl.replace("{list}", ", ".join(names[:30]) or "Keine"))
+            return
+
+        # 6b) Eigene Module & Modul-Bibliothek (custom_modules)
+        for cm in cfg.get("custom_modules", []):
+            if not isinstance(cm, dict) or not cm.get("enabled", True):
+                continue
+            trigs = [str(x).strip().lower().lstrip("!") for x in (cm.get("triggers") or []) if str(x).strip()]
+            if cmd not in trigs:
+                continue
+            req_lvl = _required_level_num(cm.get("userlevel", "everyone"))
+            if user_level < req_lvl:
+                return
+            cm_cd = max(0, parse_int(cm.get("cooldown", 10)) or 0)
+            cd_key = f"cmod:{cm.get('id') or trigs[0]}"
+            if user_level < 2 and cm_cd > 0 and (now - self.command_cooldowns.get(cd_key, 0)) < cm_cd:
+                return
+            self.command_cooldowns[cd_key] = now
+
+            responses = [str(r).strip() for r in (cm.get("responses") or []) if str(r).strip()]
+            if not responses:
+                return
+            chosen = random.choice(responses)
+            rendered = await self._render_twitch_template(chosen, display_name, touser, args_text)
+            self.commands_handled += 1
+            await self.send_chat(rendered)
             return
 
         # 7) Benutzerdefinierte Twitch Chat-Befehle
@@ -6494,10 +6731,81 @@ async def handle_save_twitch_chatbot(request):
 
     if "modules" in data and isinstance(data["modules"], dict):
         m = current.get("modules", default_twitch_chatbot_config()["modules"])
-        for k in ("uptime", "shoutout", "eightball", "dice", "lurk", "commands_list", "quotes_enabled"):
+        all_mod_keys = (
+            "uptime", "shoutout", "eightball", "dice", "lurk", "commands_list",
+            "quotes_enabled", "coin", "love", "hug", "slots", "followage",
+        )
+        for k in all_mod_keys:
             if k in data["modules"]:
                 m[k] = bool(data["modules"][k])
         current["modules"] = m
+
+    if "module_configs" in data and isinstance(data["module_configs"], dict):
+        mc = current.get("module_configs") or default_twitch_module_configs()
+        defaults = default_twitch_module_configs()
+        for mk, mv in data["module_configs"].items():
+            if mk not in defaults or not isinstance(mv, dict):
+                continue
+            entry = dict(mc.get(mk, defaults[mk]))
+            for fk, fv in mv.items():
+                if fk not in defaults[mk]:
+                    continue
+                if fk == "cooldown":
+                    entry[fk] = max(0, min(600, parse_int(fv) or 0))
+                elif fk == "max_sides":
+                    entry[fk] = max(2, min(1000, parse_int(fv) or 6))
+                elif fk == "userlevel":
+                    ul = str(fv or "mod").lower()
+                    entry[fk] = ul if ul in ("everyone", "vip_sub", "mod", "broadcaster") else "mod"
+                elif fk == "answers":
+                    if isinstance(fv, list):
+                        clean_ans = [str(a).strip()[:200] for a in fv if str(a).strip()][:30]
+                        if clean_ans:
+                            entry[fk] = clean_ans
+                else:
+                    entry[fk] = str(fv or "").strip()[:350]
+            mc[mk] = entry
+        current["module_configs"] = mc
+
+    if "custom_modules" in data and isinstance(data["custom_modules"], list):
+        if len(data["custom_modules"]) > MAX_TWITCH_CUSTOM_MODULES:
+            return json_response({"error": f"Maximal {MAX_TWITCH_CUSTOM_MODULES} eigene Module erlaubt."}, status=400)
+        cleaned_cmods = []
+        for idx, item in enumerate(data["custom_modules"]):
+            if not isinstance(item, dict):
+                continue
+            raw_trigs = item.get("triggers", [])
+            if isinstance(raw_trigs, str):
+                raw_trigs = raw_trigs.split(",")
+            trigs = []
+            for t_raw in raw_trigs:
+                t_clean = re.sub(r"\s+", "", str(t_raw or "").strip().lower()).lstrip("!")
+                if t_clean and t_clean not in trigs:
+                    trigs.append(t_clean[:32])
+            raw_resps = item.get("responses", [])
+            if isinstance(raw_resps, str):
+                raw_resps = raw_resps.splitlines()
+            resps = [str(r).strip()[:450] for r in raw_resps if str(r).strip()][:25]
+            if not trigs or not resps:
+                continue
+            ul = str(item.get("userlevel", "everyone") or "everyone").lower()
+            if ul not in ("everyone", "vip_sub", "mod", "broadcaster"):
+                ul = "everyone"
+            cleaned_cmods.append(
+                {
+                    "id": str(item.get("id") or f"cmod_{idx}_{int(time.time())}"),
+                    "name": str(item.get("name") or trigs[0]).strip()[:60],
+                    "icon": str(item.get("icon") or "🧩").strip()[:8],
+                    "description": str(item.get("description") or "").strip()[:180],
+                    "category": str(item.get("category") or "Eigenes Modul").strip()[:30],
+                    "triggers": trigs[:6],
+                    "responses": resps,
+                    "cooldown": max(0, min(600, parse_int(item.get("cooldown", 10)) or 0)),
+                    "userlevel": ul,
+                    "enabled": bool(item.get("enabled", True)),
+                }
+            )
+        current["custom_modules"] = cleaned_cmods
 
     if "timers" in data and isinstance(data["timers"], list):
         if len(data["timers"]) > MAX_TWITCH_CHATBOT_TIMERS:
