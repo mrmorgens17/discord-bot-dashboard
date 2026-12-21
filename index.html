@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.17.0">
+  <meta name="dashboard-version" content="2.17.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -5665,16 +5665,16 @@
       uptime: { online_text: "⏱️ {channel} ist seit {uptime} live!", offline_text: "⚫ {channel} ist aktuell offline.", cooldown: 10 },
       shoutout: { response: "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜", userlevel: "mod" },
       eightball: { response: "@{user} {answer}", answers: DEFAULT_TWITCH_8BALL.slice(), cooldown: 5 },
-      dice: { max_sides: 6, response: "🎲 @{user} würfelt eine **{roll}** (1–{max})!", cooldown: 5 },
+      dice: { max_sides: 6, response: "🎲 @{user} würfelt eine {roll} (1–{max})!", cooldown: 5 },
       lurk: { response: "👀 Danke für deinen Lurk, @{user}! Mach es dir gemütlich 💜", cooldown: 30 },
       commands_list: { response: "📋 Aktive Befehle: {list}", cooldown: 15 },
       quotes_enabled: { response: "💬 Zitat #{id}: „{text}“ — {author}" },
-      coin: { heads: "Kopf", tails: "Zahl", response: "🪙 @{user} wirft eine Münze: **{result}**!", cooldown: 5 },
-      love: { response: "💕 Zwischen @{user} und @{touser} besteht eine **{percent}%**-Chance auf wahre Liebe!", cooldown: 10 },
+      coin: { heads: "Kopf", tails: "Zahl", response: "🪙 @{user} wirft eine Münze: {result}!", cooldown: 5 },
+      love: { response: "💕 Zwischen @{user} und @{touser} besteht eine {percent}%-Chance auf wahre Liebe!", cooldown: 10 },
       hug: { response: "🤗 @{user} nimmt @{touser} ganz fest in den Arm! 💜", cooldown: 10 },
       slots: { response: "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}", win_text: "🎉 JACKPOT!!", lose_text: "Viel Glück beim nächsten Mal!", cooldown: 10 },
-      followage: { response: "📅 @{touser} folgt {channel} bereits seit **{followage}**! 💜", not_following_text: "📅 @{touser} folgt {channel} aktuell noch nicht.", cooldown: 10 },
-      watchtime: { response: "⏱️ @{touser} schaut {channel} insgesamt schon **{watchtime}** zu! 💜", only_when_live: true, cooldown: 10 }
+      followage: { response: "📅 @{touser} folgt {channel} bereits seit {followage}! 💜", not_following_text: "📅 @{touser} folgt {channel} aktuell noch nicht.", cooldown: 10 },
+      watchtime: { response: "⏱️ @{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜", only_when_live: true, cooldown: 10 }
     };
 
     const BUILTIN_TWITCH_MODULES = [
@@ -6394,7 +6394,7 @@
       sessionStorage.setItem("last_selected_guild_id", guildId);
 
       const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      const scope = encodeURIComponent("chat:read chat:edit moderator:read:followers");
+      const scope = encodeURIComponent("chat:read chat:edit moderator:read:followers moderator:read:chatters");
 
       if (isHttpsOrLocal) {
         const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);

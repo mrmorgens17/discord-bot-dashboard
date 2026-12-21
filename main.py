@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.17.0"
+BOT_VERSION = "2.17.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -562,7 +562,7 @@ def default_twitch_module_configs():
         },
         "dice": {
             "max_sides": 6,
-            "response": "🎲 @{user} würfelt eine **{roll}** (1–{max})!",
+            "response": "🎲 @{user} würfelt eine {roll} (1–{max})!",
             "cooldown": 5,
         },
         "lurk": {
@@ -579,11 +579,11 @@ def default_twitch_module_configs():
         "coin": {
             "heads": "Kopf",
             "tails": "Zahl",
-            "response": "🪙 @{user} wirft eine Münze: **{result}**!",
+            "response": "🪙 @{user} wirft eine Münze: {result}!",
             "cooldown": 5,
         },
         "love": {
-            "response": "💕 Zwischen @{user} und @{touser} besteht eine **{percent}%**-Chance auf wahre Liebe!",
+            "response": "💕 Zwischen @{user} und @{touser} besteht eine {percent}%-Chance auf wahre Liebe!",
             "cooldown": 10,
         },
         "hug": {
@@ -597,12 +597,12 @@ def default_twitch_module_configs():
             "cooldown": 10,
         },
         "followage": {
-            "response": "📅 @{touser} folgt {channel} bereits seit **{followage}**! 💜",
+            "response": "📅 @{touser} folgt {channel} bereits seit {followage}! 💜",
             "not_following_text": "📅 @{touser} folgt {channel} aktuell noch nicht.",
             "cooldown": 10,
         },
         "watchtime": {
-            "response": "⏱️ @{touser} schaut {channel} insgesamt schon **{watchtime}** zu! 💜",
+            "response": "⏱️ @{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜",
             "only_when_live": True,
             "cooldown": 10,
         },
@@ -3631,6 +3631,8 @@ class TwitchChatbotWorker:
         self.recent_chatters = {}  # username_lower -> {"name": display_name, "last_seen": ts}
         self._live_check_cache = {"checked_at": 0.0, "is_live": False}
         self._helix_user_ids = {}  # login_lower -> user_id str
+        self._se_channel_id = None  # StreamElements channel _id (für automatische All-Time-Watchtime-Übernahme)
+        self._se_top_synced = False
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -3720,8 +3722,154 @@ class TwitchChatbotWorker:
         self._live_check_cache = {"checked_at": now, "is_live": is_live}
         return is_live
 
+    async def _get_helix_headers_and_ids(self, logins):
+        cfg = get_guild_twitch_chatbot_config(self.guild_id)
+        raw_tok = str(cfg.get("oauth_token") or "").strip()
+        clean_tok = raw_tok[6:].strip() if raw_tok.lower().startswith("oauth:") else raw_tok
+        client_id = str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or DEFAULT_TWITCH_CLIENT_ID).strip()
+        if not client_id or client_id.upper().startswith(("DEINE_", "YOUR_")):
+            client_id = DEFAULT_TWITCH_CLIENT_ID
+        if not clean_tok or not client_id:
+            return None, {}
+        headers = {"Authorization": f"Bearer {clean_tok}", "Client-Id": client_id}
+        missing = [u.lower() for u in logins if u and u.lower() not in self._helix_user_ids]
+        if missing:
+            try:
+                async with aiohttp.ClientSession() as session:
+                    q = "&".join(f"login={quote(u)}" for u in set(missing))
+                    async with session.get(
+                        f"https://api.twitch.tv/helix/users?{q}",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=6),
+                    ) as resp:
+                        if resp.status == 200:
+                            u_json = await resp.json()
+                            for u_obj in u_json.get("data") or []:
+                                if u_obj.get("login") and u_obj.get("id"):
+                                    self._helix_user_ids[str(u_obj["login"]).lower()] = str(u_obj["id"])
+            except Exception:
+                pass
+        return headers, self._helix_user_ids
+
+    async def _fetch_helix_chatters(self) -> set:
+        """Ruft alle anwesenden Zuschauer (inkl. stiller Lurker) über Twitch Helix Chatters ab."""
+        if not self.channel or not self.bot_username:
+            return set()
+        headers, ids = await self._get_helix_headers_and_ids([self.channel, self.bot_username])
+        if not headers:
+            return set()
+        bid = ids.get(self.channel)
+        mid = ids.get(self.bot_username)
+        if not bid or not mid:
+            return set()
+        found = set()
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://api.twitch.tv/helix/chat/chatters?broadcaster_id={bid}&moderator_id={mid}&first=1000",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as resp:
+                    if resp.status == 200:
+                        payload = await resp.json()
+                        for ch in payload.get("data") or []:
+                            login = str(ch.get("user_login") or "").strip().lower()
+                            if login:
+                                found.add(login)
+                                if ch.get("user_name") and login not in self.recent_chatters:
+                                    self.recent_chatters[login] = {"name": ch["user_name"], "last_seen": time.time()}
+        except Exception:
+            pass
+        return found
+
+    async def _get_streamelements_channel_id(self):
+        if self._se_channel_id is not None:
+            return self._se_channel_id or None
+        if not self.channel:
+            return None
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://api.streamelements.com/kappa/v2/channels/{quote(self.channel)}",
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        se_id = str(data.get("_id") or "").strip()
+                        self._se_channel_id = se_id
+                        return se_id or None
+        except Exception:
+            pass
+        self._se_channel_id = ""
+        return None
+
+    async def _sync_streamelements_watchtime_user(self, target_low: str, target_disp: str, wt_map: dict):
+        """Übernimmt einmalig die bestehende Gesamt-Watchtime von StreamElements (falls vorhanden)."""
+        entry = wt_map.get(target_low)
+        if isinstance(entry, dict) and entry.get("se_synced"):
+            return entry
+        se_id = await self._get_streamelements_channel_id()
+        if not se_id:
+            return entry or {"minutes": 0, "name": target_disp}
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime/{quote(target_low)}",
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        se_mins = parse_int(data.get("minutes"))
+                        if se_mins is not None and se_mins >= 0:
+                            cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
+                            cur["minutes"] = max(int(cur.get("minutes", 0) or 0), se_mins)
+                            cur["se_synced"] = True
+                            save_server_data()
+                            return cur
+                    elif resp.status == 404:
+                        cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
+                        cur["se_synced"] = True
+                        save_server_data()
+                        return cur
+        except Exception:
+            pass
+        return entry or {"minutes": 0, "name": target_disp}
+
+    async def _sync_streamelements_watchtime_top(self, wt_map: dict):
+        if self._se_top_synced:
+            return
+        self._se_top_synced = True
+        se_id = await self._get_streamelements_channel_id()
+        if not se_id:
+            return
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime?limit=25",
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        users = data.get("users") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+                        changed = False
+                        for u in users or []:
+                            if not isinstance(u, dict):
+                                continue
+                            uname = str(u.get("username") or "").strip().lower()
+                            mins = parse_int(u.get("minutes"))
+                            if uname and mins is not None and mins > 0:
+                                cur = wt_map.setdefault(uname, {"minutes": 0, "name": uname})
+                                if mins > int(cur.get("minutes", 0) or 0):
+                                    cur["minutes"] = mins
+                                    cur["se_synced"] = True
+                                    changed = True
+                        if changed:
+                            save_server_data()
+        except Exception:
+            pass
+
     async def _watchtime_loop(self):
-        """Zählt jede Minute +1 Min. Watchtime für alle anwesenden Zuschauer & aktiven Chatter."""
+        """Zählt jede Minute +1 Min. Gesamt-Watchtime für alle anwesenden Zuschauer (Helix Chatters + IRC + Chatter)."""
         while not self.stop_event.is_set():
             try:
                 await asyncio.wait_for(self.stop_event.wait(), timeout=60)
@@ -3742,8 +3890,10 @@ class TwitchChatbotWorker:
                 continue
 
             now = time.time()
-            # Aktive Chatter (letzte 15 Min.) + anwesende IRC-Zuschauer kombinieren
-            active_users = set(self.present_viewers)
+            # 1) Offizielle Twitch Helix Chatters (erfasst auch alle stillen Lurker!)
+            helix_chatters = await self._fetch_helix_chatters()
+            # 2) IRC anwesende Zuschauer + aktive Chatter (letzte 15 Min.) kombinieren
+            active_users = set(self.present_viewers) | helix_chatters
             for u, info in list(self.recent_chatters.items()):
                 if now - info.get("last_seen", 0) <= 900:
                     active_users.add(u)
@@ -4355,7 +4505,7 @@ class TwitchChatbotWorker:
                 nf_tpl = fa_cfg.get("not_following_text") or "📅 @{touser} folgt {channel} aktuell noch nicht."
                 await self.send_chat(nf_tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel))
             elif fa_val:
-                tpl = fa_cfg.get("response") or "📅 @{touser} folgt {channel} bereits seit **{followage}**! 💜"
+                tpl = (fa_cfg.get("response") or "📅 @{touser} folgt {channel} bereits seit {followage}! 💜").replace("**{followage}**", "{followage}")
                 await self.send_chat(tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel).replace("{followage}", str(fa_val)))
             else:
                 await self.send_chat(f"⚠️ Followage für @{fa_target}: {fa_err or 'nicht verfügbar'}")
@@ -4379,9 +4529,10 @@ class TwitchChatbotWorker:
                         entry["minutes"] = amt
                     else:
                         entry["minutes"] = int(entry.get("minutes", 0) or 0) + amt
+                    entry["se_synced"] = True
                     save_server_data()
                     self.commands_handled += 1
-                    await self.send_chat(f"✅ Watchtime von @{t_name} aktualisiert: **{format_duration_dhm(entry['minutes'])}**")
+                    await self.send_chat(f"✅ Watchtime von @{t_name} aktualisiert: {format_duration_dhm(entry['minutes'])}")
                     return
 
             # Top 5 Rangliste: !watchtime top oder !topwatchtime
@@ -4389,6 +4540,7 @@ class TwitchChatbotWorker:
                 if user_level < 2 and (now - self.command_cooldowns.get("mod:wttop", 0)) < max(10, wt_cd):
                     return
                 self.command_cooldowns["mod:wttop"] = now
+                await self._sync_streamelements_watchtime_top(wt_map)
                 top_rows = sorted(wt_map.items(), key=lambda kv: int(kv[1].get("minutes", 0) or 0), reverse=True)[:5]
                 self.commands_handled += 1
                 if not top_rows:
@@ -4405,10 +4557,10 @@ class TwitchChatbotWorker:
                 return
             self.command_cooldowns[f"mod:wt:{username}"] = now
             wt_target = args[0].lstrip("@") if args else display_name
-            wt_entry = wt_map.get(wt_target.lower(), {})
+            wt_entry = await self._sync_streamelements_watchtime_user(wt_target.lower(), wt_target, wt_map)
             mins = int(wt_entry.get("minutes", 0) or 0)
             formatted_wt = format_duration_dhm(mins)
-            tpl = wt_cfg.get("response") or "⏱️ @{touser} schaut {channel} insgesamt schon **{watchtime}** zu! 💜"
+            tpl = (wt_cfg.get("response") or "⏱️ @{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜").replace("**{watchtime}**", "{watchtime}")
             self.commands_handled += 1
             await self.send_chat(
                 tpl.replace("{touser}", wt_target)
