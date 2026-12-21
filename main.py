@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.14.0"
+BOT_VERSION = "2.14.1"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -4955,6 +4955,7 @@ async def handle_bot_info(request):
             "bot_name": bot.user.name if bot.user else "Morgens-Bot",
             "bot_avatar_url": avatar_url,
             "client_id": str(bot.user.id) if bot.user else "",
+            "twitch_client_id": str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or "").strip(),
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
@@ -4962,6 +4963,50 @@ async def handle_bot_info(request):
             "bot_presence": get_bot_presence_config(),
         }
     )
+
+
+async def validate_twitch_oauth_token(raw_token: str):
+    """Prüft einen Twitch-Access-Token via id.twitch.tv/oauth2/validate und liefert den Twitch-Login zurück."""
+    clean = str(raw_token or "").strip()
+    if clean.lower().startswith("oauth:"):
+        clean = clean[6:].strip()
+    if not clean:
+        return None, "Leerer Twitch-Token."
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://id.twitch.tv/oauth2/validate",
+                headers={"Authorization": f"OAuth {clean}"},
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status == 401:
+                    return None, "Ungültiger oder abgelaufener Twitch-Token."
+                if resp.status != 200:
+                    return None, f"Twitch-Prüfung fehlgeschlagen (HTTP {resp.status})."
+                info = await resp.json()
+        login = str(info.get("login") or "").strip().lower()
+        scopes = info.get("scopes") or []
+        return {"login": login, "scopes": scopes, "token": clean}, None
+    except Exception as e:
+        return None, f"Verbindung zu Twitch fehlgeschlagen: {e}"
+
+
+async def handle_save_twitch_client_id(request):
+    """Nur für den Bot-Besitzer: Speichert die öffentliche Twitch Application Client-ID für den 1-Klick-Login."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf die globale Twitch Client-ID ändern."}, status=403)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    raw_cid = re.sub(r"[^a-zA-Z0-9_-]", "", str(data.get("twitch_client_id") or "").strip())[:64]
+    async with config_lock:
+        cfg = dict(get_config())
+        cfg["twitch_client_id"] = raw_cid
+        if not save_config(cfg):
+            return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True, "twitch_client_id": raw_cid})
 
 
 async def handle_guild_data(request):
@@ -6380,7 +6425,14 @@ async def handle_save_twitch_chatbot(request):
         else:
             raw_tok = str(s.get("oauth_token", "") or "").strip()
             if raw_tok:
-                current["oauth_token"] = raw_tok
+                v_info, v_err = await validate_twitch_oauth_token(raw_tok)
+                if v_err:
+                    return json_response({"error": v_err}, status=400)
+                current["oauth_token"] = f"oauth:{v_info['token']}"
+                if not current.get("bot_username") and v_info.get("login"):
+                    current["bot_username"] = v_info["login"]
+                if not current.get("channel") and v_info.get("login"):
+                    current["channel"] = v_info["login"]
                 needs_reconnect = True
 
     if "commands" in data and isinstance(data["commands"], list):
@@ -6633,6 +6685,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/afk/save", handle_save_afk)
 
     # Twitch Chatbot Routen (pro Server isoliert)
+    app.router.add_route("POST", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
+    app.router.add_route("OPTIONS", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("GET", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
     app.router.add_route("POST", "/api/twitch-chatbot/save", handle_save_twitch_chatbot)

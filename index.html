@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.14.0">
+  <meta name="dashboard-version" content="2.14.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1152,10 +1152,22 @@
                 <small style="color: var(--text-muted);">Normale Server-Admins werden automatisch über ihren Discord-Login verifiziert.</small>
               </div>
 
-              <div class="form-group" style="margin-bottom: 0;">
+              <div class="form-group">
                 <label>Discord Client-ID (Bot Application ID)</label>
                 <input type="text" id="discordClientId" value="1563209540726431846" oninput="saveClientId(); updateInviteLink();">
                 <small style="color: var(--text-muted);">Dauerhaft hinterlegt und gespeichert.</small>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Twitch Client-ID (für 1-Klick „Mit Twitch verbinden“)</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <input type="text" id="botOwnerTwitchClientIdInput" placeholder="z. B. abcdef1234567890..." style="flex: 1; min-width: 220px;">
+                  <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveBotTwitchClientId('botOwnerTwitchClientIdInput', 'botOwnerTwitchCidStatus')">
+                    💾 Speichern
+                  </button>
+                </div>
+                <small style="color: var(--text-muted);">Kostenlos auf <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a> – OAuth-Weiterleitungs-URL: <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code></small>
+                <span id="botOwnerTwitchCidStatus" style="font-size: 0.85rem;"></span>
               </div>
             </div>
           </details>
@@ -2814,8 +2826,8 @@
               <div style="font-size: 0.82rem; color: var(--danger); margin-top: 4px; display: none;" id="tcOverviewError"></div>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn" style="background: var(--twitch); color: #fff;" onclick="switchTab('tc-settings')">
-                <i class="fa-solid fa-gear"></i> Einrichten
+              <button class="btn" style="background: var(--twitch); color: #fff;" onclick="connectTwitchChatbot()">
+                <i class="fa-brands fa-twitch"></i> Mit Twitch verbinden
               </button>
               <button class="btn btn-primary" onclick="reconnectTwitchChatbot()">
                 <i class="fa-solid fa-rotate"></i> Neu verbinden
@@ -3212,18 +3224,56 @@
 
       <!-- 9. TWITCH CHATBOT: EINSTELLUNGEN -->
       <div id="tab-tc-settings" class="tab-pane" style="display: none;">
-        <div class="card">
+        <!-- 1-KLICK MIT TWITCH VERBINDEN KARTE -->
+        <div class="card" style="margin-bottom: 18px; border-color: rgba(145, 70, 255, 0.55);">
           <div class="card-title">
-            <span><i class="fa-solid fa-gear" style="color: var(--twitch);"></i> Twitch Chatbot – Verbindung &amp; Einstellungen</span>
+            <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i> Twitch-Konto verbinden</span>
+            <span id="tcTokenSavedBadge" class="status-badge connected" style="display: none;">🟢 Mit Twitch verbunden</span>
           </div>
 
-          <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 16px; border-color: rgba(145, 70, 255, 0.45);">
-            <strong>🚀 So verbindest du deinen Twitch-Chatbot in 30 Sekunden:</strong>
-            <div style="font-size: 0.86rem; color: var(--text-muted); line-height: 1.55;">
-              1. Trage deinen <strong>Twitch-Kanalnamen</strong> ein (z. B. <code>mr_morgens</code>) und den <strong>Twitch-Benutzernamen</strong> des Bot-Accounts (kann auch dein eigener Twitch-Account sein).<br>
-              2. Hole dir kostenlos einen Chat-OAuth-Token auf <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchtokengenerator.com</a> (wähle <em>Bot Chat Token</em> → <code>chat:read</code> &amp; <code>chat:edit</code>) oder über <a href="https://twitchapps.com/tmi/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchapps.com/tmi</a>.<br>
-              3. Füge den Token unten ein, aktiviere den Schalter und klicke auf <strong>Speichern &amp; Verbinden</strong>. Dein Token wird sicher auf dem Bot-Server gespeichert und nie wieder im Klartext angezeigt!
+          <div class="status-box" style="flex-wrap: wrap; gap: 14px; margin-bottom: 12px;">
+            <div class="profile-info">
+              <div class="avatar-circle" style="background: rgba(145, 70, 255, 0.2);">
+                <i class="fa-brands fa-twitch" style="color: var(--twitch);"></i>
+              </div>
+              <div>
+                <div style="font-weight: 700;" id="tcConnectAccountLabel">Nicht mit Twitch verbunden</div>
+                <div style="font-size: 0.83rem; color: var(--text-muted);" id="tcConnectAccountSub">Klicke rechts auf „Mit Twitch verbinden“, um deinen Twitch-Chatbot automatisch zu verknüpfen.</div>
+              </div>
             </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn" style="background: var(--twitch); color: #fff; padding: 11px 18px;" onclick="connectTwitchChatbot()">
+                <i class="fa-brands fa-twitch"></i> Mit Twitch verbinden
+              </button>
+              <button class="btn btn-danger" id="tcDisconnectBtn" style="display: none; padding: 10px 14px; font-size: 0.86rem;" onclick="clearTwitchChatbotToken()">
+                <i class="fa-solid fa-link-slash"></i> Trennen
+              </button>
+            </div>
+          </div>
+
+          <div id="tcOauthSetupNotice" class="status-box" style="display: none; flex-direction: column; align-items: flex-start; gap: 8px; border-color: var(--warning); background: rgba(240, 178, 50, 0.08);">
+            <strong style="color: var(--warning);">ℹ️ Einmalige Einrichtung für den 1-Klick „Mit Twitch verbinden“-Button (nur für Bot-Betreiber):</strong>
+            <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.55;">
+              1. Öffne <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a> → <strong>Anwendung registrieren</strong> (Name z. B. <em>Morgens Bot</em>, Kategorie: <em>Chat Bot</em>).<br>
+              2. Trage als <strong>OAuth-Weiterleitungs-URL</strong> exakt ein: <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code><br>
+              3. Kopiere die angezeigte <strong>Client-ID</strong> hier rein &amp; speichere sie einmalig — ab dann funktioniert der „Mit Twitch verbinden“-Button per 1 Klick für alle!
+            </div>
+            <div id="tcOwnerClientIdInlineBox" style="display: none; width: 100%; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <input type="text" id="tcOwnerTwitchClientIdInput" placeholder="Twitch Client-ID hier einfügen..." style="flex: 1; min-width: 220px;">
+              <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveBotTwitchClientId('tcOwnerTwitchClientIdInput', 'tcOwnerTwitchCidStatus')">
+                💾 Twitch Client-ID speichern
+              </button>
+              <span id="tcOwnerTwitchCidStatus" style="font-size: 0.85rem;"></span>
+            </div>
+          </div>
+
+          <div id="tcOauthActionStatus" style="font-size: 0.9rem;"></div>
+        </div>
+
+        <!-- CHATBOT-EINSTELLUNGEN & MANUELLER FALLBACK -->
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-gear" style="color: var(--twitch);"></i> Twitch Chatbot – Einstellungen</span>
           </div>
 
           <div class="toggle-row">
@@ -3236,21 +3286,13 @@
 
           <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
             <div>
-              <label>Dein Twitch-Kanalname (ohne #)</label>
+              <label>Ziel-Twitch-Kanal (ohne # – wird beim Login automatisch gefüllt)</label>
               <input type="text" id="tcChannelInput" placeholder="z. B. mr_morgens">
             </div>
             <div>
-              <label>Bot Twitch-Benutzername</label>
-              <input type="text" id="tcBotUsernameInput" placeholder="z. B. mr_morgens oder morgens_bot">
+              <label>Bot Twitch-Benutzername (wird beim Login automatisch gefüllt)</label>
+              <input type="text" id="tcBotUsernameInput" placeholder="z. B. mr_morgens">
             </div>
-          </div>
-
-          <div class="form-group">
-            <label style="display: flex; align-items: center; gap: 10px;">
-              <span>Twitch Chat OAuth-Token</span>
-              <span id="tcTokenSavedBadge" class="status-badge connected" style="display: none;">🔒 Token sicher gespeichert</span>
-            </label>
-            <input type="password" id="tcOauthTokenInput" placeholder="oauth:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (leer lassen, um gespeicherten Token zu behalten)">
           </div>
 
           <div class="form-group">
@@ -3258,12 +3300,21 @@
             <input type="text" id="tcPrefixInput" maxlength="3" value="!" style="max-width: 120px;">
           </div>
 
+          <details id="tcManualTokenDetails" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px; background: #12141c; margin-bottom: 16px;">
+            <summary style="cursor: pointer; font-weight: 600; color: var(--text-muted); user-select: none;">
+              <i class="fa-solid fa-key"></i> Alternativ: Zugriffstoken manuell einfügen (z. B. von twitchtokengenerator.com)
+            </summary>
+            <div style="margin-top: 12px;">
+              <div style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 10px; line-height: 1.5;">
+                Falls du einen Token über <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchtokengenerator.com</a> erzeugst: Wähle unten <code>chat:read</code> + <code>chat:edit</code> und kopiere oben das Feld <strong>Zugriffstoken</strong> hier hinein (dein Twitch-Name wird automatisch erkannt!).
+              </div>
+              <input type="password" id="tcOauthTokenInput" placeholder="Zugriffstoken hier einfügen (leer lassen, um gespeicherten Token zu behalten)" style="width: 100%;">
+            </div>
+          </details>
+
           <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <button class="btn" style="background: var(--twitch); color: #fff;" onclick="saveTwitchChatbotSettings()">
-              💾 Speichern &amp; mit Twitch verbinden
-            </button>
-            <button class="btn btn-danger" style="padding: 8px 14px; font-size: 0.85rem;" onclick="clearTwitchChatbotToken()">
-              🗑️ Gespeicherten Token löschen
+              💾 Einstellungen speichern
             </button>
             <span id="tcSettingsSaveStatus" style="font-size: 0.9rem;"></span>
           </div>
@@ -4021,6 +4072,17 @@
 
     let botDefaultName = "Morgens Bot";
     let botDefaultAvatar = "./icon-192.png";
+    let botTwitchClientId = "";
+    const TWITCH_OAUTH_HTTPS_BRIDGE = "https://mrmorgens17.github.io/discord-bot-dashboard/";
+    const TWITCH_OAUTH_ALLOWED_ORIGINS = [
+      "https://mrmorgens17.github.io",
+      "http://fi17.bot-hosting.cloud:25184",
+      "https://fi17.bot-hosting.cloud:25184",
+      "http://localhost:8000",
+      "http://127.0.0.1:8000",
+      "http://localhost:25184",
+      "http://127.0.0.1:25184"
+    ];
 
     function isCurrentUserBotOwner() {
       const forceAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
@@ -4037,6 +4099,8 @@
       const nonOwnerHint = document.getElementById('personalizerNonOwnerHint');
       if (ownerBadge) ownerBadge.style.display = isOwner ? 'inline-block' : 'none';
       if (nonOwnerHint) nonOwnerHint.style.display = isOwner ? 'none' : 'flex';
+      const tcOwnerBox = document.getElementById('tcOwnerClientIdInlineBox');
+      if (tcOwnerBox) tcOwnerBox.style.display = isOwner ? 'flex' : 'none';
 
       ['botPresenceMode', 'botPresenceStatus', 'botActivityType', 'botStatusText'].forEach(id => {
         const el = document.getElementById(id);
@@ -4461,6 +4525,15 @@
         }
         if (info.bot_name) botDefaultName = info.bot_name;
         if (info.bot_avatar_url) botDefaultAvatar = info.bot_avatar_url;
+        if (typeof info.twitch_client_id === 'string') {
+          botTwitchClientId = info.twitch_client_id.trim();
+          const f1 = document.getElementById('botOwnerTwitchClientIdInput');
+          const f2 = document.getElementById('tcOwnerTwitchClientIdInput');
+          if (f1 && !f1.value) f1.value = botTwitchClientId;
+          if (f2 && !f2.value) f2.value = botTwitchClientId;
+          const notice = document.getElementById('tcOauthSetupNotice');
+          if (notice && botTwitchClientId) notice.style.display = 'none';
+        }
         if (info.bot_presence && typeof info.bot_presence === 'object') {
           const bp = info.bot_presence;
           if (document.getElementById('botPresenceMode')) document.getElementById('botPresenceMode').value = bp.mode || 'auto';
@@ -5228,6 +5301,20 @@
       setVal('tcPrefixInput', tcState.prefix || "!");
       const tokBadge = document.getElementById('tcTokenSavedBadge');
       if (tokBadge) tokBadge.style.display = tcState.has_oauth_token ? 'inline-block' : 'none';
+      const discBtn = document.getElementById('tcDisconnectBtn');
+      if (discBtn) discBtn.style.display = tcState.has_oauth_token ? 'inline-flex' : 'none';
+      const accLbl = document.getElementById('tcConnectAccountLabel');
+      const accSub = document.getElementById('tcConnectAccountSub');
+      if (accLbl) {
+        accLbl.textContent = tcState.has_oauth_token
+          ? `Verbunden als ${tcState.bot_username || tcState.channel || 'Twitch-Account'} (Kanal: #${tcState.channel || '?'})`
+          : 'Nicht mit Twitch verbunden';
+      }
+      if (accSub) {
+        accSub.textContent = tcState.has_oauth_token
+          ? 'Dein Twitch-Konto ist sicher verknüpft. Du kannst den Login jederzeit erneuern oder trennen.'
+          : 'Klicke rechts auf „Mit Twitch verbinden“, um deinen Twitch-Chatbot automatisch zu verknüpfen.';
+      }
 
       // Module
       setChk('tcModUptime', tcState.modules.uptime);
@@ -5678,7 +5765,128 @@
       saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', '✅ Zitat gelöscht!');
     }
 
-    // 9. Einstellungen
+    // 9. Einstellungen & 1-Klick „Mit Twitch verbinden“ (OAuth)
+    async function saveBotTwitchClientId(inputId, statusId) {
+      const val = document.getElementById(inputId)?.value.trim() || "";
+      const st = document.getElementById(statusId);
+      if (st) { st.textContent = "Speichere..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/bot/twitch-client-id', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ twitch_client_id: val })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        const data = await resp.json();
+        botTwitchClientId = data.twitch_client_id || "";
+        const f1 = document.getElementById('botOwnerTwitchClientIdInput');
+        const f2 = document.getElementById('tcOwnerTwitchClientIdInput');
+        if (f1) f1.value = botTwitchClientId;
+        if (f2) f2.value = botTwitchClientId;
+        const notice = document.getElementById('tcOauthSetupNotice');
+        if (notice && botTwitchClientId) notice.style.display = 'none';
+        if (st) {
+          st.textContent = "✅ Gespeichert! Der „Mit Twitch verbinden“-Button ist ab sofort aktiv!";
+          st.style.color = "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 5000);
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    function connectTwitchChatbot() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Discord-Server aus.");
+
+      if (!botTwitchClientId) {
+        switchTab('tc-settings');
+        const notice = document.getElementById('tcOauthSetupNotice');
+        const manual = document.getElementById('tcManualTokenDetails');
+        if (notice) notice.style.display = 'flex';
+        if (manual) manual.open = true;
+        updateBotOwnerVisibility();
+        return;
+      }
+
+      const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem("twitch_oauth_pending", JSON.stringify({ nonce, guildId }));
+      sessionStorage.setItem("last_selected_guild_id", guildId);
+
+      const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const scope = encodeURIComponent("chat:read chat:edit");
+
+      if (isHttpsOrLocal) {
+        const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+        const state = encodeURIComponent(`twitch_direct_${nonce}`);
+        window.location.href = `https://id.twitch.tv/oauth2/authorize?client_id=${encodeURIComponent(botTwitchClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${scope}&state=${state}&force_verify=true`;
+      } else {
+        // HTTP-Dashboard -> HTTPS-Popup-Bridge über GitHub Pages (Twitch erlaubt nur HTTPS-Redirects)
+        const redirectUri = encodeURIComponent(TWITCH_OAUTH_HTTPS_BRIDGE);
+        const state = encodeURIComponent(`twitch_popup_${nonce}|${window.location.origin}`);
+        const authUrl = `https://id.twitch.tv/oauth2/authorize?client_id=${encodeURIComponent(botTwitchClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${scope}&state=${state}&force_verify=true`;
+        const w = 520, h = 680;
+        const left = Math.max(0, Math.floor((screen.width - w) / 2));
+        const top = Math.max(0, Math.floor((screen.height - h) / 2));
+        const popup = window.open(authUrl, 'twitch_oauth_login', `width=${w},height=${h},left=${left},top=${top}`);
+        if (!popup) {
+          alert("Bitte erlaube Popups für diese Seite, damit sich das Twitch-Login-Fenster öffnen kann!");
+        }
+      }
+    }
+
+    async function completeTwitchOAuthConnection(accessToken, overrideGuildId = null) {
+      const guildId = overrideGuildId || document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('tcOauthActionStatus') || document.getElementById('tcSettingsSaveStatus');
+      if (!guildId || !accessToken) return;
+
+      if (st) { st.textContent = "Verbinde Twitch-Konto & starte Chatbot..."; st.style.color = "#aaa"; }
+      const existingChannel = document.getElementById('tcChannelInput')?.value.trim().toLowerCase().replace(/^[#@]+/, "") || "";
+      const prefix = document.getElementById('tcPrefixInput')?.value.trim() || "!";
+
+      try {
+        const resp = await apiFetch('/api/twitch-chatbot/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            settings: {
+              enabled: true,
+              channel: existingChannel,
+              bot_username: "",
+              oauth_token: accessToken,
+              prefix: prefix
+            }
+          })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Twitch-Verbindung fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.twitch_chatbot) applyTwitchChatbotData(data.twitch_chatbot);
+        if (st) {
+          st.textContent = "✅ Erfolgreich mit Twitch verbunden! Dein Chatbot ist jetzt aktiv.";
+          st.style.color = "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 5000);
+        }
+        switchTab('tc-overview');
+        setTimeout(refreshTwitchChatbotStatus, 2000);
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    window.addEventListener('message', (event) => {
+      if (!TWITCH_OAUTH_ALLOWED_ORIGINS.includes(event.origin)) return;
+      const msg = event.data;
+      if (!msg || msg.type !== 'TWITCH_OAUTH_TOKEN' || !msg.access_token || !msg.nonce) return;
+
+      let pending = null;
+      try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
+      if (!pending || pending.nonce !== msg.nonce) return;
+
+      sessionStorage.removeItem("twitch_oauth_pending");
+      completeTwitchOAuthConnection(msg.access_token, pending.guildId);
+    });
+
     function saveTwitchChatbotSettings() {
       const enabled = document.getElementById('tcEnabledToggle').checked;
       const channel = document.getElementById('tcChannelInput').value.trim().toLowerCase().replace(/^[#@]+/, "");
@@ -5686,8 +5894,8 @@
       const oauthToken = document.getElementById('tcOauthTokenInput').value.trim();
       const prefix = document.getElementById('tcPrefixInput').value.trim() || "!";
 
-      if (enabled && (!channel || !botUsername || (!oauthToken && !tcState.has_oauth_token))) {
-        return alert("Bitte gib Twitch-Kanalname, Bot-Benutzername und deinen Twitch OAuth-Token ein!");
+      if (enabled && !oauthToken && !tcState.has_oauth_token) {
+        return alert("Bitte klicke zuerst auf „Mit Twitch verbinden“ oder füge unten einen Zugriffstoken ein!");
       }
 
       saveTwitchChatbotSection({
@@ -5797,7 +6005,38 @@
 
       const hash = window.location.hash.substring(1);
       const params = new URLSearchParams(hash);
-      let accessToken = params.get('access_token');
+      const oauthState = params.get('state') || "";
+      const hashAccessToken = params.get('access_token');
+
+      // 1) Twitch OAuth Popup-Bridge (wenn dieses Fenster als HTTPS-Callback für das HTTP-Dashboard geöffnet wurde)
+      if (hashAccessToken && oauthState.startsWith('twitch_popup_')) {
+        window.history.replaceState(null, null, window.location.pathname);
+        const rawPayload = oauthState.slice('twitch_popup_'.length);
+        const sepIdx = rawPayload.indexOf('|');
+        const nonce = sepIdx >= 0 ? rawPayload.slice(0, sepIdx) : "";
+        const targetOrigin = sepIdx >= 0 ? rawPayload.slice(sepIdx + 1) : "";
+        if (window.opener && nonce && TWITCH_OAUTH_ALLOWED_ORIGINS.includes(targetOrigin)) {
+          window.opener.postMessage({ type: 'TWITCH_OAUTH_TOKEN', access_token: hashAccessToken, nonce }, targetOrigin);
+          window.close();
+          return;
+        }
+      }
+
+      // 2) Twitch OAuth Direkt-Callback (auf HTTPS / localhost)
+      let pendingDirectTwitchToken = null;
+      if (hashAccessToken && oauthState.startsWith('twitch_direct_')) {
+        window.history.replaceState(null, null, window.location.pathname);
+        const nonce = oauthState.slice('twitch_direct_'.length);
+        let pending = null;
+        try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
+        if (pending && pending.nonce === nonce) {
+          sessionStorage.removeItem("twitch_oauth_pending");
+          pendingDirectTwitchToken = { token: hashAccessToken, guildId: pending.guildId };
+        }
+      }
+
+      // 3) Discord OAuth Login (nur wenn es kein Twitch-Callback war)
+      let accessToken = (!oauthState.startsWith('twitch_') && hashAccessToken) ? hashAccessToken : null;
 
       if (accessToken) {
         sessionStorage.setItem("discord_token", accessToken);
@@ -5814,6 +6053,9 @@
           if (!res.ok) throw new Error("Fehler beim Abrufen des Discord-Profils");
           const userData = await res.json();
           setDiscordConnected(userData, accessToken);
+          if (pendingDirectTwitchToken) {
+            setTimeout(() => completeTwitchOAuthConnection(pendingDirectTwitchToken.token, pendingDirectTwitchToken.guildId), 1200);
+          }
         } catch (e) {
           console.error("Discord Login-Fehler:", e);
           sessionStorage.removeItem("discord_token");
