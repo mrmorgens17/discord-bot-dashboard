@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.19.0">
+  <meta name="dashboard-version" content="2.20.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1032,6 +1032,11 @@
             <i class="fa-solid fa-moon platform-icon"></i>
             <span class="social-nav-label" data-i18n="nav_afk">AFK-Status &amp; Hilfe</span>
           </li>
+          <li class="social-nav-item" id="btn-tab-utilities" onclick="switchTab('utilities')">
+            <span class="status-dot" id="dot-utilities"></span>
+            <i class="fa-solid fa-screwdriver-wrench platform-icon"></i>
+            <span class="social-nav-label">Hilfsprogramme</span>
+          </li>
         </ul>
       </li>
 
@@ -1329,7 +1334,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.19.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.20.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -2200,6 +2205,45 @@
 
       <!-- EMOJIS TAB -->
       <div id="tab-emojis" class="tab-pane" style="display: none;">
+        <!-- 7TV / BETTERTTV / DISCORD EMOJI-STEALER & UPLOADER -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--twitch);"></i> Emojis von Discord, 7TV oder BetterTTV kopieren &amp; hochladen</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Füge ein fremdes Discord-Emoji (<code>&lt;:name:id&gt;</code>), einen <strong>7TV-Link</strong>, einen <strong>BetterTTV-Link</strong> oder eine Bild-URL ein – oder suche unten direkt nach 7TV-Emotes und lade sie mit 1 Klick auf deinen Discord-Server hoch! (Auch per <code>/steal</code> &amp; <code>/7tv</code> in Discord.)
+          </p>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+            <div>
+              <label>Discord-Emoji, 7TV-Link, BetterTTV-Link oder Bild-URL</label>
+              <input type="text" id="emojiStealSource" placeholder="z. B. https://7tv.app/emotes/... oder <:KEKW:12345>">
+            </div>
+            <div>
+              <label>Eigener Emoji-Name (Optional)</label>
+              <input type="text" id="emojiStealName" maxlength="32" placeholder="z. B. KEKW">
+            </div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
+            <button type="button" class="btn btn-primary" onclick="stealEmojiFromDashboard()">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Direkt auf Server hochladen
+            </button>
+            <span id="emojiStealStatus" style="font-size: 0.9rem;"></span>
+          </div>
+
+          <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+          <label style="display: block; margin-bottom: 8px;">🔍 7TV-Emotes direkt suchen &amp; mit 1 Klick hinzufügen</label>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+            <input type="text" id="sevenTvSearchInput" placeholder="z. B. KEKW, catJAM, Peepo, GIGACHAD..." style="flex: 1; min-width: 220px;" onkeydown="if(event.key==='Enter'){event.preventDefault();search7tvFromDashboard();}">
+            <button type="button" class="btn" style="background: #0284c7; color: #fff;" onclick="search7tvFromDashboard()">
+              <i class="fa-solid fa-magnifying-glass"></i> Auf 7TV suchen
+            </button>
+          </div>
+          <div id="sevenTvSearchResults" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;"></div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span><i class="fa-regular fa-face-laugh-beam" style="color: var(--warning);"></i> Server-Emojis</span>
@@ -3009,10 +3053,135 @@
               <strong>🛡️ Moderation &amp; Hilfsprogramme</strong>
               <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
                 <code>/warn</code> • <code>/warnings</code> • <code>/clearwarns</code><br>
-                <code>/remind</code> – Persönliche Erinnerung<br>
-                <code>/afk</code> • <code>/help</code> • <code>/update</code> (Owner)
+                <code>/lock</code> • <code>/unlock</code> • <code>/clear</code><br>
+                <code>/remind</code> • <code>/afk</code> • <code>/help</code> • <code>/update</code> (Owner)
               </div>
             </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
+              <strong>🛠️ Hilfsprogramme</strong>
+              <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
+                <code>/steal</code> – Discord/7TV/BTTV Emoji kopieren<br>
+                <code>/7tv</code> – 7TV-Emotes direkt hochladen<br>
+                <code>/google</code> • <code>/wetter</code> • 🎵 Spotify-Rolle
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HILFSPROGRAMME TAB -->
+      <div id="tab-utilities" class="tab-pane" style="display: none;">
+        <!-- 1. SPOTIFY-HÖRER-ROLLE -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-title">
+            <span><i class="fa-brands fa-spotify" style="color: #1DB954;"></i> Automatische Spotify-Rolle</span>
+            <span class="status-badge disconnected" id="spotifyPresenceBadge">Presence-Status wird geprüft...</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Mitglieder erhalten automatisch eine besondere Rolle auf deinem Server, solange sie in Discord Spotify hören – und die Rolle wird automatisch wieder entfernt, sobald Spotify pausiert oder beendet wird.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🎵 Spotify-Hörer-Rolle aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Die Rolle des Bots muss in den Discord-Rolleneinstellungen über der gewählten Spotify-Rolle stehen.</div>
+            </div>
+            <input type="checkbox" id="utilSpotifyEnabled">
+          </div>
+
+          <div class="form-group">
+            <label>Rolle beim Hören von Spotify</label>
+            <select id="spotifyRoleSelect">
+              <option value="">-- Wähle eine Rolle --</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 2. HILFSPROGRAMME-BEFEHLE AN/AUS -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-screwdriver-wrench" style="color: var(--primary);"></i> Hilfsprogramme &amp; Slash-Befehle</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Steuere, welche Hilfsprogramm-Befehle auf deinem Server aktiv sind.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>✨ Emojis kopieren &amp; 7TV-Upload (<code>/steal</code> &amp; <code>/7tv</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Emojis von anderen Discord-Servern, 7TV oder BetterTTV direkt hochladen. <a href="#" onclick="switchTab('emojis'); return false;" style="color: #93c5fd;">Zum Dashboard-Uploader →</a></div>
+            </div>
+            <input type="checkbox" id="utilAllowSteal" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🔒 Textkanal sperren / entsperren (<code>/lock</code> &amp; <code>/unlock</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Sperrt Textkanäle blitzschnell für @everyone, um Raids &amp; Überfälle zu stoppen.</div>
+            </div>
+            <input type="checkbox" id="utilAllowLock" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🧹 Nachrichten löschen / bereinigen (<code>/clear</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Löscht 1–100 unerwünschte Nachrichten im Kanal (optional nach Benutzer gefiltert).</div>
+            </div>
+            <input type="checkbox" id="utilAllowClear" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🔎 Google-Suche (<code>/google</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Sucht nach deinen Lieblingsdingen und zeigt Direkt-Treffer inkl. Google Web-, Bilder- &amp; News-Links.</div>
+            </div>
+            <input type="checkbox" id="utilAllowGoogle" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🌤️ Aktuelle Wetterdaten (<code>/wetter</code>)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Liefert Live-Wetterdaten (Temperatur, Gefühlt, Min/Max, Wind, Regen, Sonne) für jede Stadt &amp; Region.</div>
+            </div>
+            <input type="checkbox" id="utilAllowWeather" checked>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveUtilitiesSettings()">
+              💾 Hilfsprogramme &amp; Spotify-Rolle speichern
+            </button>
+            <span id="utilitiesSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+
+        <!-- 3. SCHNELL-KANALSPERRE (RAID-SCHUTZ) -->
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-shield-halved" style="color: var(--danger);"></i> Schnell-Kanalsperre (Raid-Schutz)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Sperre oder entsperre einen Textkanal direkt über das Dashboard – perfekt bei plötzlichen Spam- oder Raid-Wellen.
+          </p>
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Textkanal auswählen</label>
+              <select id="utilLockChannelSelect">
+                <option value="">-- Wähle einen Textkanal --</option>
+              </select>
+            </div>
+            <div>
+              <label>Grund (Optional)</label>
+              <input type="text" id="utilLockReasonInput" placeholder="z. B. Schutz vor Raid / Spam">
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-danger" onclick="lockChannelFromDashboard('lock')">
+              🔒 Kanal sperren
+            </button>
+            <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="lockChannelFromDashboard('unlock')">
+              🔓 Kanal entsperren
+            </button>
+            <span id="utilLockStatus" style="font-size: 0.9rem;"></span>
           </div>
         </div>
       </div>
@@ -4976,6 +5145,16 @@
           botOwnerIds = info.owner_ids.map(String);
           updateBotOwnerVisibility();
         }
+        const spBadge = document.getElementById('spotifyPresenceBadge');
+        if (spBadge) {
+          if (info.presence_intent_active) {
+            spBadge.className = 'status-badge connected';
+            spBadge.textContent = '🟢 Presence Intent aktiv – Spotify-Erkennung bereit';
+          } else {
+            spBadge.className = 'status-badge disconnected';
+            spBadge.textContent = '⚠️ Presence Intent im Discord Developer Portal aktivieren';
+          }
+        }
         updatePersonalizerPreview();
         badge.className = 'status-badge connected';
         badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
@@ -5040,6 +5219,11 @@
       setDot('dot-stats', Boolean(document.getElementById('statsEnabled')?.checked));
       setDot('dot-tempvoice', Boolean(document.getElementById('tempVoiceEnabled')?.checked));
       setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
+      setDot('dot-utilities', Boolean(
+        document.getElementById('utilSpotifyEnabled')?.checked ||
+        document.getElementById('utilAllowSteal')?.checked ||
+        document.getElementById('utilAllowLock')?.checked
+      ));
     }
 
     let currentLevelRewards = [];
@@ -5352,6 +5536,125 @@
       }, 'afkSaveStatus', '✅ AFK-Einstellung gespeichert!');
     }
 
+    function saveUtilitiesSettings() {
+      saveSimpleModule('/api/utilities/save', {
+        spotify_role_enabled: Boolean(document.getElementById('utilSpotifyEnabled')?.checked),
+        spotify_role_id: document.getElementById('spotifyRoleSelect')?.value || "",
+        allow_steal: Boolean(document.getElementById('utilAllowSteal')?.checked),
+        allow_lock: Boolean(document.getElementById('utilAllowLock')?.checked),
+        allow_clear: Boolean(document.getElementById('utilAllowClear')?.checked),
+        allow_google: Boolean(document.getElementById('utilAllowGoogle')?.checked),
+        allow_weather: Boolean(document.getElementById('utilAllowWeather')?.checked)
+      }, 'utilitiesSaveStatus', '✅ Hilfsprogramme & Spotify-Rolle gespeichert!');
+    }
+
+    async function lockChannelFromDashboard(action) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const cid = document.getElementById('utilLockChannelSelect')?.value;
+      const reason = document.getElementById('utilLockReasonInput')?.value.trim() || "";
+      const st = document.getElementById('utilLockStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!cid) return alert("Bitte wähle einen Textkanal aus.");
+      if (st) { st.textContent = action === 'lock' ? "Sperre Kanal..." : "Entsperre Kanal..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/utilities/lock-channel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, channel_id: cid, action, reason })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Aktion fehlgeschlagen"));
+        const data = await resp.json();
+        if (st) {
+          st.textContent = data.locked ? `🔒 #${data.channel} wurde gesperrt!` : `🔓 #${data.channel} wurde entsperrt!`;
+          st.style.color = data.locked ? "#f87171" : "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 5000);
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function stealEmojiFromDashboard(overrideSource, overrideName) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const srcEl = document.getElementById('emojiStealSource');
+      const nameEl = document.getElementById('emojiStealName');
+      const st = document.getElementById('emojiStealStatus');
+      const source = (overrideSource !== undefined ? overrideSource : (srcEl?.value || "")).trim();
+      const customName = (overrideName !== undefined ? overrideName : (nameEl?.value || "")).trim();
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!source) return alert("Bitte gib ein Discord-Emoji, einen 7TV-Link oder BetterTTV-Link ein.");
+      if (st) { st.textContent = "Lade Emoji auf deinen Discord-Server hoch..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/emojis/steal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, source, name: customName })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Upload fehlgeschlagen"));
+        const data = await resp.json();
+        if (overrideSource === undefined) {
+          if (srcEl) srcEl.value = "";
+          if (nameEl) nameEl.value = "";
+        }
+        if (st) {
+          st.textContent = `✅ Emoji :${data.emoji?.name || 'emote'}: erfolgreich auf deinen Server hochgeladen!`;
+          st.style.color = "#4ade80";
+        }
+        if (data.emoji) {
+          currentServerEmojis = [data.emoji].concat(currentServerEmojis.filter(e => e.id !== data.emoji.id));
+          renderServerEmojis(currentServerEmojis);
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function search7tvFromDashboard() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const q = document.getElementById('sevenTvSearchInput')?.value.trim() || "";
+      const box = document.getElementById('sevenTvSearchResults');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!q) return alert("Bitte gib einen Suchbegriff für 7TV ein (z. B. KEKW).");
+      if (box) box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Suche auf 7TV...</span>';
+      try {
+        const resp = await apiFetch('/api/emojis/7tv-search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, query: q })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "7TV-Suche fehlgeschlagen"));
+        const data = await resp.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (!box) return;
+        box.innerHTML = "";
+        if (!items.length) {
+          box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Keine 7TV-Emotes gefunden.</span>';
+          return;
+        }
+        items.forEach(it => {
+          const card = document.createElement('div');
+          card.style.cssText = 'background: #14161f; border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;';
+          const img = document.createElement('img');
+          img.src = it.preview_url;
+          img.alt = it.name;
+          img.style.cssText = 'width: 48px; height: 48px; object-fit: contain;';
+          const title = document.createElement('div');
+          title.style.cssText = 'font-size: 0.82rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+          title.textContent = it.name;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-primary';
+          btn.style.cssText = 'padding: 5px 10px; font-size: 0.78rem; width: 100%; justify-content: center;';
+          btn.textContent = '+ Hochladen';
+          btn.onclick = () => stealEmojiFromDashboard(it.url, it.name);
+          card.append(img, title, btn);
+          box.appendChild(card);
+        });
+      } catch (e) {
+        if (box) box.innerHTML = `<span style="color: #f87171; font-size: 0.85rem;">❌ ${e.message}</span>`;
+      }
+    }
+
     function renderLevelRewards() {
       const container = document.getElementById('levelRewardsList');
       if (!container) return;
@@ -5393,12 +5696,14 @@
       renderLevelRewards();
     }
 
+    let currentServerEmojis = [];
     function renderServerEmojis(emojis) {
       const grid = document.getElementById('serverEmojisGrid');
       const badge = document.getElementById('emojiCountBadge');
+      const list = Array.isArray(emojis) ? emojis : [];
+      currentServerEmojis = list.slice();
       if (!grid) return;
       grid.innerHTML = "";
-      const list = Array.isArray(emojis) ? emojis : [];
       if (badge) {
         badge.style.display = 'inline-block';
         badge.innerText = `${list.length} Emojis`;
@@ -7357,7 +7662,8 @@
         document.getElementById('invitesChannelSelect'),
         document.getElementById('warningsLogChannelSelect'),
         document.getElementById('suggestionsChannelSelect'),
-        document.getElementById('reminderChannelSelect')
+        document.getElementById('reminderChannelSelect'),
+        document.getElementById('utilLockChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -7373,7 +7679,8 @@
         document.getElementById('welcomeRoleSelect'),
         document.getElementById('levelRewardRoleSelect'),
         document.getElementById('mowRoleSelect'),
-        document.getElementById('ticketSupportRoleSelect')
+        document.getElementById('ticketSupportRoleSelect'),
+        document.getElementById('spotifyRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
@@ -7592,6 +7899,17 @@
             document.getElementById('afkEnabled').checked = data.config.afk_settings.enabled !== false;
           }
 
+          if (data.config.utilities) {
+            const ut = data.config.utilities;
+            if (document.getElementById('utilSpotifyEnabled')) document.getElementById('utilSpotifyEnabled').checked = Boolean(ut.spotify_role_enabled);
+            if (document.getElementById('spotifyRoleSelect')) document.getElementById('spotifyRoleSelect').value = ut.spotify_role_id || "";
+            if (document.getElementById('utilAllowSteal')) document.getElementById('utilAllowSteal').checked = ut.allow_steal !== false;
+            if (document.getElementById('utilAllowLock')) document.getElementById('utilAllowLock').checked = ut.allow_lock !== false;
+            if (document.getElementById('utilAllowClear')) document.getElementById('utilAllowClear').checked = ut.allow_clear !== false;
+            if (document.getElementById('utilAllowGoogle')) document.getElementById('utilAllowGoogle').checked = ut.allow_google !== false;
+            if (document.getElementById('utilAllowWeather')) document.getElementById('utilAllowWeather').checked = ut.allow_weather !== false;
+          }
+
           if (data.config.welcome) {
             document.getElementById('welcomeChannelSelect').value = data.config.welcome.channel_id || "";
             if (document.getElementById('welcomeRoleSelect')) {
@@ -7680,7 +7998,7 @@
       }
     }
 
-    const BOT_LEAST_PRIVILEGE_PERMS = "1409104997494";
+    const BOT_LEAST_PRIVILEGE_PERMS = "1410178739318";
 
     function updateInviteLink() {
       const clientId = document.getElementById('discordClientId').value.trim();

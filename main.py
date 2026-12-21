@@ -33,14 +33,14 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.19.0"
+BOT_VERSION = "2.20.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
 AUTO_UPDATE_CHECK_MINUTES = 5
-# Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin)
-BOT_INVITE_PERMISSIONS = 1409104997494
+# Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin, inkl. Emojis verwalten)
+BOT_INVITE_PERMISSIONS = 1410178739318
 DEFAULT_DASHBOARD_URL = "http://fi17.bot-hosting.cloud:25184/"
 SUPPORT_SERVER_URL = "https://discord.gg/M2EQRjjmaH"
 presence_step_index = 0
@@ -475,6 +475,15 @@ def default_guild_config():
         "scheduled_messages": [],
         "afk_settings": {
             "enabled": True,
+        },
+        "utilities": {
+            "spotify_role_enabled": False,
+            "spotify_role_id": "",
+            "allow_steal": True,
+            "allow_lock": True,
+            "allow_clear": True,
+            "allow_google": True,
+            "allow_weather": True,
         },
         "twitch_chatbot": default_twitch_chatbot_config(),
     }
@@ -1961,6 +1970,11 @@ try:
 except Exception:
     pass
 
+try:
+    intents.presences = ("--no-presence-intent" not in sys.argv)
+except Exception:
+    pass
+
 bot = MorgensBot(
     command_prefix="!",
     intents=intents,
@@ -3281,7 +3295,12 @@ async def slash_help(interaction: discord.Interaction):
     )
     embed.add_field(
         name=t(gid, "help_mod"),
-        value="`/warn` • `/warnings` • `/clearwarns` • `/remind` • `/afk` • `/serverstats-setup` • `/invite` • `/help`",
+        value="`/warn` • `/warnings` • `/clearwarns` • `/lock` • `/unlock` • `/clear` • `/remind` • `/afk` • `/serverstats-setup` • `/invite` • `/help`",
+        inline=False,
+    )
+    embed.add_field(
+        name="🛠️ Hilfsprogramme",
+        value="`/steal` (Discord/7TV/BTTV) • `/7tv` • `/google` • `/wetter` • 🎵 Automatische Spotify-Rolle",
         inline=False,
     )
     if isinstance(custom_cmds, list) and custom_cmds:
@@ -3376,6 +3395,650 @@ async def slash_invite(interaction: discord.Interaction):
     view.add_item(discord.ui.Button(label="Web-Dashboard öffnen", style=discord.ButtonStyle.link, url=dashboard_url, emoji="🌐"))
     view.add_item(discord.ui.Button(label="Support-Server (Ticket)", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL, emoji="🎧"))
     await interaction.response.send_message(embed=embed, view=view)
+
+
+# --- HILFSPROGRAMME (EMOJI-STEAL, 7TV, BTTV, LOCK/UNLOCK, CLEAR, GOOGLE, WETTER, SPOTIFY-ROLLE) ---
+WMO_WEATHER_DE = {
+    0: ("☀️", "Klarer Himmel"),
+    1: ("🌤️", "Überwiegend klar"),
+    2: ("⛅", "Teilweise bewölkt"),
+    3: ("☁️", "Bedeckt"),
+    45: ("🌫️", "Nebel"),
+    48: ("🌫️", "Reifnebel"),
+    51: ("🌦️", "Leichter Nieselregen"),
+    53: ("🌦️", "Mäßiger Nieselregen"),
+    55: ("🌧️", "Starker Nieselregen"),
+    56: ("🌨️", "Leichter gefrierender Nieselregen"),
+    57: ("🌨️", "Starker gefrierender Nieselregen"),
+    61: ("🌧️", "Leichter Regen"),
+    63: ("🌧️", "Mäßiger Regen"),
+    65: ("🌧️", "Starker Regen"),
+    66: ("🌨️", "Leichter gefrierender Regen"),
+    67: ("🌨️", "Starker gefrierender Regen"),
+    71: ("❄️", "Leichter Schneefall"),
+    73: ("❄️", "Mäßiger Schneefall"),
+    75: ("❄️", "Starker Schneefall"),
+    77: ("❄️", "Schneegriesel"),
+    80: ("🌦️", "Leichte Regenschauer"),
+    81: ("🌧️", "Mäßige Regenschauer"),
+    82: ("⛈️", "Heftige Regenschauer"),
+    85: ("🌨️", "Leichte Schneeschauer"),
+    86: ("🌨️", "Starke Schneeschauer"),
+    95: ("⛈️", "Gewitter"),
+    96: ("⛈️", "Gewitter mit leichtem Hagel"),
+    99: ("⛈️", "Gewitter mit starkem Hagel"),
+}
+
+
+def get_guild_utilities_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_guild_config()["utilities"]
+    raw = g_cfg.get("utilities")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    return merged
+
+
+def sanitize_discord_emoji_name(raw_name: str, fallback: str = "emote") -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_]", "_", str(raw_name or "").strip())
+    clean = re.sub(r"_+", "_", clean).strip("_")
+    if len(clean) < 2:
+        clean = (clean + "_" + fallback)[:32]
+    return clean[:32]
+
+
+async def _download_first_fitting_image(session, urls, max_bytes=256000):
+    """Lädt die erste Discord-kompatible Bilddatei (PNG/GIF/JPG <= 256 KB) herunter."""
+    last_err = "Bilddatei konnte nicht geladen werden."
+    for u in urls:
+        if not u:
+            continue
+        full_u = f"https:{u}" if u.startswith("//") else u
+        try:
+            async with session.get(
+                full_u,
+                headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    last_err = f"HTTP {resp.status}"
+                    continue
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                raw = await resp.read()
+                if not raw:
+                    continue
+                if "webp" in ctype or raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+                    last_err = "WebP wird von Discord-Emojis nicht unterstützt."
+                    continue
+                if len(raw) <= max_bytes:
+                    return raw, full_u, None
+                last_err = f"Datei zu groß ({len(raw) // 1024} KB > 256 KB)."
+        except Exception as e:
+            last_err = str(e)[:120]
+    return None, None, last_err
+
+
+async def search_7tv_emotes(query: str, limit: int = 8):
+    q = str(query or "").strip()
+    if not q:
+        return [], "Bitte gib einen Suchbegriff ein."
+    gql_payload = {
+        "query": """
+            query SearchEmotes($query: String!, $limit: Int) {
+              emotes(query: $query, limit: $limit, page: 1) {
+                items {
+                  id
+                  name
+                  animated
+                  host { url files { name format size } }
+                }
+              }
+            }
+        """,
+        "variables": {"query": q, "limit": max(1, min(20, int(limit or 8)))},
+    }
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                "https://7tv.io/v3/gql",
+                json=gql_payload,
+                headers={"Content-Type": "application/json", "User-Agent": "MorgensDiscordBot/2.20"},
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    return [], f"7TV-Suche fehlgeschlagen (HTTP {resp.status})."
+                payload = await resp.json()
+        items = ((payload.get("data") or {}).get("emotes") or {}).get("items") or []
+        results = []
+        for it in items:
+            eid = str(it.get("id") or "").strip()
+            name = str(it.get("name") or "").strip()
+            animated = bool(it.get("animated"))
+            host_url = str((it.get("host") or {}).get("url") or f"//cdn.7tv.app/emote/{eid}")
+            if host_url.startswith("//"):
+                host_url = f"https:{host_url}"
+            preview = f"{host_url}/2x.{'gif' if animated else 'png'}"
+            if eid and name:
+                results.append({
+                    "id": eid,
+                    "name": name,
+                    "animated": animated,
+                    "url": f"https://7tv.app/emotes/{eid}",
+                    "preview_url": preview,
+                })
+        return results, None
+    except Exception as e:
+        return [], f"7TV-Suche fehlgeschlagen: {e}"
+
+
+async def fetch_emote_asset(source: str, custom_name: str = ""):
+    """Lädt ein Emoji aus Discord-Code, 7TV-Link/ID, BetterTTV-Link oder Bild-URL (PNG/GIF <= 256 KB)."""
+    src = str(source or "").strip()
+    if not src:
+        return None, None, None, "Bitte gib ein Discord-Emoji, einen 7TV-Link, einen BetterTTV-Link oder eine Bild-URL an."
+
+    async with aiohttp.ClientSession() as session:
+        # 1) Discord Custom Emoji: <:name:123456> oder <a:name:123456>
+        dm = re.search(r"<(?P<anim>a?):(?P<name>[a-zA-Z0-9_]+):(?P<id>\d+)>", src)
+        if dm:
+            eid = dm.group("id")
+            anim = bool(dm.group("anim"))
+            ext = "gif" if anim else "png"
+            ename = sanitize_discord_emoji_name(custom_name or dm.group("name"))
+            urls = [
+                f"https://cdn.discordapp.com/emojis/{eid}.{ext}?size=128",
+                f"https://cdn.discordapp.com/emojis/{eid}.{ext}?size=96",
+                f"https://cdn.discordapp.com/emojis/{eid}.{ext}?size=64",
+            ]
+            img, used_u, err = await _download_first_fitting_image(session, urls)
+            return img, ename, used_u, err
+
+        # 2) 7TV URL (https://7tv.app/emotes/<id> oder https://old.7tv.app/emotes/<id>) oder 24-Zeichen-ID
+        m7 = re.search(r"7tv\.app/emotes/([a-zA-Z0-9]+)", src, re.IGNORECASE)
+        if not m7 and re.fullmatch(r"[0-9a-fA-F]{24}|01[0-9A-HJKMNP-TV-Z]{24}", src):
+            m7 = re.match(r"^([a-zA-Z0-9]+)$", src)
+        if m7:
+            eid = m7.group(1)
+            try:
+                async with session.get(
+                    f"https://7tv.io/v3/emotes/{eid}",
+                    headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    if resp.status != 200:
+                        return None, None, None, f"7TV-Emote `{eid}` wurde nicht gefunden (HTTP {resp.status})."
+                    info = await resp.json()
+            except Exception as e:
+                return None, None, None, f"7TV-Abruf fehlgeschlagen: {e}"
+
+            ename = sanitize_discord_emoji_name(custom_name or info.get("name") or f"7tv_{eid[:6]}")
+            animated = bool(info.get("animated"))
+            host = info.get("host") or {}
+            base = str(host.get("url") or f"//cdn.7tv.app/emote/{eid}")
+            if base.startswith("//"):
+                base = f"https:{base}"
+            files = host.get("files") or []
+
+            candidates = []
+            # Zuerst exakt passende Formate aus den 7TV-Metadaten (größte Datei <= 255 KB zuerst)
+            preferred_fmt = ("GIF", "PNG") if animated else ("PNG", "GIF")
+            for fmt in preferred_fmt:
+                matched = [f for f in files if str(f.get("format") or "").upper() == fmt and f.get("name")]
+                under = sorted([f for f in matched if int(f.get("size") or 0) <= 255000], key=lambda x: int(x.get("size") or 0), reverse=True)
+                for f in under:
+                    candidates.append(f"{base}/{f['name']}")
+            # Fallback-Größen
+            exts = ("gif", "png") if animated else ("png", "gif")
+            for ext in exts:
+                for sz in ("4x", "3x", "2x", "1x"):
+                    u = f"{base}/{sz}.{ext}"
+                    if u not in candidates:
+                        candidates.append(u)
+
+            img, used_u, err = await _download_first_fitting_image(session, candidates)
+            return img, ename, used_u, err
+
+        # 3) BetterTTV (BTTV) URL: https://betterttv.com/emotes/<id>
+        mb = re.search(r"betterttv\.com/emotes/([a-zA-Z0-9]+)", src, re.IGNORECASE)
+        if mb:
+            bid = mb.group(1)
+            b_name = ""
+            b_ext = "png"
+            try:
+                async with session.get(
+                    f"https://api.betterttv.net/3/emotes/{bid}",
+                    headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    if resp.status == 200:
+                        binfo = await resp.json()
+                        b_name = str(binfo.get("code") or "")
+                        if str(binfo.get("imageType") or "").lower() == "gif":
+                            b_ext = "gif"
+            except Exception:
+                pass
+            ename = sanitize_discord_emoji_name(custom_name or b_name or f"bttv_{bid[:6]}")
+            urls = [
+                f"https://cdn.betterttv.net/emote/{bid}/3x.{b_ext}",
+                f"https://cdn.betterttv.net/emote/{bid}/2x.{b_ext}",
+                f"https://cdn.betterttv.net/emote/{bid}/1x.{b_ext}",
+                f"https://cdn.betterttv.net/emote/{bid}/3x",
+                f"https://cdn.betterttv.net/emote/{bid}/2x",
+                f"https://cdn.betterttv.net/emote/{bid}/1x",
+            ]
+            img, used_u, err = await _download_first_fitting_image(session, urls)
+            return img, ename, used_u, err
+
+        # 4) Direkte Bild-URL (https://...)
+        if src.startswith(("https://", "http://")):
+            url_base = src.split("?")[0].rstrip("/").split("/")[-1]
+            stem = url_base.rsplit(".", 1)[0] if "." in url_base else "emote"
+            ename = sanitize_discord_emoji_name(custom_name or stem)
+            img, used_u, err = await _download_first_fitting_image(session, [src])
+            return img, ename, used_u, err
+
+    return None, None, None, "Unbekanntes Format. Nutze ein Discord-Emoji (`:name:`), einen **7TV-Link**, einen **BetterTTV-Link** oder eine direkte PNG/GIF-URL."
+
+
+async def sync_member_spotify_role(member: discord.Member):
+    """Weist einem Mitglied die konfigurierte Spotify-Rolle zu, während es Spotify hört, und entfernt sie danach."""
+    if not member or member.bot or not member.guild:
+        return
+    u_cfg = get_guild_utilities_config(member.guild.id)
+    if not u_cfg.get("spotify_role_enabled"):
+        return
+    role_id = parse_int(u_cfg.get("spotify_role_id"))
+    if not role_id:
+        return
+    role = member.guild.get_role(role_id)
+    if not role:
+        return
+    if member.guild.me and role >= member.guild.me.top_role:
+        return
+
+    listening_spotify = any(
+        isinstance(act, discord.Spotify) or (getattr(act, "name", "") or "").lower() == "spotify"
+        for act in (member.activities or [])
+    )
+    has_role = role in member.roles
+    try:
+        if listening_spotify and not has_role:
+            await member.add_roles(role, reason="Hört aktuell Spotify (Hilfsprogramme)")
+        elif not listening_spotify and has_role:
+            await member.remove_roles(role, reason="Hört kein Spotify mehr (Hilfsprogramme)")
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+
+
+@bot.tree.command(name="steal", description="Kopiert ein Emoji von Discord, 7TV oder BetterTTV direkt auf diesen Server")
+@app_commands.describe(
+    quelle="Discord-Emoji, 7TV-Link, BetterTTV-Link oder Bild-URL",
+    name="Optional: Eigener Name für das neue Server-Emoji",
+)
+async def slash_steal(interaction: discord.Interaction, quelle: str, name: str = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    u_cfg = get_guild_utilities_config(guild.id)
+    if not u_cfg.get("allow_steal", True):
+        await interaction.response.send_message("❌ Emoji-Kopieren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.manage_expressions or perms.manage_emojis):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
+        return
+
+    await interaction.response.defer()
+    img_bytes, emoji_name, _, err = await fetch_emote_asset(quelle, name or "")
+    if err or not img_bytes:
+        await interaction.followup.send(f"❌ Konnte das Emoji nicht laden: {err}")
+        return
+    try:
+        created = await guild.create_custom_emoji(
+            name=emoji_name,
+            image=img_bytes,
+            reason=f"Kopiert via /steal von {interaction.user}",
+        )
+        embed = discord.Embed(
+            title="✅ Emoji erfolgreich hinzugefügt!",
+            description=f"{created} wurde als **`:{created.name}:`** auf **{guild.name}** hochgeladen!",
+            color=get_guild_embed_color(guild.id),
+        )
+        embed.set_thumbnail(url=str(created.url))
+        await interaction.followup.send(embed=embed)
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung **„Emojis verwalten“** auf diesem Server!")
+    except discord.HTTPException as e:
+        await interaction.followup.send(f"❌ Discord konnte das Emoji nicht erstellen (evtl. Emoji-Limit erreicht): {e}")
+
+
+@bot.tree.command(name="7tv", description="Sucht ein 7TV-Emote oder lädt einen 7TV-Link direkt als Server-Emoji hoch")
+@app_commands.describe(
+    link_oder_suche="7TV-Link (z. B. https://7tv.app/emotes/...) oder Suchbegriff (z. B. KEKW)",
+    name="Optional: Eigener Name für das Emoji auf deinem Server",
+)
+async def slash_7tv(interaction: discord.Interaction, link_oder_suche: str, name: str = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    u_cfg = get_guild_utilities_config(guild.id)
+    if not u_cfg.get("allow_steal", True):
+        await interaction.response.send_message("❌ 7TV-Emoji-Upload ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    perms = interaction.user.guild_permissions
+    if not (perms.administrator or perms.manage_expressions or perms.manage_emojis):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
+        return
+
+    await interaction.response.defer()
+    target = link_oder_suche.strip()
+    source_url = target
+    if "7tv.app/emotes/" not in target.lower() and not re.fullmatch(r"[0-9a-fA-F]{24}|01[0-9A-HJKMNP-TV-Z]{24}", target):
+        found, s_err = await search_7tv_emotes(target, limit=1)
+        if s_err or not found:
+            await interaction.followup.send(f"❌ Kein 7TV-Emote für `{target}` gefunden ({s_err or 'keine Treffer'}).")
+            return
+        source_url = found[0]["url"]
+
+    img_bytes, emoji_name, _, err = await fetch_emote_asset(source_url, name or "")
+    if err or not img_bytes:
+        await interaction.followup.send(f"❌ 7TV-Emote konnte nicht geladen werden: {err}")
+        return
+    try:
+        created = await guild.create_custom_emoji(
+            name=emoji_name,
+            image=img_bytes,
+            reason=f"7TV-Emote hinzugefügt via /7tv von {interaction.user}",
+        )
+        embed = discord.Embed(
+            title="✨ 7TV-Emote hochgeladen!",
+            description=f"{created} (**`:{created.name}:`**) wurde direkt von 7TV auf **{guild.name}** hinzugefügt!",
+            color=0x29B6F6,
+        )
+        embed.set_thumbnail(url=str(created.url))
+        await interaction.followup.send(embed=embed)
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung **„Emojis verwalten“**!")
+    except discord.HTTPException as e:
+        await interaction.followup.send(f"❌ Upload fehlgeschlagen (evtl. Server-Emoji-Limit voll): {e}")
+
+
+@bot.tree.command(name="lock", description="Sperrt einen Textkanal für @everyone (Raid- & Überfallschutz)")
+@app_commands.describe(
+    kanal="Optional: Welcher Textkanal gesperrt werden soll (Standard: aktueller Kanal)",
+    grund="Optional: Grund für die Sperrung",
+)
+async def slash_lock(interaction: discord.Interaction, kanal: discord.TextChannel = None, grund: str = "Schutz vor Spam / Raid"):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    if not get_guild_utilities_config(guild.id).get("allow_lock", True):
+        await interaction.response.send_message("❌ Kanal-Sperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        return
+
+    target_ch = kanal or interaction.channel
+    if not isinstance(target_ch, discord.TextChannel):
+        await interaction.response.send_message("❌ Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
+        return
+    try:
+        ow = target_ch.overwrites_for(guild.default_role)
+        ow.send_messages = False
+        await target_ch.set_permissions(guild.default_role, overwrite=ow, reason=f"/lock von {interaction.user}: {grund}")
+        embed = discord.Embed(
+            title="🔒 Textkanal gesperrt",
+            description=f"{target_ch.mention} wurde von {interaction.user.mention} gesperrt.\n**Grund:** {grund}",
+            color=0xED4245,
+        )
+        await interaction.response.send_message(embed=embed)
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Fehler beim Sperren: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="unlock", description="Entsperrt einen zuvor gesperrten Textkanal wieder für @everyone")
+@app_commands.describe(kanal="Optional: Welcher Textkanal entsperrt werden soll (Standard: aktueller Kanal)")
+async def slash_unlock(interaction: discord.Interaction, kanal: discord.TextChannel = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    if not get_guild_utilities_config(guild.id).get("allow_lock", True):
+        await interaction.response.send_message("❌ Kanal-Entsperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        return
+
+    target_ch = kanal or interaction.channel
+    if not isinstance(target_ch, discord.TextChannel):
+        await interaction.response.send_message("❌ Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
+        return
+    try:
+        ow = target_ch.overwrites_for(guild.default_role)
+        ow.send_messages = None
+        await target_ch.set_permissions(guild.default_role, overwrite=ow, reason=f"/unlock von {interaction.user}")
+        embed = discord.Embed(
+            title="🔓 Textkanal entsperrt",
+            description=f"{target_ch.mention} wurde von {interaction.user.mention} wieder freigegeben!",
+            color=0x23A55A,
+        )
+        await interaction.response.send_message(embed=embed)
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Fehler beim Entsperren: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="clear", description="Löscht unerwünschte Nachrichten im aktuellen Kanal (1–100)")
+@app_commands.describe(
+    anzahl="Wie viele Nachrichten gelöscht werden sollen (1–100)",
+    benutzer="Optional: Nur Nachrichten dieses Benutzers löschen",
+)
+async def slash_clear(interaction: discord.Interaction, anzahl: app_commands.Range[int, 1, 100], benutzer: discord.Member = None):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    if not get_guild_utilities_config(guild.id).get("allow_clear", True):
+        await interaction.response.send_message("❌ Nachrichten löschen (/clear) ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_messages):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Nachrichten verwalten“.", ephemeral=True)
+        return
+    if not isinstance(interaction.channel, discord.TextChannel):
+        await interaction.response.send_message("❌ Nur in Textkanälen verfügbar.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    try:
+        def _check(m):
+            if m.pinned:
+                return False
+            if benutzer and m.author.id != benutzer.id:
+                return False
+            return True
+
+        deleted = await interaction.channel.purge(limit=anzahl, check=_check, reason=f"/clear von {interaction.user}")
+        extra = f" von {benutzer.mention}" if benutzer else ""
+        await interaction.followup.send(
+            f"🧹 **{len(deleted)}** Nachricht(en){extra} wurden gelöscht! *(Angepinnte Nachrichten bleiben geschützt.)*",
+            ephemeral=True,
+        )
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung „Nachrichten verwalten“!", ephemeral=True)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Fehler beim Löschen: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="google", description="Sucht auf Google nach deinen Lieblingsdingen und zeigt Direkt-Ergebnisse")
+@app_commands.describe(suchbegriff="Wonach möchtest du auf Google suchen?")
+async def slash_google(interaction: discord.Interaction, suchbegriff: str):
+    guild = interaction.guild
+    if guild and not get_guild_utilities_config(guild.id).get("allow_google", True):
+        await interaction.response.send_message("❌ Google-Suche ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    q = suchbegriff.strip()[:200]
+    if not q:
+        await interaction.response.send_message("❌ Bitte gib einen Suchbegriff ein.", ephemeral=True)
+        return
+
+    await interaction.response.defer()
+    q_enc = quote(q)
+    google_url = f"https://www.google.com/search?q={q_enc}"
+    google_img_url = f"https://www.google.com/search?tbm=isch&q={q_enc}"
+    google_news_url = f"https://www.google.com/search?tbm=nws&q={q_enc}"
+
+    summary = ""
+    top_links = []
+    thumb_url = ""
+    try:
+        async with aiohttp.ClientSession() as session:
+            # 1) Schnellantwort über DuckDuckGo Instant Answer API
+            async with session.get(
+                f"https://api.duckduckgo.com/?q={q_enc}&format=json&no_html=1&skip_disambig=1",
+                headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                timeout=aiohttp.ClientTimeout(total=6),
+            ) as resp:
+                if resp.status == 200:
+                    ddg = await resp.json(content_type=None)
+                    if ddg.get("AbstractText"):
+                        summary = str(ddg["AbstractText"])[:500]
+                        if ddg.get("AbstractURL"):
+                            top_links.append((ddg.get("Heading") or q, ddg["AbstractURL"]))
+                    if ddg.get("Image"):
+                        img = str(ddg["Image"])
+                        thumb_url = img if img.startswith("http") else f"https://duckduckgo.com{img}"
+                    for rt in (ddg.get("RelatedTopics") or [])[:4]:
+                        if isinstance(rt, dict) and rt.get("FirstURL") and rt.get("Text"):
+                            top_links.append((str(rt["Text"])[:85], str(rt["FirstURL"])))
+
+            # 2) Wikipedia-Zusammenfassung (DE) als Fallback für noch bessere Infos
+            if not summary:
+                async with session.get(
+                    f"https://de.wikipedia.org/api/rest_v1/page/summary/{q_enc}",
+                    headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as wresp:
+                    if wresp.status == 200:
+                        wdata = await wresp.json()
+                        if wdata.get("extract") and wdata.get("type") != "disambiguation":
+                            summary = str(wdata["extract"])[:500]
+                            wurl = (wdata.get("content_urls") or {}).get("desktop", {}).get("page")
+                            if wurl:
+                                top_links.insert(0, (f"Wikipedia: {wdata.get('title', q)}", wurl))
+                            if not thumb_url and isinstance(wdata.get("thumbnail"), dict):
+                                thumb_url = str(wdata["thumbnail"].get("source") or "")
+    except Exception:
+        pass
+
+    embed = discord.Embed(
+        title=f"🔎 Google-Suche: {q}",
+        url=google_url,
+        description=summary or f"Hier sind deine direkten Google-Suchergebnisse für **{q}**:",
+        color=0x4285F4,
+    )
+    if top_links:
+        links_txt = "\n".join(f"• [{title}]({url})" for title, url in top_links[:4])
+        embed.add_field(name="📌 Gefundene Treffer", value=links_txt[:1000], inline=False)
+    embed.add_field(
+        name="🌐 Direkt auf Google öffnen",
+        value=f"[Web-Suche]({google_url}) • [Bilder]({google_img_url}) • [News]({google_news_url})",
+        inline=False,
+    )
+    if thumb_url:
+        embed.set_thumbnail(url=thumb_url)
+    embed.set_footer(text=f"Angefragt von {interaction.user.display_name}")
+
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Auf Google öffnen", style=discord.ButtonStyle.link, url=google_url, emoji="🔎"))
+    await interaction.followup.send(embed=embed, view=view)
+
+
+@bot.tree.command(name="wetter", description="Zeigt die aktuellsten Wetterdaten für deine Stadt oder Region")
+@app_commands.describe(ort="Stadt oder Region (z. B. Berlin, München, Wien, Zürich)")
+async def slash_wetter(interaction: discord.Interaction, ort: str):
+    guild = interaction.guild
+    if guild and not get_guild_utilities_config(guild.id).get("allow_weather", True):
+        await interaction.response.send_message("❌ Wetterdaten (/wetter) sind auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        return
+    city = ort.strip()[:100]
+    if not city:
+        await interaction.response.send_message("❌ Bitte gib einen Ort an.", ephemeral=True)
+        return
+
+    await interaction.response.defer()
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                f"https://geocoding-api.open-meteo.com/v1/search?name={quote(city)}&count=1&language=de&format=json",
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as gresp:
+                if gresp.status != 200:
+                    await interaction.followup.send("❌ Wetter-Standortdienst aktuell nicht erreichbar.")
+                    return
+                gdata = await gresp.json()
+            results = gdata.get("results") or []
+            if not results:
+                await interaction.followup.send(f"❌ Ort **`{city}`** wurde nicht gefunden. Prüfe bitte die Schreibweise.")
+                return
+            loc = results[0]
+            lat, lon = loc["latitude"], loc["longitude"]
+            loc_name = loc.get("name") or city
+            admin1 = loc.get("admin1") or ""
+            country = loc.get("country") or ""
+            loc_full = ", ".join(p for p in (loc_name, admin1, country) if p)
+
+            async with session.get(
+                f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+                f"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m"
+                f"&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1",
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as wresp:
+                if wresp.status != 200:
+                    await interaction.followup.send("❌ Wetterdaten konnten nicht abgerufen werden.")
+                    return
+                wdata = await wresp.json()
+
+        cur = wdata.get("current") or {}
+        daily = wdata.get("daily") or {}
+        wcode = int(cur.get("weather_code") or 0)
+        w_emoji, w_text = WMO_WEATHER_DE.get(wcode, ("🌡️", "Unbekannt"))
+        temp = cur.get("temperature_2m", "?")
+        feels = cur.get("apparent_temperature", "?")
+        humid = cur.get("relative_humidity_2m", "?")
+        wind = cur.get("wind_speed_10m", "?")
+        precip = cur.get("precipitation", 0)
+
+        t_max = (daily.get("temperature_2m_max") or ["?"])[0]
+        t_min = (daily.get("temperature_2m_min") or ["?"])[0]
+        sr_raw = str((daily.get("sunrise") or [""])[0])
+        ss_raw = str((daily.get("sunset") or [""])[0])
+        sunrise = sr_raw.split("T")[-1] if "T" in sr_raw else "–"
+        sunset = ss_raw.split("T")[-1] if "T" in ss_raw else "–"
+
+        embed = discord.Embed(
+            title=f"{w_emoji} Wetter in {loc_full}",
+            description=f"**{w_text}**",
+            color=0x38BDF8,
+        )
+        embed.add_field(name="🌡️ Temperatur", value=f"**{temp} °C** (gefühlt {feels} °C)", inline=True)
+        embed.add_field(name="📊 Heute Min / Max", value=f"{t_min} °C / {t_max} °C", inline=True)
+        embed.add_field(name="💧 Luftfeuchtigkeit", value=f"{humid} %", inline=True)
+        embed.add_field(name="💨 Wind", value=f"{wind} km/h", inline=True)
+        embed.add_field(name="☔ Niederschlag", value=f"{precip} mm", inline=True)
+        embed.add_field(name="🌅 Sonne", value=f"{sunrise} – {sunset}", inline=True)
+        embed.set_footer(text="Live-Wetterdaten via Open-Meteo")
+        await interaction.followup.send(embed=embed)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Fehler beim Abrufen der Wetterdaten: {e}")
 
 
 @bot.tree.command(name="freegames", description="Zeigt alle aktuell kostenlosen Spiele (0 € / 100 % Rabatt) auf Epic, Steam, GOG & mehr")
@@ -6165,6 +6828,7 @@ async def handle_bot_info(request):
             "boot_id": BOT_BOOT_ID,
             "owner_ids": sorted(bot_owner_ids),
             "bot_presence": get_bot_presence_config(),
+            "presence_intent_active": bool(intents.presences),
         }
     )
 
@@ -6303,6 +6967,7 @@ async def handle_guild_data(request):
         "stat_channels": g_cfg.get("stat_channels", {}),
         "scheduled_messages": g_cfg.get("scheduled_messages", []),
         "afk_settings": g_cfg.get("afk_settings", {"enabled": True}),
+        "utilities": get_guild_utilities_config(guild.id),
         "twitch_chatbot": sanitize_twitch_chatbot_for_client(guild.id),
     }
 
@@ -7916,6 +8581,128 @@ async def handle_twitch_chatbot_test(request):
     return json_response({"success": True, "runtime": worker.get_status_dict()})
 
 
+async def handle_save_utilities(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    util_cfg = {
+        "spotify_role_enabled": bool(data.get("spotify_role_enabled", False)),
+        "spotify_role_id": str(data.get("spotify_role_id") or "").strip(),
+        "allow_steal": bool(data.get("allow_steal", True)),
+        "allow_lock": bool(data.get("allow_lock", True)),
+        "allow_clear": bool(data.get("allow_clear", True)),
+        "allow_google": bool(data.get("allow_google", True)),
+        "allow_weather": bool(data.get("allow_weather", True)),
+    }
+    if not await save_guild_section(guild.id, "utilities", util_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+
+    # Falls Spotify-Rolle aktiviert & Presence Intent aktiv: direkt aktuelle Spotify-Hörer synchronisieren
+    if util_cfg["spotify_role_enabled"] and util_cfg["spotify_role_id"] and intents.presences:
+        async def _sync_all():
+            for m in list(guild.members):
+                if not m.bot:
+                    await sync_member_spotify_role(m)
+        asyncio.create_task(_sync_all())
+
+    return json_response({"success": True, "utilities": util_cfg, "presence_intent_active": bool(intents.presences)})
+
+
+async def handle_search_7tv(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+    query = str(data.get("query") or "").strip()
+    items, s_err = await search_7tv_emotes(query, limit=12)
+    if s_err:
+        return json_response({"error": s_err}, status=400)
+    return json_response({"success": True, "items": items})
+
+
+async def handle_steal_emoji(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    source = str(data.get("source") or "").strip()
+    custom_name = str(data.get("name") or "").strip()
+    img_bytes, emoji_name, _, f_err = await fetch_emote_asset(source, custom_name)
+    if f_err or not img_bytes:
+        return json_response({"error": f_err or "Emoji konnte nicht geladen werden."}, status=400)
+
+    try:
+        created = await guild.create_custom_emoji(
+            name=emoji_name,
+            image=img_bytes,
+            reason="Über das Dashboard (Hilfsprogramme) hinzugefügt",
+        )
+        return json_response({
+            "success": True,
+            "emoji": {
+                "id": str(created.id),
+                "name": created.name,
+                "animated": bool(created.animated),
+                "url": str(created.url),
+                "code": f"<{'a' if created.animated else ''}:{created.name}:{created.id}>",
+            },
+        })
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlt die Berechtigung „Emojis verwalten“ auf diesem Server!"}, status=403)
+    except discord.HTTPException as e:
+        return json_response({"error": f"Discord hat den Upload abgelehnt (evtl. Emoji-Limit erreicht): {e}"}, status=400)
+
+
+async def handle_lock_channel(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid = parse_int(data.get("channel_id"))
+    action = str(data.get("action") or "lock").strip().lower()
+    reason = str(data.get("reason") or "Raid-Schutz über Dashboard").strip()[:200]
+    ch = guild.get_channel(cid) if cid else None
+    if not isinstance(ch, discord.TextChannel):
+        return json_response({"error": "Ungültiger Textkanal ausgewählt."}, status=400)
+
+    try:
+        ow = ch.overwrites_for(guild.default_role)
+        if action == "unlock":
+            ow.send_messages = None
+            await ch.set_permissions(guild.default_role, overwrite=ow, reason="Entsperrt über Dashboard")
+            await ch.send(embed=discord.Embed(title="🔓 Textkanal entsperrt", description=f"{ch.mention} wurde über das Dashboard wieder freigegeben!", color=0x23A55A))
+            return json_response({"success": True, "locked": False, "channel": ch.name})
+        else:
+            ow.send_messages = False
+            await ch.set_permissions(guild.default_role, overwrite=ow, reason=f"Gesperrt über Dashboard: {reason}")
+            await ch.send(embed=discord.Embed(title="🔒 Textkanal gesperrt", description=f"{ch.mention} wurde über das Dashboard gesperrt.\n**Grund:** {reason}", color=0xED4245))
+            return json_response({"success": True, "locked": True, "channel": ch.name})
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlt die Berechtigung „Kanäle verwalten“!"}, status=403)
+    except Exception as e:
+        return json_response({"error": f"Fehler: {e}"}, status=500)
+
+
 async def handle_twitch_chatbot_test_alert(request):
     """Sendet eine Beispiel-Chat-Benachrichtigung (Follow, Sub, Resub, Gift, Raid, Bits) zum Testen in den Twitch-Chat."""
     if request.method == "OPTIONS":
@@ -8123,6 +8910,14 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/reminders/save", handle_save_reminders)
     app.router.add_route("POST", "/api/afk/save", handle_save_afk)
     app.router.add_route("OPTIONS", "/api/afk/save", handle_save_afk)
+    app.router.add_route("POST", "/api/utilities/save", handle_save_utilities)
+    app.router.add_route("OPTIONS", "/api/utilities/save", handle_save_utilities)
+    app.router.add_route("POST", "/api/utilities/lock-channel", handle_lock_channel)
+    app.router.add_route("OPTIONS", "/api/utilities/lock-channel", handle_lock_channel)
+    app.router.add_route("POST", "/api/emojis/steal", handle_steal_emoji)
+    app.router.add_route("OPTIONS", "/api/emojis/steal", handle_steal_emoji)
+    app.router.add_route("POST", "/api/emojis/7tv-search", handle_search_7tv)
+    app.router.add_route("OPTIONS", "/api/emojis/7tv-search", handle_search_7tv)
 
     # Twitch Chatbot Routen (pro Server isoliert)
     app.router.add_route("POST", "/api/bot/check-update", handle_bot_check_update)
@@ -8775,6 +9570,13 @@ async def on_member_join(member):
 
 
 @bot.event
+async def on_presence_update(before, after):
+    if not after or after.bot or not after.guild:
+        return
+    await sync_member_spotify_role(after)
+
+
+@bot.event
 async def on_member_remove(member):
     # Statistikkanäle ebenfalls aktualisieren
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
@@ -8829,6 +9631,11 @@ else:
         try:
             bot.run(token)
         except discord.errors.PrivilegedIntentsRequired:
+            if "--no-presence-intent" not in sys.argv:
+                print("⚠️ Presence Intent ist im Discord Developer Portal noch nicht aktiviert – starte automatisch ohne Presence Intent neu (für die automatische Spotify-Rolle bitte Presence Intent im Discord Developer Portal aktivieren).")
+                sys.stdout.flush()
+                sys.stderr.flush()
+                os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), "--no-presence-intent"])
             print("❌ FEHLER: Privileged Intents nicht aktiviert! Aktiviere im Discord Developer Portal unter Bot: Server Members Intent & Message Content Intent.")
         except discord.errors.LoginFailure:
             print("❌ FEHLER: Ungültiger Bot-Token. Erneuere den Token im Discord Developer Portal.")
