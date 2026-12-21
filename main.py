@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.10.0"
+BOT_VERSION = "2.11.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
@@ -41,6 +41,7 @@ AUTO_UPDATE_CHECK_MINUTES = 5
 # Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin)
 BOT_INVITE_PERMISSIONS = 1409104997494
 DEFAULT_DASHBOARD_URL = "http://fi17.bot-hosting.cloud:25184/"
+SUPPORT_SERVER_URL = "https://discord.gg/M2EQRjjmaH"
 presence_step_index = 0
 
 # Sicherheits- & Missbrauchsschutz-Limits (Quotas pro Server & API-Rate-Limits)
@@ -2511,6 +2512,12 @@ async def slash_help(interaction: discord.Interaction):
         if triggers:
             embed.add_field(name=f"⚡ Benutzerdefinierte Befehle ({prefix})", value=triggers, inline=False)
 
+    embed.add_field(
+        name="🎧 Support & Fragen",
+        value=f"Du brauchst Hilfe oder willst einen Fehler melden? Öffne ein Ticket auf unserem Support-Discord: {SUPPORT_SERVER_URL}",
+        inline=False,
+    )
+
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
@@ -2590,6 +2597,7 @@ async def slash_invite(interaction: discord.Interaction):
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label="Bot auf deinen Server einladen", style=discord.ButtonStyle.link, url=invite_url, emoji="➕"))
     view.add_item(discord.ui.Button(label="Web-Dashboard öffnen", style=discord.ButtonStyle.link, url=dashboard_url, emoji="🌐"))
+    view.add_item(discord.ui.Button(label="Support-Server (Ticket)", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL, emoji="🎧"))
     await interaction.response.send_message(embed=embed, view=view)
 
 

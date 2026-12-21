@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.9.1">
+  <meta name="dashboard-version" content="2.11.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -700,6 +700,9 @@
       </li>
       <li class="nav-item" id="btn-tab-settings" onclick="switchTab('settings')">
         <i class="fa-solid fa-gear"></i> Einstellungen
+      </li>
+      <li class="nav-item" id="btn-tab-support" onclick="switchTab('support')">
+        <i class="fa-solid fa-headset" style="color: var(--success);"></i> Support &amp; Ticket
       </li>
 
       <!-- GRUNDLAGEN -->
@@ -1811,6 +1814,60 @@
         </div>
       </div>
 
+      <!-- SUPPORT TAB -->
+      <div id="tab-support" class="tab-pane" style="display: none;">
+        <div class="card" style="margin-bottom: 24px; border-color: rgba(88, 101, 242, 0.5);">
+          <div class="card-title">
+            <span><i class="fa-solid fa-headset" style="color: var(--success);"></i> Support &amp; Hilfe-Ticket eröffnen</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.92rem; line-height: 1.6; margin-bottom: 18px;">
+            Du hast Fragen zur Einrichtung, einen Bug gefunden oder einen Wunsch für ein neues Feature? Tritt einfach unserem offiziellen <strong>Support-Discord</strong> bei und öffne dort direkt ein Support-Ticket – wir helfen dir gerne weiter!
+          </p>
+
+          <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 18px;">
+            <div style="font-weight: 600; font-size: 0.95rem;"><i class="fa-solid fa-ticket" style="color: var(--primary);"></i> So eröffnest du ein Support-Ticket:</div>
+            <div style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.6;">
+              1. Klicke unten auf <strong>„Support-Discord beitreten“</strong>.<br>
+              2. Gehe dort in den <strong>Ticket- / Support-Kanal</strong> und klicke auf den <strong>🎫 Ticket erstellen</strong>-Button.<br>
+              3. Beschreibe kurz deine Frage oder dein Problem (gerne mit Screenshot).
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+            <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer" class="btn btn-discord" style="padding: 12px 20px; font-size: 0.98rem;">
+              <i class="fa-brands fa-discord"></i> Support-Discord beitreten &amp; Ticket öffnen
+            </a>
+            <button class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="copySupportInviteLink()">
+              <i class="fa-solid fa-copy"></i> Einladungslink kopieren
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-circle-info" style="color: var(--primary);"></i> Häufige Fragen (Schnellhilfe)</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;">
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>❓ Reaktionsrollen / Willkommensrolle wird nicht vergeben?</strong>
+              <small style="color: var(--text-muted);">Ziehe in den Discord-Servereinstellungen unter <em>Rollen</em> die Rolle des Bots über die Rollen, die er vergeben soll.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>❓ Musik-Bot startet nicht im Sprachkanal?</strong>
+              <small style="color: var(--text-muted);">Prüfe, ob du selbst in einem Sprachkanal bist und der Bot dort <em>Verbinden</em> &amp; <em>Sprechen</em> darf (<code>/play</code>).</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>❓ Server erscheint nicht in der Auswahl?</strong>
+              <small style="color: var(--text-muted);">Du brauchst auf dem jeweiligen Discord-Server die Berechtigung <em>Administrator</em> oder <em>Server verwalten</em>.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>❓ Wunsch oder Fehler melden?</strong>
+              <small style="color: var(--text-muted);">Komm auf unseren <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">Support-Discord</a> und öffne dort ein Ticket!</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- EBENEN (LEVEL-SYSTEM) TAB -->
       <div id="tab-levels" class="tab-pane" style="display: none;">
         <div class="card">
@@ -2772,6 +2829,16 @@
         alert("✅ Link wurde kopiert! Du kannst ihn einfach ans Handy schicken.");
       } catch (_) {
         prompt("Kopiere diesen Link für dein Handy:", shareUrl);
+      }
+    }
+
+    async function copySupportInviteLink() {
+      const url = "https://discord.gg/M2EQRjjmaH";
+      try {
+        await navigator.clipboard.writeText(url);
+        alert("✅ Support-Discord-Link wurde kopiert!");
+      } catch (_) {
+        prompt("Support-Discord-Link:", url);
       }
     }
 
