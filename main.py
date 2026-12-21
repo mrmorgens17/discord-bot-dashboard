@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.14.3"
+BOT_VERSION = "2.14.4"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -3491,6 +3491,9 @@ class TwitchChatbotWorker:
         self.user_warn_cooldowns = {}
         self.link_permits = {}
         self.timer_state = {}
+        self.sent_echo_cache = deque(maxlen=20)
+        self.last_sent_text = ""
+        self.last_sent_at = 0.0
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -3537,8 +3540,17 @@ class TwitchChatbotWorker:
         clean = re.sub(r"[\r\n]+", " ", str(text or "")).strip()[:480]
         if not clean:
             return False
+        now = time.time()
+        wire_text = clean
+        # Twitch blockiert identische Nachrichten innerhalb von 30 Sekunden (anti-duplicate)
+        if clean == self.last_sent_text and (now - self.last_sent_at) < 31:
+            wire_text = f"{clean} \U000e0000"
         try:
-            await self.ws.send_str(f"PRIVMSG #{self.channel} :{clean}")
+            self.sent_echo_cache.append((clean, now))
+            self.sent_echo_cache.append((wire_text, now))
+            self.last_sent_text = clean
+            self.last_sent_at = now
+            await self.ws.send_str(f"PRIVMSG #{self.channel} :{wire_text}")
             self._log(f"🤖 Bot: {clean[:120]}")
             return True
         except Exception as e:
@@ -3617,16 +3629,20 @@ class TwitchChatbotWorker:
                                             self.last_error = ""
                                             self.status_text = f"Verbunden mit #{channel}"
                                             self._log(f"✅ Verbunden mit #{channel} als {bot_user}")
-                                    elif "NOTICE" in raw_line and (
-                                        "Login authentication failed" in raw_line
-                                        or "Improperly formatted auth" in raw_line
-                                    ):
-                                        self.connected = False
-                                        self.last_error = "Twitch Login fehlgeschlagen – bitte OAuth-Token & Bot-Namen prüfen!"
-                                        self.status_text = "Auth fehlgeschlagen"
-                                        self._log("❌ Login fehlgeschlagen (Token prüfen)")
-                                        auth_failed = True
-                                        break
+                                    elif "NOTICE" in raw_line:
+                                        if (
+                                            "Login authentication failed" in raw_line
+                                            or "Improperly formatted auth" in raw_line
+                                        ):
+                                            self.connected = False
+                                            self.last_error = "Twitch Login fehlgeschlagen – bitte neu mit Twitch verbinden!"
+                                            self.status_text = "Auth fehlgeschlagen"
+                                            self._log("❌ Login fehlgeschlagen (Token prüfen)")
+                                            auth_failed = True
+                                            break
+                                        else:
+                                            notice_msg = raw_line.split(" :", 1)[-1] if " :" in raw_line else raw_line
+                                            self._log(f"ℹ️ Twitch: {notice_msg[:120]}")
                                     elif " PRIVMSG " in raw_line:
                                         await self._handle_privmsg(raw_line)
                                 if auth_failed:
@@ -3708,13 +3724,19 @@ class TwitchChatbotWorker:
 
         if msg_channel != self.channel or not text:
             return
+        now = time.time()
+        # Nur echte Echo-Nachrichten des Bots ignorieren – wenn der Streamer seinen eigenen Account nutzt, sollen seine Befehle funktionieren!
         if username == self.bot_username:
-            return
+            is_own_bot_echo = any(
+                (sent_txt == text or sent_txt == text.strip(" \U000e0000")) and (now - sent_ts) < 10
+                for sent_txt, sent_ts in self.sent_echo_cache
+            )
+            if is_own_bot_echo:
+                return
 
         self.messages_seen += 1
         display_name = tags.get("display-name") or username
         user_level = _twitch_user_level(tags, username, self.channel)
-        now = time.time()
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
         prefix = str(cfg.get("prefix") or "!")
@@ -3770,6 +3792,8 @@ class TwitchChatbotWorker:
 
         if not text.startswith(prefix):
             return
+
+        self._log(f"💬 {display_name}: {text[:100]}")
 
         body = text[len(prefix):].strip()
         if not body:
