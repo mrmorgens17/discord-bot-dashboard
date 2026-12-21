@@ -33,11 +33,15 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.7.0"
+BOT_VERSION = "2.9.0"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
 AUTO_UPDATE_CHECK_MINUTES = 5
+# Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin)
+BOT_INVITE_PERMISSIONS = 1409104997494
+DEFAULT_DASHBOARD_URL = "http://fi17.bot-hosting.cloud:25184/"
+presence_step_index = 0
 
 # Sicherheits- & Missbrauchsschutz-Limits (Quotas pro Server & API-Rate-Limits)
 MAX_TWITCH_MONITORS_PER_GUILD = 15
@@ -159,6 +163,8 @@ active_giveaway_tasks = set()
 
 # Invite-Cache für den Einladungs-Tracker: guild_id (int) -> {code: uses}
 guild_invites_cache = {}
+# Cooldown pro Server für sofortige Statistikkanal-Updates (max. 1x alle 5 Min. pro Server wegen Discord-Rate-Limit)
+stat_channel_last_update = {}
 
 # Multi-Server Musik-Player: guild_id (int) -> GuildMusicPlayer
 music_players = {}
@@ -439,11 +445,13 @@ def default_guild_config():
         "stat_channels": {
             "enabled": False,
             "members_channel_id": "",
-            "members_template": "👥 Mitglieder: {count}",
+            "members_template": "members-{count}",
             "bots_channel_id": "",
-            "bots_template": "🤖 Bots: {count}",
+            "bots_template": "bots-{count}",
             "channels_channel_id": "",
-            "channels_template": "💬 Kanäle: {count}",
+            "channels_template": "channels-{count}",
+            "boosts_channel_id": "",
+            "boosts_template": "boosts-{count}",
         },
         "scheduled_messages": [],
         "afk_settings": {
@@ -2320,7 +2328,7 @@ async def slash_help(interaction: discord.Interaction):
     )
     embed.add_field(
         name="🛡️ Moderation & Hilfsprogramme",
-        value="`/warn` • `/warnings` • `/clearwarns` • `/remind` • `/afk` • `/help`",
+        value="`/warn` • `/warnings` • `/clearwarns` • `/remind` • `/afk` • `/serverstats-setup` • `/invite` • `/help`",
         inline=False,
     )
     if isinstance(custom_cmds, list) and custom_cmds:
@@ -2329,6 +2337,108 @@ async def slash_help(interaction: discord.Interaction):
             embed.add_field(name=f"⚡ Benutzerdefinierte Befehle ({prefix})", value=triggers, inline=False)
 
     await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+@bot.tree.command(name="serverstats-setup", description="Erstellt automatisch die Kategorie '📊 SERVER STATS 📊' mit Zähler-Kanälen")
+@app_commands.describe(
+    typ="Textkanäle (# members-112) oder Sprachkanäle (🔊 👥 Mitglieder: 112)",
+    mit_bots="Auch einen Bot-Zähler erstellen?",
+    mit_boosts="Auch einen Boost-Zähler erstellen?",
+)
+@app_commands.choices(
+    typ=[
+        app_commands.Choice(name="Textkanal (# members-112)", value="text"),
+        app_commands.Choice(name="Sprachkanal (🔊 👥 Mitglieder: 112)", value="voice"),
+    ]
+)
+async def slash_serverstats_setup(
+    interaction: discord.Interaction,
+    typ: app_commands.Choice[str] = None,
+    mit_bots: bool = False,
+    mit_boosts: bool = False,
+):
+    guild = interaction.guild
+    if not guild:
+        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
+        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    ch_type = typ.value if typ else "text"
+    try:
+        _, created = await create_server_stats_setup(
+            guild,
+            category_name="📊 SERVER STATS 📊",
+            channel_type=ch_type,
+            include_members=True,
+            include_bots=mit_bots,
+            include_channels=False,
+            include_boosts=mit_boosts,
+        )
+        list_txt = ", ".join(f"`{n}`" for n in created)
+        await interaction.followup.send(
+            f"✅ **📊 SERVER STATS 📊** wurde eingerichtet! Erstellte Kanäle: {list_txt}\n"
+            f"Sie werden ab jetzt automatisch aktualisiert.",
+            ephemeral=True,
+        )
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Fehler beim Einrichten der Server Stats: {e}", ephemeral=True)
+
+
+@bot.tree.command(name="invite", description="Zeigt den Einladungs- & Dashboard-Link, um den Bot auf deinen Server zu holen")
+async def slash_invite(interaction: discord.Interaction):
+    client_id = str(bot.user.id) if bot.user else "1563209540726431846"
+    invite_url = (
+        f"https://discord.com/oauth2/authorize?client_id={client_id}"
+        f"&permissions={BOT_INVITE_PERMISSIONS}&scope=bot%20applications.commands"
+    )
+    dashboard_url = str(get_config().get("dashboard_url") or DEFAULT_DASHBOARD_URL).strip()
+
+    embed = discord.Embed(
+        title="🤖 Hol dir den Morgens-Bot kostenlos auf deinen Server!",
+        description=(
+            "Alle Funktionen **100 % kostenlos ohne Paywall**:\n"
+            "• 🎵 **Musik-Bot** (YouTube & SoundCloud via `/play`)\n"
+            "• 📡 **11 Social Alerts** (Twitch, YouTube, Bluesky, Reddit, Kick, Spiel-Updates, u. v. m.)\n"
+            "• 🏆 **Level-System, Bestenliste & Mitglied der Woche**\n"
+            "• 🎫 **Ticketsystem, Temporäre Sprachkanäle & 📊 Server Stats**\n"
+            "• 🛡️ **Auto-Mod, Honeypot-Spamschutz, Warnsystem & Vorschlagsbox**"
+        ),
+        color=0x5865F2,
+    )
+    embed.set_footer(text=f"Aktiv auf {len(bot.guilds)} Server(n) • Made by Mr_Morgens")
+
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Bot auf deinen Server einladen", style=discord.ButtonStyle.link, url=invite_url, emoji="➕"))
+    view.add_item(discord.ui.Button(label="Web-Dashboard öffnen", style=discord.ButtonStyle.link, url=dashboard_url, emoji="🌐"))
+    await interaction.response.send_message(embed=embed, view=view)
+
+
+@tasks.loop(minutes=3)
+async def rotate_bot_presence():
+    global presence_step_index
+    guild_count = len(bot.guilds)
+    statuses = [
+        discord.Activity(type=discord.ActivityType.listening, name="/play • YouTube & SoundCloud"),
+        discord.Activity(type=discord.ActivityType.watching, name=f"{guild_count} Server • /help"),
+        discord.Activity(type=discord.ActivityType.playing, name="11 Social Alerts • 100% Kostenlos"),
+        discord.Activity(type=discord.ActivityType.watching, name="/invite • Hol mich auf deinen Server!"),
+    ]
+    activity = statuses[presence_step_index % len(statuses)]
+    presence_step_index += 1
+    try:
+        await bot.change_presence(status=discord.Status.online, activity=activity)
+    except Exception:
+        pass
+
+
+@rotate_bot_presence.before_loop
+async def before_rotate_bot_presence():
+    await bot.wait_until_ready()
 
 
 # --- MULTI-SERVER MULTI-TWITCH MONITOR TASK ---
@@ -3033,22 +3143,40 @@ async def before_social_alerts_check():
 
 
 # --- STATISTIKKANÄLE & GEPLANTE ERINNERUNGEN (HINTERGRUND-TASKS) ---
-async def refresh_guild_stat_channels(guild):
+def _format_stat_channel_name(channel, template: str, value: int) -> str:
+    raw = str(template).replace("{count}", str(value)).strip()[:100]
+    if isinstance(channel, discord.TextChannel):
+        # Discord erlaubt in Textkanal-Namen nur Kleinbuchstaben, Zahlen, Bindestriche & Unterstriche
+        cleaned = re.sub(r"\s+", "-", raw.lower())
+        cleaned = re.sub(r"[^a-z0-9_\-\u00c0-\u024f]", "-", cleaned)
+        cleaned = re.sub(r"-{2,}", "-", cleaned).strip("-")
+        return (cleaned or f"stats-{value}")[:100]
+    return raw or f"Stats: {value}"
+
+
+async def refresh_guild_stat_channels(guild, force=False):
     g_cfg = get_guild_config(guild.id)
     sc = g_cfg.get("stat_channels", {})
     if not isinstance(sc, dict) or not sc.get("enabled"):
         return
 
+    now = time.time()
+    if not force and (now - stat_channel_last_update.get(guild.id, 0)) < 300:
+        return
+
     bot_count = sum(1 for m in guild.members if m.bot) if guild.members else 0
     member_count = guild.member_count or len(guild.members)
     channel_count = len(guild.channels)
+    boost_count = getattr(guild, "premium_subscription_count", 0) or 0
 
     targets = [
-        (sc.get("members_channel_id"), sc.get("members_template") or "👥 Mitglieder: {count}", member_count),
-        (sc.get("bots_channel_id"), sc.get("bots_template") or "🤖 Bots: {count}", bot_count),
-        (sc.get("channels_channel_id"), sc.get("channels_template") or "💬 Kanäle: {count}", channel_count),
+        (sc.get("members_channel_id"), sc.get("members_template") or "members-{count}", member_count),
+        (sc.get("bots_channel_id"), sc.get("bots_template") or "bots-{count}", bot_count),
+        (sc.get("channels_channel_id"), sc.get("channels_template") or "channels-{count}", channel_count),
+        (sc.get("boosts_channel_id"), sc.get("boosts_template") or "boosts-{count}", boost_count),
     ]
 
+    updated_any = False
     for ch_id_raw, tpl, val in targets:
         cid = parse_int(ch_id_raw)
         if not cid:
@@ -3056,19 +3184,113 @@ async def refresh_guild_stat_channels(guild):
         ch = guild.get_channel(cid)
         if not ch:
             continue
-        desired_name = str(tpl).replace("{count}", str(val))[:100]
+        desired_name = _format_stat_channel_name(ch, tpl, val)
         if ch.name != desired_name:
             try:
                 await ch.edit(name=desired_name, reason="Statistikkanal aktualisiert")
+                updated_any = True
             except (discord.Forbidden, discord.HTTPException):
                 pass
+
+    if updated_any:
+        stat_channel_last_update[guild.id] = now
+
+
+async def create_server_stats_setup(
+    guild,
+    category_name="📊 SERVER STATS 📊",
+    channel_type="text",
+    include_members=True,
+    include_bots=False,
+    include_channels=False,
+    include_boosts=False,
+):
+    """Erstellt automatisch die Kategorie '📊 SERVER STATS 📊' samt gesperrten Zähler-Kanälen."""
+    category_name = str(category_name or "📊 SERVER STATS 📊").strip()[:95] or "📊 SERVER STATS 📊"
+    use_voice = str(channel_type).lower() == "voice"
+
+    category = discord.utils.get(guild.categories, name=category_name)
+    if not category:
+        category = await guild.create_category(name=category_name, position=0, reason="Server Stats eingerichtet")
+
+    if use_voice:
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=False),
+            guild.me: discord.PermissionOverwrite(view_channel=True, connect=True, manage_channels=True),
+        }
+    else:
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=True, send_messages=False, add_reactions=False),
+            guild.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True),
+        }
+
+    member_count = guild.member_count or len(guild.members)
+    bot_count = sum(1 for m in guild.members if m.bot) if guild.members else 0
+    channel_count = len(guild.channels)
+    boost_count = getattr(guild, "premium_subscription_count", 0) or 0
+
+    existing = get_guild_config(guild.id).get("stat_channels", {})
+    if not isinstance(existing, dict):
+        existing = {}
+
+    sc_cfg = {
+        "enabled": True,
+        "members_channel_id": existing.get("members_channel_id", ""),
+        "members_template": "👥 Mitglieder: {count}" if use_voice else "members-{count}",
+        "bots_channel_id": existing.get("bots_channel_id", ""),
+        "bots_template": "🤖 Bots: {count}" if use_voice else "bots-{count}",
+        "channels_channel_id": existing.get("channels_channel_id", ""),
+        "channels_template": "💬 Kanäle: {count}" if use_voice else "channels-{count}",
+        "boosts_channel_id": existing.get("boosts_channel_id", ""),
+        "boosts_template": "💎 Boosts: {count}" if use_voice else "boosts-{count}",
+    }
+
+    async def _create_counter(tpl, count_val):
+        raw_name = tpl.replace("{count}", str(count_val))
+        if use_voice:
+            return await guild.create_voice_channel(
+                name=raw_name[:100],
+                category=category,
+                overwrites=overwrites,
+                reason="Server Stats Zähler erstellt",
+            )
+        safe_text_name = re.sub(r"[^a-z0-9_-]", "-", raw_name.lower())
+        safe_text_name = re.sub(r"-{2,}", "-", safe_text_name).strip("-") or f"stats-{count_val}"
+        return await guild.create_text_channel(
+            name=safe_text_name[:100],
+            category=category,
+            overwrites=overwrites,
+            reason="Server Stats Zähler erstellt",
+        )
+
+    created_names = []
+    if include_members:
+        ch = await _create_counter(sc_cfg["members_template"], member_count)
+        sc_cfg["members_channel_id"] = str(ch.id)
+        created_names.append(ch.name)
+    if include_bots:
+        ch = await _create_counter(sc_cfg["bots_template"], bot_count)
+        sc_cfg["bots_channel_id"] = str(ch.id)
+        created_names.append(ch.name)
+    if include_channels:
+        ch = await _create_counter(sc_cfg["channels_template"], channel_count)
+        sc_cfg["channels_channel_id"] = str(ch.id)
+        created_names.append(ch.name)
+    if include_boosts:
+        ch = await _create_counter(sc_cfg["boosts_template"], boost_count)
+        sc_cfg["boosts_channel_id"] = str(ch.id)
+        created_names.append(ch.name)
+
+    await save_guild_section(guild.id, "stat_channels", sc_cfg)
+    stat_channel_last_update[guild.id] = time.time()
+    return sc_cfg, created_names
 
 
 @tasks.loop(minutes=10)
 async def update_stat_channels_loop():
     for guild in list(bot.guilds):
         try:
-            await refresh_guild_stat_channels(guild)
+            await refresh_guild_stat_channels(guild, force=True)
         except Exception as e:
             print(f"⚠️ Statistikkanal-Fehler auf '{guild.name}': {e}")
 
@@ -4358,7 +4580,7 @@ async def handle_save_stat_channels(request):
     if err:
         return err
 
-    for field in ("members_channel_id", "bots_channel_id", "channels_channel_id"):
+    for field in ("members_channel_id", "bots_channel_id", "channels_channel_id", "boosts_channel_id"):
         cid_str = str(data.get(field, "") or "").strip()
         if cid_str:
             cid = parse_int(cid_str)
@@ -4368,17 +4590,60 @@ async def handle_save_stat_channels(request):
     sc_cfg = {
         "enabled": bool(data.get("enabled", False)),
         "members_channel_id": str(data.get("members_channel_id", "") or "").strip(),
-        "members_template": str(data.get("members_template", "👥 Mitglieder: {count}") or "👥 Mitglieder: {count}")[:80],
+        "members_template": str(data.get("members_template", "members-{count}") or "members-{count}")[:80],
         "bots_channel_id": str(data.get("bots_channel_id", "") or "").strip(),
-        "bots_template": str(data.get("bots_template", "🤖 Bots: {count}") or "🤖 Bots: {count}")[:80],
+        "bots_template": str(data.get("bots_template", "bots-{count}") or "bots-{count}")[:80],
         "channels_channel_id": str(data.get("channels_channel_id", "") or "").strip(),
-        "channels_template": str(data.get("channels_template", "💬 Kanäle: {count}") or "💬 Kanäle: {count}")[:80],
+        "channels_template": str(data.get("channels_template", "channels-{count}") or "channels-{count}")[:80],
+        "boosts_channel_id": str(data.get("boosts_channel_id", "") or "").strip(),
+        "boosts_template": str(data.get("boosts_template", "boosts-{count}") or "boosts-{count}")[:80],
     }
     if not await save_guild_section(guild.id, "stat_channels", sc_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
     if sc_cfg["enabled"]:
-        await refresh_guild_stat_channels(guild)
+        await refresh_guild_stat_channels(guild, force=True)
     return json_response({"success": True})
+
+
+async def handle_setup_stat_channels(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    category_name = str(data.get("category_name", "📊 SERVER STATS 📊") or "📊 SERVER STATS 📊").strip()
+    channel_type = str(data.get("channel_type", "text") or "text").strip().lower()
+    if channel_type not in ("text", "voice"):
+        channel_type = "text"
+
+    include_members = bool(data.get("include_members", True))
+    include_bots = bool(data.get("include_bots", False))
+    include_channels = bool(data.get("include_channels", False))
+    include_boosts = bool(data.get("include_boosts", False))
+
+    if not any([include_members, include_bots, include_channels, include_boosts]):
+        return json_response({"error": "Bitte wähle mindestens einen Zähler aus."}, status=400)
+
+    try:
+        sc_cfg, created_names = await create_server_stats_setup(
+            guild,
+            category_name=category_name,
+            channel_type=channel_type,
+            include_members=include_members,
+            include_bots=include_bots,
+            include_channels=include_channels,
+            include_boosts=include_boosts,
+        )
+        print(f"📊 Server Stats für '{guild.name}' automatisch erstellt: {', '.join(created_names)}")
+        return json_response({"success": True, "stat_channels": sc_cfg, "created": created_names})
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlt die Berechtigung 'Kanäle verwalten' auf diesem Server."}, status=403)
+    except Exception as e:
+        return json_response({"error": str(e)}, status=500)
 
 
 async def handle_save_reminders(request):
@@ -4650,6 +4915,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/temp-voice/save", handle_save_temp_voice)
     app.router.add_route("POST", "/api/stat-channels/save", handle_save_stat_channels)
     app.router.add_route("OPTIONS", "/api/stat-channels/save", handle_save_stat_channels)
+    app.router.add_route("POST", "/api/stat-channels/setup", handle_setup_stat_channels)
+    app.router.add_route("OPTIONS", "/api/stat-channels/setup", handle_setup_stat_channels)
     app.router.add_route("POST", "/api/reminders/save", handle_save_reminders)
     app.router.add_route("OPTIONS", "/api/reminders/save", handle_save_reminders)
     app.router.add_route("POST", "/api/afk/save", handle_save_afk)
@@ -4694,6 +4961,8 @@ async def on_ready():
         check_scheduled_messages.start()
     if not process_persistent_timers.is_running():
         process_persistent_timers.start()
+    if not rotate_bot_presence.is_running():
+        rotate_bot_presence.start()
 
     for g in list(bot.guilds):
         await sync_guild_invites_cache(g)
@@ -5267,9 +5536,15 @@ async def on_member_join(member):
         except Exception as inv_err:
             print(f"⚠️ Einladungs-Tracker auf '{member.guild.name}': {inv_err}")
 
+    # 4. Statistikkanäle (z. B. # members-112 -> # members-113) mit Rate-Limit-Schutz aktualisieren
+    asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
+
 
 @bot.event
 async def on_member_remove(member):
+    # Statistikkanäle ebenfalls aktualisieren
+    asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
+
     g_cfg = get_guild_config(member.guild.id)
     gb_cfg = g_cfg.get("goodbye", {})
     if not isinstance(gb_cfg, dict) or not gb_cfg.get("enabled"):

@@ -3,7 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.7.1">
+  <meta name="dashboard-version" content="2.9.0">
+  <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
+  <meta property="og:description" content="Musik-Bot (YT & SoundCloud), 11 Social Alerts, Level & Bestenliste, Tickets, Temp-Voice, Server Stats & Auto-Mod – komplett kostenlos für deinen Discord-Server!">
+  <meta property="og:image" content="https://mrmorgens17.github.io/discord-bot-dashboard/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Morgens Discord Bot Dashboard">
+  <meta name="twitter:description" content="Alle wichtigen Discord-Bot-Funktionen kostenlos in einem modernen Web-Dashboard (PC & Handy).">
+  <meta name="twitter:image" content="https://mrmorgens17.github.io/discord-bot-dashboard/icon-512.png">
   <meta name="theme-color" content="#5865F2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -987,6 +996,37 @@
               1. Klicke auf <strong>„Mit Discord verbinden“</strong> (nur Server mit <em>Administrator</em>- oder <em>Server verwalten</em>-Rechten werden angezeigt).<br>
               2. Wähle oben links deinen Discord-Server aus.<br>
               3. Falls der Bot noch nicht auf dem Server ist, klicke auf <strong>„Bot zu Server hinzufügen“</strong> – danach sind alle Einstellungen direkt für deinen Server isoliert gespeichert.
+            </div>
+          </div>
+
+          <!-- FEATURE SHOWCASE FÜR NEUE BESUCHER -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px;">
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>🎵 Musik-Bot (<code>/play</code>)</strong>
+              <small style="color: var(--text-muted);">YouTube &amp; SoundCloud inkl. Playlists, Buttons &amp; Auto-Leave.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>📡 11 Social Alerts</strong>
+              <small style="color: var(--text-muted);">Twitch, YouTube, Bluesky, Reddit, Kick, Spiel-Updates, RSS &amp; mehr.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>🏆 Level &amp; Bestenliste</strong>
+              <small style="color: var(--text-muted);">XP-System mit Rollen-Belohnungen, <code>/rank</code> &amp; Mitglied der Woche.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>📊 Server Stats &amp; Temp-Voice</strong>
+              <small style="color: var(--text-muted);">1-Klick Mitgliederzähler (<code># members-112</code>) &amp; Join-to-Create Kanäle.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
+              <strong>🛡️ Schutz &amp; Verwaltung</strong>
+              <small style="color: var(--text-muted);">Tickets, Auto-Mod, Honeypot-Spamschutz, Warnsystem &amp; Vorschlagsbox.</small>
+            </div>
+            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; border-color: rgba(35, 165, 90, 0.5);">
+              <strong style="color: #4ade80;">💯 100 % Kostenlos</strong>
+              <small style="color: var(--text-muted);">Keine Paywall, kein Premium-Zwang – direkt nutzbar auf PC &amp; Handy!</small>
+              <a id="heroInviteBotBtn" href="#" target="_blank" class="btn" style="background: var(--success); color: #fff; padding: 6px 12px; font-size: 0.8rem; margin-top: 2px;">
+                <i class="fa-solid fa-plus"></i> Bot kostenlos einladen
+              </a>
             </div>
           </div>
 
@@ -2182,12 +2222,59 @@
 
       <!-- STATISTIKKANÄLE TAB -->
       <div id="tab-stats" class="tab-pane" style="display: none;">
-        <div class="card">
+        <!-- 1-KLICK AUTOMATISCH ERSTELLEN -->
+        <div class="card" style="margin-bottom: 24px; border-color: rgba(88, 101, 242, 0.45);">
           <div class="card-title">
-            <span><i class="fa-solid fa-chart-line" style="color: var(--success);"></i> Statistikkanäle</span>
+            <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i> Server Stats in 1 Klick erstellen</span>
           </div>
           <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
-            Aktualisiert gewählte (am besten gesperrte) Sprachkanäle alle 10 Minuten automatisch mit der aktuellen Anzahl. Platzhalter: <code>{count}</code>.
+            Erstellt automatisch ganz oben auf deinem Server die Kategorie <strong>📊 SERVER STATS 📊</strong> samt schreibgeschützten Zähler-Kanälen (wie <code># members-112</code>) und aktualisiert sie automatisch! Funktioniert in Discord auch per <code>/serverstats-setup</code>.
+          </p>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div>
+              <label>Kategorie-Name</label>
+              <input type="text" id="statsAutoCategoryName" value="📊 SERVER STATS 📊">
+            </div>
+            <div>
+              <label>Kanal-Stil</label>
+              <select id="statsAutoChannelType">
+                <option value="text"># Textkanäle (z. B. # members-112)</option>
+                <option value="voice">🔊 Sprachkanäle (z. B. 🔊 👥 Mitglieder: 112)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; padding: 12px 14px; background: #12141c; border: 1px solid var(--border-color); border-radius: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="statsAutoMembers" checked style="width: 18px; height: 18px;"> 👥 Mitglieder
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="statsAutoBots" style="width: 18px; height: 18px;"> 🤖 Bots
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="statsAutoChannels" style="width: 18px; height: 18px;"> 💬 Kanäle
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; text-transform: none; color: #fff; cursor: pointer;">
+              <input type="checkbox" id="statsAutoBoosts" style="width: 18px; height: 18px;"> 💎 Server-Boosts
+            </label>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="autoSetupStatChannels()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> 📊 SERVER STATS jetzt automatisch in Discord erstellen
+            </button>
+            <span id="statsAutoStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+
+        <!-- MANUELLE KONFIGURATION -->
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-chart-line" style="color: var(--success);"></i> Statistikkanäle anpassen</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Aktualisiert gewählte Text- oder Sprachkanäle automatisch (alle 10 Min. sowie zeitnah bei Beitritt/Verlassen). Platzhalter: <code>{count}</code>.
           </p>
 
           <div class="toggle-row">
@@ -2200,34 +2287,45 @@
 
           <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label>Mitglieder-Kanal (Sprachkanal)</label>
+              <label>Mitglieder-Kanal</label>
               <select id="statsMembersChannelSelect"><option value="">-- Nicht genutzt --</option></select>
             </div>
             <div>
               <label>Namensvorlage</label>
-              <input type="text" id="statsMembersTemplate" value="👥 Mitglieder: {count}">
+              <input type="text" id="statsMembersTemplate" value="members-{count}">
             </div>
           </div>
 
           <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label>Bots-Kanal (Sprachkanal)</label>
+              <label>Bots-Kanal</label>
               <select id="statsBotsChannelSelect"><option value="">-- Nicht genutzt --</option></select>
             </div>
             <div>
               <label>Namensvorlage</label>
-              <input type="text" id="statsBotsTemplate" value="🤖 Bots: {count}">
+              <input type="text" id="statsBotsTemplate" value="bots-{count}">
             </div>
           </div>
 
           <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div>
-              <label>Kanäle-Zähler (Sprachkanal)</label>
+              <label>Kanäle-Zähler</label>
               <select id="statsChannelsChannelSelect"><option value="">-- Nicht genutzt --</option></select>
             </div>
             <div>
               <label>Namensvorlage</label>
-              <input type="text" id="statsChannelsTemplate" value="💬 Kanäle: {count}">
+              <input type="text" id="statsChannelsTemplate" value="channels-{count}">
+            </div>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Boosts-Zähler</label>
+              <select id="statsBoostsChannelSelect"><option value="">-- Nicht genutzt --</option></select>
+            </div>
+            <div>
+              <label>Namensvorlage</label>
+              <input type="text" id="statsBoostsTemplate" value="boosts-{count}">
             </div>
           </div>
 
@@ -3487,6 +3585,50 @@
       }, 'suggestionsSaveStatus', '✅ Vorschlagsbox gespeichert!');
     }
 
+    async function autoSetupStatChannels() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById('statsAutoStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+
+      if (statusSpan) {
+        statusSpan.innerText = "Erstelle Kategorie & Kanäle in Discord...";
+        statusSpan.style.color = "#aaa";
+      }
+
+      try {
+        const resp = await apiFetch('/api/stat-channels/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            category_name: document.getElementById('statsAutoCategoryName').value.trim() || "📊 SERVER STATS 📊",
+            channel_type: document.getElementById('statsAutoChannelType').value,
+            include_members: document.getElementById('statsAutoMembers').checked,
+            include_bots: document.getElementById('statsAutoBots').checked,
+            include_channels: document.getElementById('statsAutoChannels').checked,
+            include_boosts: document.getElementById('statsAutoBoosts').checked
+          })
+        });
+
+        if (resp.ok) {
+          const data = await resp.json();
+          const createdTxt = (data.created || []).join(", ");
+          if (statusSpan) {
+            statusSpan.innerText = `✅ Erstellt: ${createdTxt}`;
+            statusSpan.style.color = "#4ade80";
+          }
+          await onServerChange();
+        } else {
+          throw new Error(await extractApiError(resp, "Fehler beim Erstellen"));
+        }
+      } catch (e) {
+        if (statusSpan) {
+          statusSpan.innerText = `❌ ${e.message || "Fehler beim Erstellen"}`;
+          statusSpan.style.color = "#f87171";
+        }
+      }
+    }
+
     function saveStatChannelsSettings() {
       saveSimpleModule('/api/stat-channels/save', {
         enabled: document.getElementById('statsEnabled').checked,
@@ -3495,7 +3637,9 @@
         bots_channel_id: document.getElementById('statsBotsChannelSelect').value,
         bots_template: document.getElementById('statsBotsTemplate').value,
         channels_channel_id: document.getElementById('statsChannelsChannelSelect').value,
-        channels_template: document.getElementById('statsChannelsTemplate').value
+        channels_template: document.getElementById('statsChannelsTemplate').value,
+        boosts_channel_id: document.getElementById('statsBoostsChannelSelect').value,
+        boosts_template: document.getElementById('statsBoostsTemplate').value
       }, 'statsSaveStatus', '✅ Statistikkanäle gespeichert & aktualisiert!');
     }
 
@@ -3773,9 +3917,10 @@
       document.getElementById('suggestionsEnabled').checked = false;
       document.getElementById('suggestionsAutoThread').checked = true;
       document.getElementById('statsEnabled').checked = false;
-      document.getElementById('statsMembersTemplate').value = "👥 Mitglieder: {count}";
-      document.getElementById('statsBotsTemplate').value = "🤖 Bots: {count}";
-      document.getElementById('statsChannelsTemplate').value = "💬 Kanäle: {count}";
+      document.getElementById('statsMembersTemplate').value = "members-{count}";
+      document.getElementById('statsBotsTemplate').value = "bots-{count}";
+      document.getElementById('statsChannelsTemplate').value = "channels-{count}";
+      document.getElementById('statsBoostsTemplate').value = "boosts-{count}";
       document.getElementById('tempVoiceEnabled').checked = false;
       document.getElementById('tempVoiceNameTemplate').value = "🔊 {user}s Kanal";
       document.getElementById('tempVoiceUserLimit').value = 0;
@@ -4005,10 +4150,13 @@
         document.getElementById('reminderChannelSelect')
       ];
       const voiceChannelSelects = [
-        document.getElementById('tempVoiceHubSelect'),
+        document.getElementById('tempVoiceHubSelect')
+      ];
+      const statChannelSelects = [
         document.getElementById('statsMembersChannelSelect'),
         document.getElementById('statsBotsChannelSelect'),
-        document.getElementById('statsChannelsChannelSelect')
+        document.getElementById('statsChannelsChannelSelect'),
+        document.getElementById('statsBoostsChannelSelect')
       ];
       const roleSelects = [
         document.getElementById('rrRoleSelect'),
@@ -4064,6 +4212,23 @@
             const opt = document.createElement('option');
             opt.value = vc.id;
             opt.innerText = `🔊 ${vc.name}`;
+            sel.appendChild(opt);
+          });
+        });
+
+        statChannelSelects.forEach(sel => {
+          if (!sel) return;
+          sel.innerHTML = '<option value="">-- Nicht genutzt --</option>';
+          (data.channels || []).forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.innerText = `# ${c.name} (Text)`;
+            sel.appendChild(opt);
+          });
+          (data.voice_channels || []).forEach(vc => {
+            const opt = document.createElement('option');
+            opt.value = vc.id;
+            opt.innerText = `🔊 ${vc.name} (Sprach)`;
             sel.appendChild(opt);
           });
         });
@@ -4174,6 +4339,8 @@
             if (sc.bots_template) document.getElementById('statsBotsTemplate').value = sc.bots_template;
             document.getElementById('statsChannelsChannelSelect').value = sc.channels_channel_id || "";
             if (sc.channels_template) document.getElementById('statsChannelsTemplate').value = sc.channels_template;
+            document.getElementById('statsBoostsChannelSelect').value = sc.boosts_channel_id || "";
+            if (sc.boosts_template) document.getElementById('statsBoostsTemplate').value = sc.boosts_template;
           }
 
           if (data.config.temp_voice) {
@@ -4268,12 +4435,15 @@
       }
     }
 
+    const BOT_LEAST_PRIVILEGE_PERMS = "1409104997494";
+
     function updateInviteLink() {
       const clientId = document.getElementById('discordClientId').value.trim();
       const inviteBtn = document.getElementById('inviteBotBtn');
       const bannerInviteBtn = document.getElementById('bannerInviteBotBtn');
+      const heroInviteBtn = document.getElementById('heroInviteBotBtn');
       if (clientId) {
-        let url = `https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=8&scope=bot%20applications.commands`;
+        let url = `https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=${BOT_LEAST_PRIVILEGE_PERMS}&scope=bot%20applications.commands`;
         if (currentConfig.selected_guild_id) {
           url += `&guild_id=${currentConfig.selected_guild_id}`;
         }
@@ -4283,6 +4453,9 @@
         }
         if (bannerInviteBtn) {
           bannerInviteBtn.href = url;
+        }
+        if (heroInviteBtn) {
+          heroInviteBtn.href = url;
         }
       } else {
         if (inviteBtn) inviteBtn.style.display = 'none';
