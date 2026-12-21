@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.18.0">
+  <meta name="dashboard-version" content="2.18.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -5948,6 +5948,29 @@
         });
 
         wrap.appendChild(editPanel);
+
+        if (mod.key === 'watchtime') {
+          const seBox = document.createElement('div');
+          seBox.style.cssText = "margin-top: 12px; padding: 12px; background: #181b26; border: 1px solid rgba(145,70,255,0.4); border-radius: 8px;";
+          seBox.innerHTML = `
+            <div style="font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span>📥 Alte Gesamt-Watchtime von StreamElements übernehmen (Optional)</span>
+              ${tcState.has_se_jwt_token ? '<span class="status-badge connected" style="font-size: 0.72rem;">🔒 JWT gespeichert</span>' : ''}
+            </div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; line-height: 1.45;">
+              Falls StreamElements bei dir ein JWT-Token verlangt: Öffne <strong>streamelements.com → Konto → Kanäle → Geheimnisse anzeigen</strong>, kopiere das <strong>JWT-Token</strong> hier rein und klicke auf Importieren. Danach kennen <code>!watchtime</code> &amp; <code>!watchtime top</code> sofort die gesamte historische Zuschauzeit!
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <input type="password" id="tcSeJwtTokenInput" placeholder="StreamElements JWT-Token (optional, leer = gespeichertes behalten)" style="flex: 1; min-width: 220px;">
+              <button type="button" class="btn" style="background: var(--twitch); color: #fff;" onclick="importStreamElementsWatchtime()">
+                📥 Jetzt von StreamElements importieren
+              </button>
+            </div>
+            <div id="tcSeImportStatus" style="font-size: 0.84rem; margin-top: 6px;"></div>
+          `;
+          editPanel.appendChild(seBox);
+        }
+
         container.appendChild(wrap);
       });
     }
@@ -5975,6 +5998,31 @@
         configsPayload[mod.key] = cObj;
       });
       saveTwitchChatbotSection({ modules: modulesPayload, module_configs: configsPayload }, 'tcModSaveStatus', '✅ Alle Module & Texte gespeichert!');
+    }
+
+    async function importStreamElementsWatchtime() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('tcSeImportStatus');
+      const jwtVal = document.getElementById('tcSeJwtTokenInput')?.value.trim() || "";
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (st) { st.textContent = "Importiere Watchtimes von StreamElements..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/twitch-chatbot/import-se', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, se_jwt_token: jwtVal })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Import fehlgeschlagen"));
+        const data = await resp.json();
+        if (jwtVal) tcState.has_se_jwt_token = true;
+        if (document.getElementById('tcSeJwtTokenInput')) document.getElementById('tcSeJwtTokenInput').value = "";
+        if (st) {
+          st.textContent = `✅ Fertig! ${data.imported || 0} Watchtime-Einträge importiert (gesamt gespeichert: ${data.total_tracked || 0}).`;
+          st.style.color = "#4ade80";
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
     }
 
     function resetBuiltinModuleTexts() {

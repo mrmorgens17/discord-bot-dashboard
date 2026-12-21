@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.18.0"
+BOT_VERSION = "2.18.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -486,6 +486,7 @@ def default_twitch_chatbot_config():
         "channel": "",
         "bot_username": "",
         "oauth_token": "",
+        "se_jwt_token": "",
         "prefix": "!",
         "commands": [
             {
@@ -655,7 +656,9 @@ def get_twitch_chatbot_runtime_status(guild_id):
 def sanitize_twitch_chatbot_for_client(guild_id):
     cfg = dict(get_guild_twitch_chatbot_config(guild_id))
     has_token = bool(str(cfg.pop("oauth_token", "") or "").strip())
+    has_se_jwt = bool(str(cfg.pop("se_jwt_token", "") or "").strip())
     cfg["has_oauth_token"] = has_token
+    cfg["has_se_jwt_token"] = has_se_jwt
     cfg["runtime"] = get_twitch_chatbot_runtime_status(guild_id)
     return cfg
 
@@ -3857,91 +3860,117 @@ class TwitchChatbotWorker:
             pass
         return found
 
+    def _get_se_headers(self):
+        cfg = get_guild_twitch_chatbot_config(self.guild_id)
+        jwt_tok = str(cfg.get("se_jwt_token") or "").strip()
+        h = {"Accept": "application/json", "User-Agent": "MorgensDiscordBot/2.18"}
+        if jwt_tok:
+            h["Authorization"] = f"Bearer {jwt_tok}"
+        return h
+
     async def _get_streamelements_channel_id(self):
-        if self._se_channel_id is not None:
-            return self._se_channel_id or None
+        if self._se_channel_id:
+            return self._se_channel_id
         if not self.channel:
             return None
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
                     f"https://api.streamelements.com/kappa/v2/channels/{quote(self.channel)}",
-                    timeout=aiohttp.ClientTimeout(total=5),
+                    headers=self._get_se_headers(),
+                    timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         se_id = str(data.get("_id") or "").strip()
-                        self._se_channel_id = se_id
-                        return se_id or None
-        except Exception:
-            pass
-        self._se_channel_id = ""
+                        if se_id:
+                            self._se_channel_id = se_id
+                            return se_id
+        except Exception as e:
+            self._log(f"⚠️ StreamElements Kanal-Abruf: {str(e)[:80]}")
         return None
 
     async def _sync_streamelements_watchtime_user(self, target_low: str, target_disp: str, wt_map: dict):
-        """Übernimmt einmalig die bestehende Gesamt-Watchtime von StreamElements (falls vorhanden)."""
+        """Übernimmt einmalig die bestehende Gesamt-Watchtime von StreamElements (/points/{se_id}/{user})."""
         entry = wt_map.get(target_low)
-        if isinstance(entry, dict) and entry.get("se_synced"):
+        if isinstance(entry, dict) and entry.get("se_synced") and int(entry.get("minutes", 0) or 0) > 0:
             return entry
         se_id = await self._get_streamelements_channel_id()
         if not se_id:
             return entry or {"minutes": 0, "name": target_disp}
+
+        headers = self._get_se_headers()
         try:
             async with aiohttp.ClientSession() as session:
+                # 1) Offizieller StreamElements Points/Watchtime-Endpunkt
                 async with session.get(
-                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime/{quote(target_low)}",
-                    timeout=aiohttp.ClientTimeout(total=5),
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/{quote(target_low)}",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
                     if resp.status == 200:
                         data = await resp.json()
-                        se_mins = parse_int(data.get("minutes"))
+                        se_mins = parse_int(data.get("watchtime"))
+                        if se_mins is None:
+                            se_mins = parse_int(data.get("minutes"))
                         if se_mins is not None and se_mins >= 0:
                             cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
                             cur["minutes"] = max(int(cur.get("minutes", 0) or 0), se_mins)
                             cur["se_synced"] = True
                             save_server_data()
+                            if se_mins > 0:
+                                self._log(f"📥 SE Watchtime übernommen für {target_low}: {format_duration_dhm(se_mins)}")
                             return cur
-                    elif resp.status == 404:
-                        cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
-                        cur["se_synced"] = True
-                        save_server_data()
-                        return cur
-        except Exception:
-            pass
+                    elif resp.status in (401, 403):
+                        self._log("ℹ️ StreamElements benötigt dein JWT-Token (unter Module → Watchtime → Bearbeiten)")
+                        return entry or {"minutes": 0, "name": target_disp}
+        except Exception as e:
+            self._log(f"⚠️ SE Watchtime-Abruf ({target_low}): {str(e)[:80]}")
         return entry or {"minutes": 0, "name": target_disp}
 
-    async def _sync_streamelements_watchtime_top(self, wt_map: dict):
-        if self._se_top_synced:
-            return
-        self._se_top_synced = True
+    async def _sync_streamelements_watchtime_top(self, wt_map: dict, force: bool = False):
+        if self._se_top_synced and not force:
+            return 0, None
         se_id = await self._get_streamelements_channel_id()
         if not se_id:
-            return
+            return 0, "StreamElements-Kanal konnte nicht gefunden werden."
+        headers = self._get_se_headers()
+        imported = 0
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime?limit=25",
-                    timeout=aiohttp.ClientTimeout(total=6),
-                ) as resp:
-                    if resp.status == 200:
+                for endpoint in (
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime?limit=100",
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/top?limit=100",
+                ):
+                    async with session.get(endpoint, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                        if resp.status in (401, 403):
+                            return 0, "StreamElements benötigt dein JWT-Token (aus StreamElements → Konto → Kanäle → Geheimnisse anzeigen)."
+                        if resp.status != 200:
+                            continue
                         data = await resp.json()
                         users = data.get("users") if isinstance(data, dict) else (data if isinstance(data, list) else [])
-                        changed = False
                         for u in users or []:
                             if not isinstance(u, dict):
                                 continue
                             uname = str(u.get("username") or "").strip().lower()
-                            mins = parse_int(u.get("minutes"))
+                            mins = parse_int(u.get("watchtime"))
+                            if mins is None:
+                                mins = parse_int(u.get("minutes"))
                             if uname and mins is not None and mins > 0:
                                 cur = wt_map.setdefault(uname, {"minutes": 0, "name": uname})
                                 if mins > int(cur.get("minutes", 0) or 0):
                                     cur["minutes"] = mins
                                     cur["se_synced"] = True
-                                    changed = True
-                        if changed:
-                            save_server_data()
-        except Exception:
-            pass
+                                    imported += 1
+                        if imported > 0:
+                            break
+            self._se_top_synced = True
+            if imported > 0:
+                save_server_data()
+                self._log(f"📥 {imported} Zuschauer-Watchtimes von StreamElements importiert!")
+            return imported, None
+        except Exception as e:
+            return 0, f"Fehler beim StreamElements-Import: {e}"
 
     async def _watchtime_loop(self):
         """Zählt jede Minute +1 Min. Gesamt-Watchtime für alle anwesenden Zuschauer (Helix Chatters + IRC + Chatter)."""
@@ -7475,6 +7504,13 @@ async def handle_save_twitch_chatbot(request):
                     current["channel"] = v_info["login"]
                 needs_reconnect = True
 
+    if "se_jwt_token" in data:
+        raw_jwt = str(data.get("se_jwt_token") or "").strip()
+        if raw_jwt:
+            current["se_jwt_token"] = raw_jwt
+        elif data.get("clear_se_jwt_token"):
+            current["se_jwt_token"] = ""
+
     if "commands" in data and isinstance(data["commands"], list):
         if len(data["commands"]) > MAX_TWITCH_CHATBOT_COMMANDS:
             return json_response({"error": f"Maximal {MAX_TWITCH_CHATBOT_COMMANDS} Twitch-Befehle erlaubt."}, status=400)
@@ -7702,6 +7738,39 @@ async def handle_twitch_chatbot_test(request):
     return json_response({"success": True, "runtime": worker.get_status_dict()})
 
 
+async def handle_twitch_chatbot_import_se(request):
+    """Importiert bestehende Gesamt-Watchtimes aus StreamElements für den Twitch-Kanal dieses Servers."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    raw_jwt = str(data.get("se_jwt_token") or "").strip()
+    if raw_jwt:
+        cur_tc = get_guild_twitch_chatbot_config(guild.id)
+        cur_tc["se_jwt_token"] = raw_jwt
+        await save_guild_section(guild.id, "twitch_chatbot", cur_tc)
+
+    worker = twitch_chatbots.get(guild.id)
+    if not worker:
+        cfg = get_guild_twitch_chatbot_config(guild.id)
+        if not cfg.get("channel"):
+            return json_response({"error": "Bitte verbinde zuerst deinen Twitch-Kanal unter Einstellungen."}, status=400)
+        worker = TwitchChatbotWorker(guild.id)
+        worker.channel = str(cfg.get("channel") or "").strip().lower()
+
+    gdata = get_guild_runtime_data(guild.id)
+    wt_map = gdata.setdefault("twitch_watchtime", {})
+    imported, imp_err = await worker._sync_streamelements_watchtime_top(wt_map, force=True)
+    if imp_err:
+        return json_response({"error": imp_err}, status=400)
+    return json_response({"success": True, "imported": imported, "total_tracked": len(wt_map)})
+
+
 async def handle_twitch_chatbot_reconnect(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -7853,6 +7922,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/test", handle_twitch_chatbot_test)
     app.router.add_route("POST", "/api/twitch-chatbot/reconnect", handle_twitch_chatbot_reconnect)
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/reconnect", handle_twitch_chatbot_reconnect)
+    app.router.add_route("POST", "/api/twitch-chatbot/import-se", handle_twitch_chatbot_import_se)
+    app.router.add_route("OPTIONS", "/api/twitch-chatbot/import-se", handle_twitch_chatbot_import_se)
 
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)
