@@ -33,7 +33,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.17.1"
+BOT_VERSION = "2.18.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -1657,9 +1657,53 @@ async def close_ticket_channel(interaction: discord.Interaction):
 
 
 # --- PERSISTENT TICKET VIEWS ---
+def _is_ticket_staff(member, guild) -> bool:
+    if not member or not guild:
+        return False
+    perms = getattr(member, "guild_permissions", None)
+    if perms and (perms.administrator or perms.manage_channels or perms.manage_guild):
+        return True
+    t_cfg = get_guild_config(guild.id).get("tickets", {})
+    if isinstance(t_cfg, dict):
+        allowed_ids = {str(r) for r in (t_cfg.get("support_role_ids") or []) if str(r).strip()}
+        if allowed_ids:
+            member_role_ids = {str(r.id) for r in getattr(member, "roles", [])}
+            if allowed_ids & member_role_ids:
+                return True
+    return False
+
+
 class PersistentTicketCloseView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Ticket übernehmen",
+        style=discord.ButtonStyle.success,
+        emoji="🙋",
+        custom_id="persistent_ticket_claim",
+    )
+    async def claim_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
+        guild = interaction.guild
+        if not guild or not _is_ticket_staff(interaction.user, guild):
+            await interaction.response.send_message(
+                "❌ Nur Admins oder eingetragene Support-Rollen können ein Ticket übernehmen.",
+                ephemeral=True,
+            )
+            return
+        msg = interaction.message
+        if msg and msg.embeds:
+            emb = msg.embeds[0].copy()
+            idx = next((i for i, f in enumerate(emb.fields) if f.name.lower() == "bearbeiter"), None)
+            if idx is not None:
+                emb.set_field_at(idx, name="Bearbeiter", value=interaction.user.mention, inline=True)
+            else:
+                emb.add_field(name="Bearbeiter", value=interaction.user.mention, inline=True)
+            try:
+                await msg.edit(embed=emb, view=PersistentTicketCloseView())
+            except Exception:
+                pass
+        await interaction.response.send_message(f"🙋 **{interaction.user.mention}** bearbeitet jetzt dieses Ticket!")
 
     @discord.ui.button(
         label="Ticket schließen",
@@ -1691,6 +1735,9 @@ class PersistentTicketButton(discord.ui.View):
 
         await interaction.response.defer(ephemeral=True)
 
+        g_cfg = get_guild_config(guild.id)
+        t_cfg = g_cfg.get("tickets", {}) if isinstance(g_cfg.get("tickets"), dict) else {}
+
         category = discord.utils.get(guild.categories, name="TICKETS")
         if not category:
             try:
@@ -1703,15 +1750,27 @@ class PersistentTicketButton(discord.ui.View):
 
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(read_messages=False),
-            member: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True),
-            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True),
+            member: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True, read_message_history=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True, manage_messages=True),
         }
+
+        support_roles = []
+        for raw_rid in (t_cfg.get("support_role_ids") or []):
+            rid = parse_int(raw_rid)
+            role = guild.get_role(rid) if rid else None
+            if role and role not in support_roles:
+                support_roles.append(role)
+                overwrites[role] = discord.PermissionOverwrite(
+                    read_messages=True,
+                    send_messages=True,
+                    attach_files=True,
+                    read_message_history=True,
+                    manage_messages=True,
+                )
 
         try:
             channel = await guild.create_text_channel(name=clean_name, category=category, overwrites=overwrites)
 
-            g_cfg = get_guild_config(guild.id)
-            t_cfg = g_cfg.get("tickets", {}) if isinstance(g_cfg.get("tickets"), dict) else {}
             open_msg = t_cfg.get(
                 "open_message",
                 "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern.",
@@ -1723,7 +1782,23 @@ class PersistentTicketButton(discord.ui.View):
                 description=open_msg.replace("{user}", member.mention),
                 color=embed_color,
             )
-            await channel.send(content=f"{member.mention}", embed=embed, view=PersistentTicketCloseView())
+            if support_roles:
+                embed.add_field(
+                    name="🛡️ Zuständiges Team",
+                    value=", ".join(r.mention for r in support_roles),
+                    inline=False,
+                )
+
+            ping_roles = bool(t_cfg.get("ping_support_roles", True))
+            role_pings = " ".join(r.mention for r in support_roles) if (ping_roles and support_roles) else ""
+            content_str = f"{member.mention} {role_pings}".strip()
+
+            await channel.send(
+                content=content_str,
+                embed=embed,
+                view=PersistentTicketCloseView(),
+                allowed_mentions=discord.AllowedMentions(users=True, roles=ping_roles, everyone=False),
+            )
             await interaction.followup.send(f"✅ Dein Ticket wurde erstellt: {channel.mention}", ephemeral=True)
         except discord.Forbidden:
             await interaction.followup.send("❌ Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
@@ -6454,6 +6529,14 @@ async def handle_save_tickets(request):
         if not cid or not await fetch_guild_text_channel(guild, cid):
             return json_response({"error": "Ticket-Panel-Kanal gehört nicht zu diesem Server."}, status=400)
 
+    raw_roles = data.get("support_role_ids", existing.get("support_role_ids", []))
+    cleaned_support_roles = []
+    if isinstance(raw_roles, list):
+        for r_raw in raw_roles[:15]:
+            rid = parse_int(r_raw)
+            if rid and guild.get_role(rid) and str(rid) not in cleaned_support_roles:
+                cleaned_support_roles.append(str(rid))
+
     tickets_cfg = {
         "panel_channel_id": panel_channel_id,
         "panel_title": str(data.get("panel_title", existing.get("panel_title", "🎫 Support-Ticket eröffnen")) or "🎫 Support-Ticket eröffnen"),
@@ -6473,6 +6556,8 @@ async def handle_save_tickets(request):
             or "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern."
         ),
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
+        "support_role_ids": cleaned_support_roles,
+        "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
@@ -7223,6 +7308,14 @@ async def handle_post_ticket_panel(request):
     if not isinstance(existing, dict):
         existing = {}
 
+    raw_roles = data.get("support_role_ids", existing.get("support_role_ids", []))
+    cleaned_support_roles = []
+    if isinstance(raw_roles, list):
+        for r_raw in raw_roles[:15]:
+            rid = parse_int(r_raw)
+            if rid and guild.get_role(rid) and str(rid) not in cleaned_support_roles:
+                cleaned_support_roles.append(str(rid))
+
     tickets_cfg = {
         "panel_channel_id": str(channel_id),
         "panel_title": title,
@@ -7236,6 +7329,8 @@ async def handle_post_ticket_panel(request):
             or "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern."
         ),
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
+        "support_role_ids": cleaned_support_roles,
+        "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.17.1">
+  <meta name="dashboard-version" content="2.18.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -363,6 +363,20 @@
       gap: 8px;
     }
 
+    .form-group[style*="grid"] > div {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .form-group[style*="grid"] input:not([type="checkbox"]),
+    .form-group[style*="grid"] select,
+    .form-group[style*="grid"] textarea {
+      width: 100%;
+      min-width: 0;
+    }
+
     label {
       font-size: 0.85rem;
       font-weight: 600;
@@ -712,6 +726,10 @@
 
       .dashboard-grid {
         grid-template-columns: 1fr;
+      }
+
+      .form-group[style*="grid"] {
+        grid-template-columns: 1fr !important;
       }
 
       .card {
@@ -1577,6 +1595,31 @@
             <div class="form-group">
               <label>Farbe innerhalb des offenen Tickets</label>
               <input type="color" id="ticketEmbedColor" value="#23a55a" style="height: 44px; padding: 2px;">
+            </div>
+
+            <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+            <div class="form-group">
+              <label>🛡️ Support- / Team-Rollen (dürfen Tickets sehen, bearbeiten &amp; übernehmen)</label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <select id="ticketSupportRoleSelect" style="flex: 1; min-width: 200px;">
+                  <option value="">Erst Server oben auswählen...</option>
+                </select>
+                <button type="button" class="btn btn-primary" onclick="addTicketSupportRole()">
+                  <i class="fa-solid fa-plus"></i> Rolle hinzufügen
+                </button>
+              </div>
+              <div id="ticketSupportRolesList" class="tag-container" style="margin-top: 6px;">
+                <span style="color: var(--text-muted); font-size: 0.84rem;">Noch keine Support-Rollen ausgewählt (standardmäßig sehen nur Ersteller &amp; Admins die Tickets).</span>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>Support-Rollen bei neuem Ticket anpingen</strong>
+                <div style="font-size: 0.82rem; color: var(--text-muted);">Erwähnt die ausgewählten Team-Rollen automatisch im neuen Ticket-Kanal.</div>
+              </div>
+              <input type="checkbox" id="ticketPingSupportRoles" checked>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
@@ -3002,7 +3045,7 @@
           </p>
 
           <input type="hidden" id="tcCustomModEditId" value="">
-          <div class="form-group" style="display: grid; grid-template-columns: 80px 1.4fr 1fr; gap: 10px;">
+          <div class="form-group" style="display: grid; grid-template-columns: 96px minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px;">
             <div>
               <label>Emoji</label>
               <input type="text" id="tcCustomModIcon" value="🧩" maxlength="8" style="text-align: center;">
@@ -3022,7 +3065,7 @@
             </div>
           </div>
 
-          <div class="form-group" style="display: grid; grid-template-columns: 1.5fr 1fr 110px; gap: 10px;">
+          <div class="form-group" style="display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 140px; gap: 14px;">
             <div>
               <label>Auslöser / Befehle (ohne !, kommagetrennt)</label>
               <input type="text" id="tcCustomModTriggers" placeholder="z. B. hype, party">
@@ -5348,6 +5391,9 @@
       document.getElementById('ticketPanelColor').value = "#5865F2";
       document.getElementById('ticketOpenMsg').value = "Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.";
       document.getElementById('ticketEmbedColor').value = "#23a55a";
+      currentTicketSupportRoles = [];
+      if (document.getElementById('ticketPingSupportRoles')) document.getElementById('ticketPingSupportRoles').checked = true;
+      renderTicketSupportRoles();
       updateTicketPreview();
       resetTwitchChatbotState();
     }
@@ -6749,7 +6795,8 @@
         document.getElementById('rrRoleSelect'),
         document.getElementById('welcomeRoleSelect'),
         document.getElementById('levelRewardRoleSelect'),
-        document.getElementById('mowRoleSelect')
+        document.getElementById('mowRoleSelect'),
+        document.getElementById('ticketSupportRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
@@ -6823,6 +6870,9 @@
             sel.appendChild(opt);
           });
         });
+
+        currentGuildRolesMap = {};
+        (data.roles || []).forEach(r => { currentGuildRolesMap[String(r.id)] = r.name; });
 
         roleSelects.forEach(sel => {
           if (!sel) return;
@@ -7001,6 +7051,11 @@
             if (t.embed_color) {
               document.getElementById('ticketEmbedColor').value = t.embed_color;
             }
+            currentTicketSupportRoles = Array.isArray(t.support_role_ids) ? t.support_role_ids.map(String) : [];
+            if (document.getElementById('ticketPingSupportRoles')) {
+              document.getElementById('ticketPingSupportRoles').checked = t.ping_support_roles !== false;
+            }
+            renderTicketSupportRoles();
             updateTicketPreview();
           }
 
@@ -7472,7 +7527,52 @@
       }
     }
 
-    // --- TICKET-EINSTELLUNGEN SPEICHERN ---
+    // --- TICKET-SUPPORT-ROLLEN & EINSTELLUNGEN SPEICHERN ---
+    let currentTicketSupportRoles = [];
+    let currentGuildRolesMap = {};
+
+    function renderTicketSupportRoles() {
+      const box = document.getElementById('ticketSupportRolesList');
+      if (!box) return;
+      box.innerHTML = "";
+      if (!currentTicketSupportRoles.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.84rem;">Noch keine Support-Rollen ausgewählt (standardmäßig sehen nur Ersteller &amp; Admins die Tickets).</span>';
+        return;
+      }
+      currentTicketSupportRoles.forEach((rid, idx) => {
+        const tag = document.createElement('div');
+        tag.className = 'tag';
+        const sp = document.createElement('span');
+        const rName = currentGuildRolesMap[String(rid)] || `Rolle ${rid}`;
+        sp.textContent = `@ ${rName}`;
+        const ic = document.createElement('i');
+        ic.className = 'fa-solid fa-xmark';
+        ic.onclick = () => removeTicketSupportRole(idx);
+        tag.appendChild(sp);
+        tag.appendChild(ic);
+        box.appendChild(tag);
+      });
+    }
+
+    function addTicketSupportRole() {
+      const sel = document.getElementById('ticketSupportRoleSelect');
+      const rid = sel ? sel.value : "";
+      if (!rid) return alert("Bitte wähle zuerst eine Rolle aus dem Dropdown aus!");
+      if (currentTicketSupportRoles.length >= 15) return alert("Maximal 15 Support-Rollen erlaubt.");
+      if (!currentTicketSupportRoles.includes(String(rid))) {
+        const optText = sel.options[sel.selectedIndex]?.text.replace(/^@\s*/, "") || rid;
+        currentGuildRolesMap[String(rid)] = optText;
+        currentTicketSupportRoles.push(String(rid));
+        renderTicketSupportRoles();
+      }
+      sel.value = "";
+    }
+
+    function removeTicketSupportRole(idx) {
+      currentTicketSupportRoles.splice(idx, 1);
+      renderTicketSupportRoles();
+    }
+
     async function saveTicketSettings() {
       const guildId = document.getElementById('serverSelect').value;
       const statusSpan = document.getElementById('ticketSaveStatus');
@@ -7490,7 +7590,9 @@
         panel_desc: document.getElementById('ticketPanelDesc').value.trim(),
         panel_color: document.getElementById('ticketPanelColor').value,
         open_message: document.getElementById('ticketOpenMsg').value,
-        embed_color: document.getElementById('ticketEmbedColor').value
+        embed_color: document.getElementById('ticketEmbedColor').value,
+        support_role_ids: currentTicketSupportRoles.slice(),
+        ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked)
       };
 
       try {
@@ -7542,7 +7644,9 @@
             desc: desc,
             color: color,
             open_message: openMessage,
-            embed_color: embedColor
+            embed_color: embedColor,
+            support_role_ids: currentTicketSupportRoles.slice(),
+            ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked)
           })
         });
 
