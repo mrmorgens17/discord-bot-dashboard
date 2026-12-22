@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.26.1">
+  <meta name="dashboard-version" content="2.26.2">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.26.1</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.26.2</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -9963,7 +9963,9 @@
         });
 
         currentGuildRolesMap = {};
+        currentGuildRolesList = Array.isArray(data.roles) ? data.roles.slice() : [];
         (data.roles || []).forEach(r => { currentGuildRolesMap[String(r.id)] = r.name; });
+        renderTicketButtonsList();
 
         roleSelects.forEach(sel => {
           if (!sel) return;
@@ -10695,11 +10697,12 @@
 
     // --- TICKET-BUTTONS (KATEGORIEN), SUPPORT-ROLLEN & EINSTELLUNGEN SPEICHERN ---
     function defaultTicketButtons() {
-      return [{ id: "support", label: "Support", emoji: "🎫", style: "primary", prefix: "support", open_message: "" }];
+      return [{ id: "support", label: "Support", emoji: "🎫", style: "primary", prefix: "support", open_message: "", role_ids: [] }];
     }
     let currentTicketButtons = defaultTicketButtons();
     let currentTicketSupportRoles = [];
     let currentGuildRolesMap = {};
+    let currentGuildRolesList = [];
 
     function renderTicketButtonsList() {
       const box = document.getElementById('ticketButtonsList');
@@ -10711,9 +10714,13 @@
       }
       const styleNames = { primary: "🔵 Blau", success: "🟢 Grün", secondary: "⚪ Grau", danger: "🔴 Rot" };
       currentTicketButtons.forEach((b, idx) => {
-        const row = document.createElement('div');
-        row.className = 'status-box';
-        row.style.cssText = 'margin: 0; padding: 10px 12px; gap: 10px; flex-wrap: wrap;';
+        if (!Array.isArray(b.role_ids)) b.role_ids = [];
+        const card = document.createElement('div');
+        card.className = 'status-box';
+        card.style.cssText = 'margin: 0; padding: 12px 14px; flex-direction: column; align-items: stretch; gap: 10px;';
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;';
         const info = document.createElement('div');
         info.style.flex = '1';
         info.style.minWidth = '180px';
@@ -10744,9 +10751,86 @@
         delBtn.onclick = () => removeTicketButton(idx);
         acts.appendChild(delBtn);
 
-        row.append(info, acts);
-        box.appendChild(row);
+        topRow.append(info, acts);
+        card.appendChild(topRow);
+
+        // Rollen nur für diese Ticket-Kategorie
+        const roleBox = document.createElement('div');
+        roleBox.style.cssText = 'padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 6px;';
+        const roleHdr = document.createElement('div');
+        roleHdr.style.cssText = 'font-size: 0.76rem; color: var(--text-muted);';
+        roleHdr.innerHTML = '🛡️ <strong>Rollen nur für dieses Ticket</strong> (wenn leer, gelten die allgemeinen Support-Rollen unten):';
+        roleBox.appendChild(roleHdr);
+
+        const pickerRow = document.createElement('div');
+        pickerRow.style.cssText = 'display: flex; gap: 6px; flex-wrap: wrap;';
+        const sel = document.createElement('select');
+        sel.id = `ticketBtnRoleSel_${idx}`;
+        sel.style.cssText = 'flex: 1; min-width: 170px; padding: 6px 10px; font-size: 0.82rem;';
+        const defOpt = document.createElement('option');
+        defOpt.value = "";
+        defOpt.textContent = currentGuildRolesList.length ? '-- Rolle für diese Kategorie wählen --' : '-- Zuerst oben Server wählen --';
+        sel.appendChild(defOpt);
+        currentGuildRolesList.forEach(r => {
+          const opt = document.createElement('option');
+          opt.value = String(r.id);
+          opt.textContent = `@ ${r.name}`;
+          sel.appendChild(opt);
+        });
+        const addRBtn = document.createElement('button');
+        addRBtn.type = 'button';
+        addRBtn.className = 'btn';
+        addRBtn.style.cssText = 'padding: 6px 10px; font-size: 0.8rem; background: rgba(88,101,242,0.22); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.4);';
+        addRBtn.textContent = '+ Rolle zuweisen';
+        addRBtn.onclick = () => addRoleToTicketButton(idx);
+        pickerRow.append(sel, addRBtn);
+        roleBox.appendChild(pickerRow);
+
+        const tagsWrap = document.createElement('div');
+        tagsWrap.className = 'tag-container';
+        tagsWrap.style.marginTop = '2px';
+        if (!b.role_ids.length) {
+          const hint = document.createElement('span');
+          hint.style.cssText = 'font-size: 0.76rem; color: var(--text-muted);';
+          hint.textContent = 'Alle allgemeinen Support-Rollen (oder Admins) sehen dieses Ticket.';
+          tagsWrap.appendChild(hint);
+        } else {
+          b.role_ids.forEach((rid, rIdx) => {
+            const tag = document.createElement('div');
+            tag.className = 'tag';
+            const sp = document.createElement('span');
+            sp.textContent = `@ ${currentGuildRolesMap[String(rid)] || ('Rolle ' + rid)}`;
+            const ic = document.createElement('i');
+            ic.className = 'fa-solid fa-xmark';
+            ic.onclick = () => removeRoleFromTicketButton(idx, rIdx);
+            tag.append(sp, ic);
+            tagsWrap.appendChild(tag);
+          });
+        }
+        roleBox.appendChild(tagsWrap);
+        card.appendChild(roleBox);
+        box.appendChild(card);
       });
+    }
+
+    function addRoleToTicketButton(btnIdx) {
+      const btn = currentTicketButtons[btnIdx];
+      const sel = document.getElementById(`ticketBtnRoleSel_${btnIdx}`);
+      const rid = sel ? sel.value : "";
+      if (!btn || !rid) return alert("Bitte wähle zuerst eine Rolle aus dem Dropdown aus!");
+      if (!Array.isArray(btn.role_ids)) btn.role_ids = [];
+      if (btn.role_ids.length >= 15) return alert("Maximal 15 Rollen pro Ticket-Button erlaubt.");
+      if (!btn.role_ids.includes(String(rid))) {
+        btn.role_ids.push(String(rid));
+        renderTicketButtonsList();
+      }
+    }
+
+    function removeRoleFromTicketButton(btnIdx, roleIdx) {
+      const btn = currentTicketButtons[btnIdx];
+      if (!btn || !Array.isArray(btn.role_ids)) return;
+      btn.role_ids.splice(roleIdx, 1);
+      renderTicketButtonsList();
     }
 
     function addPresetTicketButton(label, emoji, style, prefix) {
@@ -10760,7 +10844,8 @@
         emoji,
         style,
         prefix,
-        open_message: ""
+        open_message: "",
+        role_ids: []
       });
       renderTicketButtonsList();
       updateTicketPreview();
@@ -10781,7 +10866,8 @@
         emoji,
         style,
         prefix,
-        open_message: openMsg
+        open_message: openMsg,
+        role_ids: []
       });
       if (document.getElementById('ticketBtnLabelInput')) document.getElementById('ticketBtnLabelInput').value = "";
       if (document.getElementById('ticketBtnPrefixInput')) document.getElementById('ticketBtnPrefixInput').value = "";

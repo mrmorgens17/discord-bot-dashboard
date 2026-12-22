@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.26.1"
+BOT_VERSION = "2.26.2"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -1913,6 +1913,11 @@ def _is_ticket_staff(member, guild) -> bool:
     t_cfg = get_guild_config(guild.id).get("tickets", {})
     if isinstance(t_cfg, dict):
         allowed_ids = {str(r) for r in (t_cfg.get("support_role_ids") or []) if str(r).strip()}
+        for btn in (t_cfg.get("panel_buttons") or []):
+            if isinstance(btn, dict):
+                for r in (btn.get("role_ids") or []):
+                    if str(r).strip():
+                        allowed_ids.add(str(r).strip())
         if allowed_ids:
             member_role_ids = {str(r.id) for r in getattr(member, "roles", [])}
             if allowed_ids & member_role_ids:
@@ -1962,8 +1967,8 @@ class PersistentTicketCloseView(discord.ui.View):
         await close_ticket_channel(interaction)
 
 
-def sanitize_ticket_buttons(raw_buttons):
-    """Bereinigt bis zu 10 benutzerdefinierte Ticket-Panel-Buttons (Kategorien wie Support, Verbesserung, Gewinn abholen)."""
+def sanitize_ticket_buttons(raw_buttons, guild=None):
+    """Bereinigt bis zu 10 benutzerdefinierte Ticket-Panel-Buttons (Kategorien inkl. eigener Rollen pro Button)."""
     valid_styles = ("primary", "success", "secondary", "danger")
     cleaned = []
     seen_ids = set()
@@ -1990,6 +1995,19 @@ def sanitize_ticket_buttons(raw_buttons):
             pfx = re.sub(r"[^a-z0-9_-]", "-", raw_pfx).strip("-")[:24] or "ticket"
             emoji = str(item.get("emoji") or "").strip()[:16]
             open_msg = str(item.get("open_message") or "").strip()[:800]
+
+            btn_roles = []
+            raw_rids = item.get("role_ids") or []
+            if isinstance(raw_rids, list):
+                for rr in raw_rids[:15]:
+                    rid = parse_int(rr)
+                    if not rid:
+                        continue
+                    if guild is not None and not guild.get_role(rid):
+                        continue
+                    if str(rid) not in btn_roles:
+                        btn_roles.append(str(rid))
+
             cleaned.append({
                 "id": bid,
                 "label": label,
@@ -1997,6 +2015,7 @@ def sanitize_ticket_buttons(raw_buttons):
                 "style": style,
                 "prefix": pfx,
                 "open_message": open_msg,
+                "role_ids": btn_roles,
             })
     if not cleaned:
         cleaned = [{
@@ -2006,6 +2025,7 @@ def sanitize_ticket_buttons(raw_buttons):
             "style": "primary",
             "prefix": "ticket",
             "open_message": "",
+            "role_ids": [],
         }]
     return cleaned
 
@@ -2071,8 +2091,13 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
         guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True, manage_messages=True),
     }
 
+    # Wenn dieser Button eigene Rollen zugewiesen hat -> NUR diese Rollen dürfen dieses Ticket sehen!
+    # Sonst greifen die allgemeinen Support-Rollen als Fallback.
+    btn_role_ids = (button_cfg or {}).get("role_ids") or []
+    effective_role_ids = btn_role_ids if btn_role_ids else (t_cfg.get("support_role_ids") or [])
+
     support_roles = []
-    for raw_rid in (t_cfg.get("support_role_ids") or []):
+    for raw_rid in effective_role_ids:
         rid = parse_int(raw_rid)
         role = guild.get_role(rid) if rid else None
         if role and role not in support_roles:
@@ -8222,7 +8247,7 @@ async def handle_save_tickets(request):
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
-        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons"))),
+        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons")), guild=guild),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
@@ -8996,7 +9021,7 @@ async def handle_post_ticket_panel(request):
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
-        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons"))),
+        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons")), guild=guild),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
