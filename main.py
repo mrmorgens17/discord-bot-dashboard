@@ -37,7 +37,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.27.1"
+BOT_VERSION = "2.28.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -7073,25 +7073,141 @@ async def fetch_free_games_list(session, mode="free:all"):
     return results
 
 
-def build_free_game_embed(game: dict, color_int: int = 0x23A55A) -> discord.Embed:
+_translation_cache = {}
+TRANSLATION_CACHE_MAX = 500
+
+
+def _clean_steam_bbcode(raw_text, max_len=650):
+    if not raw_text:
+        return ""
+    txt = str(raw_text)
+    txt = re.sub(r"\[img\].*?\[/img\]", " ", txt, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"\[url=[^\]]*\](.*?)\[/url\]", r"\1", txt, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"\[\*\]", "\n• ", txt)
+    txt = re.sub(r"\[/?(?:h[1-6]|b|i|u|strike|spoiler|code|quote|list|olist|table|tr|th|td|noparse|previewyoutube)[^\]]*\]", " ", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = html.unescape(txt)
+    txt = re.sub(r"[ \t]+", " ", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    if len(txt) > max_len:
+        txt = txt[: max_len - 1].rstrip() + "…"
+    return txt
+
+
+async def translate_text_async(session, text: str, target_lang: str = "de") -> str:
+    """Übersetzt Text kostenlos und ohne API-Key ins Deutsche ('de') oder Englische ('en')."""
+    raw = str(text or "").strip()
+    tl = str(target_lang or "").strip().lower()
+    if not raw or tl not in ("de", "en"):
+        return raw
+
+    cache_key = (tl, raw)
+    cached = _translation_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    translated = ""
+    # 1) Primär: Google Translate GTX (kostenlos, schnell, hohe Qualität für Patch-Notes)
+    try:
+        chunks = []
+        remaining = raw[:2800]
+        while remaining:
+            if len(remaining) <= 1300:
+                chunks.append(remaining)
+                break
+            cut = remaining.rfind("\n", 0, 1300)
+            if cut < 400:
+                cut = remaining.rfind(". ", 0, 1300)
+            if cut < 400:
+                cut = remaining.rfind(" ", 0, 1300)
+            if cut < 200:
+                cut = 1300
+            chunks.append(remaining[:cut].strip())
+            remaining = remaining[cut:].strip()
+
+        out_parts = []
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        for part in chunks:
+            url = (
+                "https://translate.googleapis.com/translate_a/single"
+                f"?client=gtx&sl=auto&tl={quote(tl)}&dt=t&q={quote(part)}"
+            )
+            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                if resp.status == 200:
+                    data = await resp.json(content_type=None)
+                    if isinstance(data, list) and data and isinstance(data[0], list):
+                        seg_text = "".join(str(seg[0]) for seg in data[0] if isinstance(seg, list) and seg and seg[0])
+                        if seg_text.strip():
+                            out_parts.append(seg_text.strip())
+                            continue
+                out_parts = []
+                break
+        if out_parts:
+            translated = "\n".join(out_parts).strip()
+    except Exception:
+        translated = ""
+
+    # 2) Fallback: MyMemory (kostenlos, falls primär temporär blockiert)
+    if not translated:
+        try:
+            src_lang = "en" if tl == "de" else "de"
+            mm_url = f"https://api.mymemory.translated.net/get?q={quote(raw[:480])}&langpair={src_lang}|{tl}"
+            async with session.get(mm_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                if resp.status == 200:
+                    mm_data = await resp.json(content_type=None)
+                    cand = str(((mm_data or {}).get("responseData") or {}).get("translatedText") or "").strip()
+                    if cand and "MYMEMORY WARNING" not in cand.upper():
+                        translated = html.unescape(cand)
+        except Exception:
+            translated = ""
+
+    result = translated or raw
+    if len(_translation_cache) >= TRANSLATION_CACHE_MAX:
+        _translation_cache.clear()
+    _translation_cache[cache_key] = result
+    return result
+
+
+def build_free_game_embed(game: dict, color_int: int = 0x23A55A, lang: str = "de") -> discord.Embed:
+    is_en = str(lang or "de").strip().lower() == "en"
     worth = str(game.get("worth") or "").strip()
-    price_line = f"~~{worth}~~ → **0,00 € (100 % KOSTENLOS)**" if worth else "**0,00 € (KOSTENLOS)**"
+    if is_en:
+        price_line = f"~~{worth}~~ → **FREE (100% OFF)**" if worth else "**FREE (100% OFF)**"
+        title_prefix = "🎁 FREE: "
+        fallback_desc = "Claim it for free now!"
+        author_prefix = "Free Game"
+        lbl_price = "💸 Price"
+        lbl_platform = "🕹️ Platform"
+        lbl_until = "⏳ Valid until"
+        lbl_claim = "🔗 Claim now"
+        lbl_claim_link = "Claim for free"
+    else:
+        price_line = f"~~{worth}~~ → **0,00 € (100 % KOSTENLOS)**" if worth else "**0,00 € (KOSTENLOS)**"
+        title_prefix = "🎁 GRATIS: "
+        fallback_desc = "Jetzt kostenlos sichern!"
+        author_prefix = "Gratis-Spiel"
+        lbl_price = "💸 Preis"
+        lbl_platform = "🕹️ Plattform"
+        lbl_until = "⏳ Gültig bis"
+        lbl_claim = "🔗 Direkt sichern"
+        lbl_claim_link = "Jetzt kostenlos holen"
+
     desc = str(game.get("summary") or "").strip()
     url = str(game.get("url") or "").strip()
 
     embed = discord.Embed(
-        title=f"🎁 GRATIS: {game.get('title', 'Kostenloses Spiel')}"[:250],
+        title=f"{title_prefix}{game.get('title', 'Free Game' if is_en else 'Kostenloses Spiel')}"[:250],
         url=url or None,
-        description=desc or "Jetzt kostenlos sichern!",
+        description=desc or fallback_desc,
         color=color_int,
     )
-    embed.set_author(name=f"Gratis-Spiel • {game.get('platform', 'Store')}")
-    embed.add_field(name="💸 Preis", value=price_line, inline=True)
-    embed.add_field(name="🕹️ Plattform", value=str(game.get("platform") or "PC")[:100], inline=True)
+    embed.set_author(name=f"{author_prefix} • {game.get('platform', 'Store')}")
+    embed.add_field(name=lbl_price, value=price_line, inline=True)
+    embed.add_field(name=lbl_platform, value=str(game.get("platform") or "PC")[:100], inline=True)
     if game.get("end_date"):
-        embed.add_field(name="⏳ Gültig bis", value=str(game["end_date"])[:100], inline=True)
+        embed.add_field(name=lbl_until, value=str(game["end_date"])[:100], inline=True)
     if url:
-        embed.add_field(name="🔗 Direkt sichern", value=f"[Jetzt kostenlos holen]({url})", inline=False)
+        embed.add_field(name=lbl_claim, value=f"[{lbl_claim_link}]({url})", inline=False)
     if game.get("thumbnail"):
         embed.set_image(url=game["thumbnail"])
     return embed
@@ -7166,7 +7282,7 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
         raw = str(target).strip()
         # Entweder Steam App-ID (Zahl) oder direkte Patchnotes-RSS-URL
         if re.fullmatch(r"\d+", raw):
-            url = f"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={raw}&count=3&maxlength=320"
+            url = f"https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={raw}&count=3&maxlength=700"
             async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status != 200:
                     return None
@@ -7180,7 +7296,7 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
                 "title": str(newest.get("title") or "Neues Spiel-Update").strip(),
                 "url": str(newest.get("url") or f"https://store.steampowered.com/news/app/{raw}"),
                 "author": str(newest.get("feedlabel") or newest.get("author") or f"Steam App {raw}"),
-                "summary": strip_html_text(newest.get("contents", "")),
+                "summary": _clean_steam_bbcode(newest.get("contents", ""), max_len=650),
                 "thumbnail": f"https://cdn.akamai.steamstatic.com/steam/apps/{raw}/header.jpg",
             }
         if re.match(r"^https?://", raw, re.IGNORECASE):
@@ -7313,17 +7429,29 @@ async def check_social_alerts():
                         if not discord_channel:
                             continue
                         color_int = parse_color(item.get("color", "#23A55A"), default=0x23A55A)
-                        display_target = item.get("label") or "Gratis-Spiele (0 €)"
-                        msg_template = item.get("message") or "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
+                        alert_lang = str(item.get("language") or "de").strip().lower()
+                        if alert_lang not in ("de", "en", "original"):
+                            alert_lang = "de"
+                        embed_lang = "en" if alert_lang == "en" else "de"
+                        display_target = item.get("label") or ("Free Games (100% Off)" if embed_lang == "en" else "Gratis-Spiele (0 €)")
+                        default_fg_tpl = (
+                            "🎁 **Free Game (100% Off):** **{title}** is free right now!"
+                            if embed_lang == "en"
+                            else "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
+                        )
+                        msg_template = item.get("message") or default_fg_tpl
                         for g in to_post:
+                            g_loc = dict(g)
+                            if alert_lang in ("de", "en") and g_loc.get("summary"):
+                                g_loc["summary"] = await translate_text_async(session, g_loc["summary"], alert_lang)
                             content_text = (
                                 msg_template
                                 .replace("{target}", str(display_target))
-                                .replace("{title}", str(g.get("title") or ""))
-                                .replace("{url}", str(g.get("url") or ""))
-                                .replace("{author}", str(g.get("platform") or display_target))
+                                .replace("{title}", str(g_loc.get("title") or ""))
+                                .replace("{url}", str(g_loc.get("url") or ""))
+                                .replace("{author}", str(g_loc.get("platform") or display_target))
                             )
-                            emb = build_free_game_embed(g, color_int=color_int)
+                            emb = build_free_game_embed(g_loc, color_int=color_int, lang=embed_lang)
                             await discord_channel.send(
                                 content=content_text,
                                 embed=emb,
@@ -7407,19 +7535,39 @@ async def check_social_alerts():
 
                     color_int = parse_color(item.get("color", meta["color"]), default=parse_color(meta["color"]))
                     display_target = item.get("label") or item.get("target") or meta["label"]
-                    msg_template = item.get("message") or f"{meta['emoji']} Neues Update von **{display_target}**!"
+                    default_lang = "de" if platform == "game_updates" else "original"
+                    alert_lang = str(item.get("language") or default_lang).strip().lower()
+                    if alert_lang not in ("de", "en", "original"):
+                        alert_lang = default_lang
+
+                    post_title = str(latest.get("title") or ("New Update" if alert_lang == "en" else "Neuer Beitrag"))
+                    post_summary = str(latest.get("summary") or (latest.get("url") or ""))
+                    was_translated = False
+                    if alert_lang in ("de", "en"):
+                        orig_t, orig_s = post_title, post_summary
+                        if post_title:
+                            post_title = await translate_text_async(session, post_title, alert_lang)
+                        if post_summary and not re.fullmatch(r"https?://\S+", post_summary.strip(), re.IGNORECASE):
+                            post_summary = await translate_text_async(session, post_summary, alert_lang)
+                        was_translated = (post_title != orig_t) or (post_summary != orig_s)
+
+                    msg_template = item.get("message") or (
+                        f"{meta['emoji']} New update from **{display_target}**!"
+                        if alert_lang == "en"
+                        else f"{meta['emoji']} Neues Update von **{display_target}**!"
+                    )
                     content_text = (
                         msg_template
                         .replace("{target}", str(display_target))
-                        .replace("{title}", str(latest.get("title") or ""))
+                        .replace("{title}", post_title)
                         .replace("{url}", str(latest.get("url") or ""))
                         .replace("{author}", str(latest.get("author") or display_target))
                     )
 
                     embed = discord.Embed(
-                        title=f"{meta['emoji']} {latest.get('title', 'Neuer Beitrag')}"[:250],
+                        title=f"{meta['emoji']} {post_title}"[:250],
                         url=latest.get("url") or None,
-                        description=latest.get("summary") or (latest.get("url") or ""),
+                        description=post_summary[:4000],
                         color=color_int,
                     )
                     if latest.get("author"):
@@ -7428,6 +7576,10 @@ async def check_social_alerts():
                         embed.set_author(name=meta["label"])
                     if latest.get("thumbnail"):
                         embed.set_thumbnail(url=latest["thumbnail"])
+                    if was_translated:
+                        embed.set_footer(
+                            text="🌐 Automatisch übersetzt (Deutsch)" if alert_lang == "de" else "🌐 Automatically translated (English)"
+                        )
 
                     await discord_channel.send(
                         content=content_text,
@@ -8481,6 +8633,10 @@ async def handle_save_social_alerts(request):
 
             meta = SUPPORTED_SOCIAL_PLATFORMS[platform]
             alert_id = str(item.get("id") or hashlib.sha1(f"{platform}:{target.lower()}:{ch_id}".encode("utf-8")).hexdigest()[:12])
+            default_lang = "de" if platform == "game_updates" else "original"
+            alert_lang = str(item.get("language") or default_lang).strip().lower()
+            if alert_lang not in ("de", "en", "original"):
+                alert_lang = default_lang
             cleaned_alerts.append(
                 {
                     "id": alert_id,
@@ -8492,6 +8648,7 @@ async def handle_save_social_alerts(request):
                     "channel_name": ch.name,
                     "message": str(item.get("message") or f"{meta['emoji']} Neues Update von **{{target}}**!"),
                     "color": color_to_hex(item.get("color", meta["color"]), default=meta["color"]),
+                    "language": alert_lang,
                 }
             )
 
@@ -12298,6 +12455,10 @@ async def handle_post_free_games_now(request):
         mode = "free:all"
     color_int = parse_color(data.get("color", "#23A55A"), default=0x23A55A)
     limit = max(1, min(5, parse_int(data.get("limit", 4)) or 4))
+    req_lang = str(data.get("language") or "de").strip().lower()
+    if req_lang not in ("de", "en", "original"):
+        req_lang = "de"
+    embed_lang = "en" if req_lang == "en" else "de"
 
     channel = await fetch_guild_text_channel(guild, channel_id)
     if not channel:
@@ -12306,12 +12467,24 @@ async def handle_post_free_games_now(request):
     try:
         async with aiohttp.ClientSession() as session:
             games = await fetch_free_games_list(session, mode)
-        if not games:
-            return json_response({"error": "Aktuell wurden keine 0 €-Spiele-Aktionen für diese Auswahl gefunden."}, status=404)
+            if not games:
+                return json_response({"error": "Aktuell wurden keine 0 €-Spiele-Aktionen für diese Auswahl gefunden."}, status=404)
 
-        embeds = [build_free_game_embed(g, color_int=color_int) for g in games[:limit]]
+            selected = []
+            for g in games[:limit]:
+                g_loc = dict(g)
+                if req_lang in ("de", "en") and g_loc.get("summary"):
+                    g_loc["summary"] = await translate_text_async(session, g_loc["summary"], req_lang)
+                selected.append(g_loc)
+
+        embeds = [build_free_game_embed(g, color_int=color_int, lang=embed_lang) for g in selected]
+        header_txt = (
+            f"🎁 **Currently free / 100% off ({len(embeds)} deals):**"
+            if embed_lang == "en"
+            else f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(embeds)} Deals):**"
+        )
         await channel.send(
-            content=f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(embeds)} Deals):**",
+            content=header_txt,
             embeds=embeds,
         )
         return json_response({"success": True, "count": len(embeds)})

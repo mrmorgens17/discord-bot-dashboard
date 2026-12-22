@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.27.1">
+  <meta name="dashboard-version" content="2.28.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.27.1</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.28.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -2444,6 +2444,7 @@
                   <option value="free:console|Konsole Gratis-Spiele (0 €)">🕹️ PlayStation &amp; Xbox Gratis-Spiele</option>
                 </optgroup>
                 <optgroup label="🎮 Beliebte Spiele (Patch-Notes &amp; Updates)">
+                  <option value="4262460|ROB RUN">🏃 ROB RUN (Steam)</option>
                   <option value="730|Counter-Strike 2">🎯 Counter-Strike 2 (Steam)</option>
                   <option value="244210|Assetto Corsa">🏎️ Assetto Corsa (Steam)</option>
                   <option value="805550|Assetto Corsa Competizione">🏁 Assetto Corsa Competizione (Steam)</option>
@@ -2481,6 +2482,16 @@
             <div class="form-group">
               <label>Benachrichtigungstext (Platzhalter: {target}, {title}, {url}, {author})</label>
               <input type="text" id="socialMessageInput" value="" oninput="updateSocialPreview()">
+            </div>
+
+            <div class="form-group" id="socialLanguageGroup">
+              <label>🌍 Sprache der Update-Nachrichten (Automatische Übersetzung)</label>
+              <select id="socialLanguageSelect" onchange="onSocialLanguageChange()">
+                <option value="de">🇩🇪 Deutsch (automatisch übersetzen)</option>
+                <option value="en">🇬🇧 Englisch (automatisch übersetzen)</option>
+                <option value="original">🌐 Originalsprache beibehalten</option>
+              </select>
+              <small style="color: var(--text-muted);">Übersetzt englische Patch-Notes, Steam-Updates &amp; Gratis-Spiele-Beschreibungen automatisch in deine Wunschsprache (kostenlos &amp; ohne API-Key).</small>
             </div>
 
             <div class="form-group">
@@ -5465,10 +5476,12 @@
       const presetSelect = document.getElementById('socialGamePresetSelect');
       const fgBox = document.getElementById('freeGamesPostNowBox');
       const fgStatus = document.getElementById('freeGamesPostNowStatus');
+      const langSel = document.getElementById('socialLanguageSelect');
       if (presetGroup) presetGroup.style.display = (platform === 'game_updates') ? 'flex' : 'none';
       if (presetSelect) presetSelect.value = "";
       if (fgBox) fgBox.style.display = (platform === 'game_updates') ? 'block' : 'none';
       if (fgStatus) fgStatus.textContent = "";
+      if (langSel) langSel.value = (platform === 'game_updates') ? 'de' : 'original';
 
       const statusSpan = document.getElementById('socialSaveStatus');
       if (statusSpan) statusSpan.innerText = "";
@@ -5478,16 +5491,51 @@
       closeMobileSidebar();
     }
 
+    function onSocialLanguageChange() {
+      if (activeSocialPlatform !== 'game_updates') {
+        updateSocialPreview();
+        return;
+      }
+      const lang = document.getElementById('socialLanguageSelect')?.value || 'de';
+      const targetVal = (document.getElementById('socialTargetInput')?.value || "").trim().toLowerCase();
+      const msgEl = document.getElementById('socialMessageInput');
+      if (!msgEl) return;
+      const cur = msgEl.value.trim();
+      const knownDefaults = [
+        SOCIAL_PLATFORMS.game_updates.defaultMsg,
+        "🎮 New update available for **{target}**!",
+        "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!",
+        "🎁 **Free Game (100% Off):** **{title}** is free right now!"
+      ];
+      if (!cur || knownDefaults.includes(cur)) {
+        if (targetVal.startsWith('free:')) {
+          msgEl.value = (lang === 'en')
+            ? "🎁 **Free Game (100% Off):** **{title}** is free right now!"
+            : "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!";
+        } else {
+          msgEl.value = (lang === 'en')
+            ? "🎮 New update available for **{target}**!"
+            : SOCIAL_PLATFORMS.game_updates.defaultMsg;
+        }
+      }
+      updateSocialPreview();
+    }
+
     function applyGamePreset(val) {
       if (!val) return;
       const parts = val.split('|');
       const targetVal = parts[0] || "";
+      const lang = document.getElementById('socialLanguageSelect')?.value || 'de';
       document.getElementById('socialTargetInput').value = targetVal;
       document.getElementById('socialLabelInput').value = parts[1] || "";
       if (targetVal.startsWith('free:')) {
-        document.getElementById('socialMessageInput').value = "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!";
+        document.getElementById('socialMessageInput').value = (lang === 'en')
+          ? "🎁 **Free Game (100% Off):** **{title}** is free right now!"
+          : "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!";
       } else {
-        document.getElementById('socialMessageInput').value = SOCIAL_PLATFORMS.game_updates.defaultMsg;
+        document.getElementById('socialMessageInput').value = (lang === 'en')
+          ? "🎮 New update available for **{target}**!"
+          : SOCIAL_PLATFORMS.game_updates.defaultMsg;
       }
       updateSocialPreview();
     }
@@ -5502,13 +5550,14 @@
       const rawTarget = (document.getElementById('socialTargetInput')?.value || "").trim().toLowerCase();
       const mode = rawTarget.startsWith('free:') ? rawTarget : 'free:all';
       const color = document.getElementById('socialColorInput')?.value || "#23A55A";
+      const language = document.getElementById('socialLanguageSelect')?.value || "de";
 
       if (statusEl) { statusEl.textContent = "Suche aktuelle 0 €-Spiele (Epic, Steam, GOG...)..."; statusEl.style.color = "#aaa"; }
       try {
         const resp = await apiFetch('/api/free-games/post-now', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guild_id: guildId, channel_id: channelId, mode: mode, color: color, limit: 4 })
+          body: JSON.stringify({ guild_id: guildId, channel_id: channelId, mode: mode, color: color, limit: 4, language: language })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Abrufen"));
         const data = await resp.json();
@@ -5593,22 +5642,60 @@
         const displayName = item.label || item.target;
         const safeId = String(item.id || "").replace(/[^a-zA-Z0-9_-]/g, "");
         const safeColor = safeHexColor(item.color, "#ffffff");
+        const langCode = String(item.language || (item.platform === 'game_updates' ? 'de' : 'original')).toLowerCase();
+        const langBadge = langCode === 'de' ? '🇩🇪 Deutsch' : (langCode === 'en' ? '🇬🇧 Englisch' : '🌐 Original');
         div.innerHTML = `
-          <div style="overflow: hidden; text-overflow: ellipsis;">
-            <strong>Quelle:</strong> <span style="color: ${safeColor}; font-weight: 600;"></span> |
-            <strong>Discord-Ziel:</strong> <span style="color: var(--primary); font-weight: 600;"></span>
+          <div style="overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0;">
+            <strong>Quelle:</strong> <span class="sa-name" style="color: ${safeColor}; font-weight: 600;"></span> |
+            <strong>Discord-Ziel:</strong> <span class="sa-ch" style="color: var(--primary); font-weight: 600;"></span>
           </div>
-          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeSocialAlert('${safeId}')">
-            <i class="fa-solid fa-trash"></i>
-          </button>
+          <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" class="btn" style="padding: 4px 9px; font-size: 0.78rem; background: #232736; color: #e5e7eb;" title="Klicken zum Wechseln (Deutsch ↔ Englisch ↔ Original)" onclick="cycleSocialAlertLanguage('${safeId}')">${langBadge}</button>
+            <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeSocialAlert('${safeId}')">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
         `;
-        const spans = div.querySelectorAll('span');
-        if (spans[0]) spans[0].innerText = displayName;
-        if (spans[1]) spans[1].innerText = `#${item.channel_name || item.alert_channel_id}`;
+        const nameEl = div.querySelector('.sa-name');
+        const chEl = div.querySelector('.sa-ch');
+        if (nameEl) nameEl.innerText = displayName;
+        if (chEl) chEl.innerText = `#${item.channel_name || item.alert_channel_id}`;
         container.appendChild(div);
       });
 
       updateSocialSidebarDots();
+    }
+
+    async function cycleSocialAlertLanguage(alertId) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const statusSpan = document.getElementById('socialSaveStatus');
+      if (!guildId) return;
+      const order = ['de', 'en', 'original'];
+      const nextAlerts = (currentConfig.social_alerts || []).map(a => {
+        if (String(a.id) !== String(alertId)) return a;
+        const cur = String(a.language || (a.platform === 'game_updates' ? 'de' : 'original')).toLowerCase();
+        const nextLang = order[(order.indexOf(cur) + 1) % order.length];
+        return Object.assign({}, a, { language: nextLang });
+      });
+      if (statusSpan) { statusSpan.innerText = "Aktualisiere Sprache..."; statusSpan.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/social-alerts/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, social_alerts: nextAlerts })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
+        const data = await resp.json();
+        currentConfig.social_alerts = Array.isArray(data.social_alerts) ? data.social_alerts : nextAlerts;
+        renderSocialAlerts();
+        if (statusSpan) {
+          statusSpan.innerText = "✅ Sprache gespeichert!";
+          statusSpan.style.color = "#4ade80";
+          setTimeout(() => { statusSpan.innerText = ""; }, 3000);
+        }
+      } catch (e) {
+        if (statusSpan) { statusSpan.innerText = `❌ ${e.message}`; statusSpan.style.color = "#f87171"; }
+      }
     }
 
     async function saveSocialAlert() {
@@ -5639,7 +5726,8 @@
         alert_channel_id: alertChannelId,
         channel_name: channelName,
         message: document.getElementById('socialMessageInput').value,
-        color: document.getElementById('socialColorInput').value
+        color: document.getElementById('socialColorInput').value,
+        language: document.getElementById('socialLanguageSelect')?.value || (activeSocialPlatform === 'game_updates' ? 'de' : 'original')
       };
       nextAlerts.push(newEntry);
 
