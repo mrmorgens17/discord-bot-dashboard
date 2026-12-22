@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.24.0">
+  <meta name="dashboard-version" content="2.25.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1138,7 +1138,12 @@
     .cb-b-sub { background: #9146ff; color: #fff; }
     .cb-b-turbo { background: #009cdc; color: #fff; }
     .cb-b-bits { background: #ff8c00; color: #fff; }
-    .cb-b-platform { background: #9146ff; color: #fff; font-weight: 800; }
+    .cb-b-platform { background: #9146ff; color: #fff; font-weight: 900; }
+    .cb-b-plat-twitch { background: #9146ff; color: #fff; }
+    .cb-b-plat-kick { background: #53fc18; color: #0b0e0f; }
+    .cb-b-plat-youtube { background: #ff0000; color: #fff; }
+    .cb-b-plat-tiktok { background: #111111; color: #fff; border: 1px solid #25f4ee; box-shadow: 1px 0 0 #fe2c55; }
+    .cb-b-plat-discord { background: #5865f2; color: #fff; }
     .cb-p-user { font-weight: 800; }
 
     .cb-theme-clean .cb-p-item { text-shadow: 0 2px 5px rgba(0,0,0,0.95); padding: 2px 4px; }
@@ -1273,7 +1278,7 @@
           <li class="social-nav-item" id="btn-tab-auditlog" onclick="switchTab('auditlog')">
             <span class="status-dot" id="dot-auditlog"></span>
             <i class="fa-solid fa-clipboard-list platform-icon"></i>
-            <span class="social-nav-label">Server-Log (Protokoll)</span>
+            <span class="social-nav-label">Server-Log &amp; Join/Leave</span>
           </li>
           <li class="social-nav-item" id="btn-tab-suggestions" onclick="switchTab('suggestions')">
             <span class="status-dot" id="dot-suggestions"></span>
@@ -1634,7 +1639,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.24.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.25.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -3077,8 +3082,81 @@
         </div>
       </div>
 
-      <!-- SERVER-LOG / MODERATIONS-PROTOKOLL TAB -->
+      <!-- SERVER-LOG / MODERATIONS-PROTOKOLL & JOIN/LEAVE TAB -->
       <div id="tab-auditlog" class="tab-pane" style="display: none;">
+        <!-- 1. BEITRITT & VERLASSEN (JOIN / LEAVE LOG WIE PROBOT) -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-right-to-bracket" style="color: var(--success);"></i> Server-Beitritt &amp; Verlassen (Join / Leave)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
+            Schreibt automatisch in einen frei wählbaren Kanal, sobald jemand deinen Server <strong>betritt</strong> oder <strong>verlässt</strong> – z. B. ganz schlicht wie <code>@xMirko701 tritt bei</code> oder als schickes Embed!
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>👋 Beitritt- &amp; Verlassens-Nachrichten aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Funktioniert unabhängig von den großen Willkommens-/Abschieds-Embeds.</div>
+            </div>
+            <input type="checkbox" id="joinLeaveEnabled">
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px;">
+            <div>
+              <label>Ziel-Textkanal auswählen</label>
+              <select id="joinLeaveChannelSelect">
+                <option value="">-- Wähle einen Textkanal --</option>
+              </select>
+            </div>
+            <div>
+              <label>Nachrichten-Stil</label>
+              <select id="joinLeaveStyle" onchange="updateJoinLeavePreview()">
+                <option value="plain">Schlichter Text (wie ProBot: @Name tritt bei)</option>
+                <option value="embed">Schickes Discord-Embed</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+              <label>Text beim Beitreten ({user}, {name}, {server}, {count})</label>
+              <input type="text" id="joinLeaveJoinMsg" value="{user} tritt bei" oninput="updateJoinLeavePreview()">
+            </div>
+            <div>
+              <label>Text beim Verlassen ({user}, {name}, {server}, {count})</label>
+              <input type="text" id="joinLeaveLeaveMsg" value="{user} hat den Server verlassen" oninput="updateJoinLeavePreview()">
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; font-size: 0.86rem;">
+            <label style="display:flex; align-items:center; gap:7px; text-transform:none; color:#fff; cursor:pointer;">
+              <input type="checkbox" id="joinLeaveLogJoins" checked style="width:17px; height:17px;"> 📥 Beitritte melden
+            </label>
+            <label style="display:flex; align-items:center; gap:7px; text-transform:none; color:#fff; cursor:pointer;">
+              <input type="checkbox" id="joinLeaveLogLeaves" checked style="width:17px; height:17px;"> 📤 Verlassen melden
+            </label>
+            <label style="display:flex; align-items:center; gap:7px; text-transform:none; color:#fff; cursor:pointer;">
+              <input type="checkbox" id="joinLeaveIgnoreBots" style="width:17px; height:17px;"> 🤖 Bots ignorieren
+            </label>
+          </div>
+
+          <div style="background: #14161f; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.04em;">Live-Vorschau in Discord</div>
+            <div id="joinLeavePreviewBox" style="display: flex; flex-direction: column; gap: 8px; font-size: 0.92rem;"></div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveJoinLeaveSettings()">
+              💾 Join/Leave speichern
+            </button>
+            <button type="button" class="btn" style="background: rgba(35,165,90,0.18); color: #4ade80; border: 1px solid rgba(35,165,90,0.45);" onclick="sendJoinLeaveTest()">
+              🧪 Test-Nachricht senden
+            </button>
+            <span id="joinLeaveSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+
+        <!-- 2. MODERATIONS-PROTOKOLL -->
         <div class="card">
           <div class="card-title">
             <span><i class="fa-solid fa-clipboard-list" style="color: var(--primary);"></i> Server-Log &amp; Moderations-Protokoll</span>
@@ -4424,6 +4502,96 @@
 
         <!-- 10 DESIGNS AUSWAHL -->
         <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 10px;">
+            <span><i class="fa-solid fa-globe" style="color: var(--success);"></i> Plattformen verbinden (Multi-Stream-Chat: Twitch, Kick, YouTube, TikTok, Discord &amp; Co.)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 14px;">
+            Sammle Chat-Nachrichten aus mehreren Plattformen gleichzeitig in deiner OBS Chat-Box – jeweils mit eigenem farbigen Plattform-Symbol!
+          </p>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 14px;">
+            <!-- TWITCH -->
+            <div style="background: #14161f; border: 1px solid rgba(145,70,255,0.45); border-radius: 10px; padding: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
+                <strong>🟣 Twitch Live-Chat</strong>
+                <label class="se-switch"><input type="checkbox" id="cbPlatTwitch" checked><span class="se-slider"></span></label>
+              </div>
+              <small style="color: var(--text-muted);">Nutzt automatisch deinen unter <em>Twitch Chatbot → Einstellungen</em> verbundenen Kanal.</small>
+            </div>
+
+            <!-- KICK -->
+            <div style="background: #14161f; border: 1px solid rgba(83,252,24,0.35); border-radius: 10px; padding: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                <strong>🟢 Kick Live-Chat</strong>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="cbKickStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                  <label class="se-switch"><input type="checkbox" id="cbPlatKick"><span class="se-slider"></span></label>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <input type="text" id="cbKickChannel" placeholder="Kick-Kanalname (z. B. mr_morgens)" style="flex:1; min-width:130px; padding:7px 10px; font-size:0.84rem;">
+                <input type="text" id="cbKickRoomId" placeholder="Chatroom-ID (opt.)" style="width:125px; padding:7px 10px; font-size:0.84rem;">
+              </div>
+            </div>
+
+            <!-- YOUTUBE -->
+            <div style="background: #14161f; border: 1px solid rgba(255,0,0,0.38); border-radius: 10px; padding: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                <strong>🔴 YouTube Live-Chat</strong>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="cbYtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                  <label class="se-switch"><input type="checkbox" id="cbPlatYoutube"><span class="se-slider"></span></label>
+                </div>
+              </div>
+              <input type="text" id="cbYoutubeTarget" placeholder="@Kanalname, Livestream-URL oder Video-ID" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+            </div>
+
+            <!-- TIKTOK -->
+            <div style="background: #14161f; border: 1px solid rgba(37,244,238,0.4); border-radius: 10px; padding: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                <strong>🎵 TikTok Live-Chat</strong>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="cbTtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                  <label class="se-switch"><input type="checkbox" id="cbPlatTiktok"><span class="se-slider"></span></label>
+                </div>
+              </div>
+              <input type="text" id="cbTiktokUser" placeholder="@TikTok-Benutzername (ohne @)" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+            </div>
+
+            <!-- DISCORD KANAL -->
+            <div style="background: #14161f; border: 1px solid rgba(88,101,242,0.45); border-radius: 10px; padding: 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+                <strong>💙 Discord-Kanal spiegeln</strong>
+                <label class="se-switch"><input type="checkbox" id="cbPlatDiscord"><span class="se-slider"></span></label>
+              </div>
+              <select id="cbDiscordChannelSelect" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+                <option value="">-- Wähle einen Discord-Textkanal --</option>
+              </select>
+            </div>
+
+            <!-- UNIVERSAL WEBHOOK (TIKFINITY / STREAMER.BOT / INSTA / TROVO) -->
+            <div style="background: #14161f; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px;">
+              <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 5px;">🔗 TikFinity / Streamer.bot / Instagram Webhook</div>
+              <div style="font-size: 0.77rem; color: var(--text-muted); margin-bottom: 8px; line-height: 1.4;">
+                Für 100 % stabile TikTok-, Instagram-, Trovo- oder Rumble-Nachrichten via <strong>TikFinity</strong> oder <strong>Streamer.bot</strong> (POST JSON oder GET-Parameter <code>platform</code>, <code>username</code>, <code>text</code>):
+              </div>
+              <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); padding: 6px 10px; font-size: 0.8rem;" onclick="copyObsChatWebhookUrl()">
+                <i class="fa-solid fa-copy"></i> Webhook-URL kopieren
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:0.82rem; color:var(--text-muted);">
+            <span>Plattform direkt in OBS testen:</span>
+            <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem; background:rgba(145,70,255,0.2); color:#d8b4fe;" onclick="sendObsChatTest('twitch')">🟣 Twitch</button>
+            <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem; background:rgba(83,252,24,0.16); color:#86efac;" onclick="sendObsChatTest('kick')">🟢 Kick</button>
+            <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem; background:rgba(255,0,0,0.18); color:#fca5a5;" onclick="sendObsChatTest('youtube')">🔴 YouTube</button>
+            <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem; background:rgba(37,244,238,0.15); color:#67e8f9;" onclick="sendObsChatTest('tiktok')">🎵 TikTok</button>
+            <button type="button" class="btn" style="padding:5px 10px; font-size:0.78rem; background:rgba(88,101,242,0.22); color:#a5b4fc;" onclick="sendObsChatTest('discord')">💙 Discord</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 18px;">
           <div class="card-title" style="margin-bottom: 12px;">
             <span><i class="fa-solid fa-palette" style="color: var(--primary);"></i> Chat-Design auswählen (10 Stile)</span>
           </div>
@@ -4452,7 +4620,7 @@
 
             <div class="toggle-row" style="padding: 8px 12px;">
               <div><strong>Plattformsymbol anzeigen</strong></div>
-              <label class="se-switch"><input type="checkbox" id="cbShowPlatform" onchange="renderObsChatPreview()"><span class="se-slider"></span></label>
+              <label class="se-switch"><input type="checkbox" id="cbShowPlatform" checked onchange="renderObsChatPreview()"><span class="se-slider"></span></label>
             </div>
 
             <label style="display: block; margin: 12px 0 8px;">Zusätzliche Emotes</label>
@@ -6133,7 +6301,10 @@
       setDot('dot-stats', Boolean(document.getElementById('statsEnabled')?.checked));
       setDot('dot-tempvoice', Boolean(document.getElementById('tempVoiceEnabled')?.checked));
       setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
-      setDot('dot-auditlog', Boolean(document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value));
+      setDot('dot-auditlog', Boolean(
+        (document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value) ||
+        (document.getElementById('joinLeaveEnabled')?.checked && document.getElementById('joinLeaveChannelSelect')?.value)
+      ));
       setDot('dot-utilities', Boolean(
         document.getElementById('utilSpotifyEnabled')?.checked ||
         document.getElementById('utilAllowSteal')?.checked ||
@@ -6904,11 +7075,11 @@
     ];
 
     const OBS_CHAT_PREVIEW_SAMPLES = [
-      { user: "StreamFan99", color: "#38BDF8", badges: ["sub", "bits"], text: "Wer schaut sonst noch rein? Mega Stream heute! 🔥" },
-      { user: "EhrenMod", color: "#4ADE80", badges: ["mod", "sub"], text: "Willkommen alle zusammen im Chat! 💜" },
-      { user: "GifterKing", color: "#F472B6", badges: ["vip", "sub"], text: "W-Streamer, W-Chat! Kannst du einen Shoutout machen?" },
-      { user: "ChillViewer", color: "#FBBF24", badges: ["turbo"], text: "Das neue Chat-Design sieht richtig clean aus!" },
-      { user: "Mr_Morgens", color: "#A78BFA", badges: ["broadcaster"], text: "Danke euch allen für den krassen Support! 🚀" }
+      { platform: "twitch",  user: "StreamFan99",   color: "#A78BFA", badges: ["sub", "bits"], text: "Wer schaut sonst noch rein? Mega Stream heute! 🔥" },
+      { platform: "kick",    user: "KickViewer",    color: "#53FC18", badges: ["mod", "sub"],  text: "Grüße rüber aus dem Kick-Chat! 💚" },
+      { platform: "youtube", user: "YouTubeFan",    color: "#FF4E45", badges: ["sub"],         text: "W-Streamer, W-Chat! Schaue live auf YouTube zu!" },
+      { platform: "tiktok",  user: "TikTokCreator", color: "#25F4EE", badges: [],              text: "Über die ForYou-Page reingekommen! 🎵" },
+      { platform: "discord", user: "Mr_Morgens",    color: "#5865F2", badges: ["broadcaster"], text: "Alle Plattformen zusammen in einem Chat! 🚀" }
     ];
 
     let obsChatState = { widget_token: "", connected_clients: 0, theme: "clean" };
@@ -6978,9 +7149,17 @@
         const bWrap = document.createElement('span');
         bWrap.className = 'cb-p-badges';
         if (showPlat) {
+          const pMap = {
+            twitch:  ["cb-b-plat-twitch", "T"],
+            kick:    ["cb-b-plat-kick", "K"],
+            youtube: ["cb-b-plat-youtube", "▶"],
+            tiktok:  ["cb-b-plat-tiktok", "♪"],
+            discord: ["cb-b-plat-discord", "D"]
+          };
+          const [pCls, pTxt] = pMap[m.platform || "twitch"] || pMap.twitch;
           const pb = document.createElement('span');
-          pb.className = 'cb-p-badge cb-b-platform';
-          pb.textContent = 'T';
+          pb.className = `cb-p-badge cb-b-platform ${pCls}`;
+          pb.textContent = pTxt;
           bWrap.appendChild(pb);
         }
         m.badges.forEach(bk => {
@@ -7037,7 +7216,22 @@
       setC('cbBadgeSub', obsChatState.badge_sub !== false);
       setC('cbBadgeTurbo', obsChatState.badge_turbo_prime !== false);
       setC('cbBadgeBits', obsChatState.badge_bits !== false);
-      setC('cbShowPlatform', Boolean(obsChatState.show_platform_icon));
+      setC('cbShowPlatform', obsChatState.show_platform_icon !== false);
+      const pl = obsChatState.platforms || {};
+      setC('cbPlatTwitch', pl.twitch !== false);
+      setC('cbPlatKick', Boolean(pl.kick_enabled));
+      setV('cbKickChannel', pl.kick_channel || '');
+      setV('cbKickRoomId', pl.kick_chatroom_id || '');
+      setC('cbPlatYoutube', Boolean(pl.youtube_enabled));
+      setV('cbYoutubeTarget', pl.youtube_target || '');
+      setC('cbPlatTiktok', Boolean(pl.tiktok_enabled));
+      setV('cbTiktokUser', pl.tiktok_username || '');
+      setC('cbPlatDiscord', Boolean(pl.discord_enabled));
+      setV('cbDiscordChannelSelect', pl.discord_channel_id || '');
+      const bs = obsChatState.bridge_status || {};
+      setT('cbKickStatusBadge', bs.kick || 'Aus');
+      setT('cbYtStatusBadge', bs.youtube || 'Aus');
+      setT('cbTtStatusBadge', bs.tiktok || 'Aus');
       setC('cbEnableBttv', obsChatState.enable_bttv !== false);
       setC('cbEnableFfz', obsChatState.enable_ffz !== false);
       setC('cbEnable7tv', obsChatState.enable_7tv !== false);
@@ -7080,6 +7274,18 @@
         badge_turbo_prime: Boolean(document.getElementById('cbBadgeTurbo')?.checked),
         badge_bits: Boolean(document.getElementById('cbBadgeBits')?.checked),
         show_platform_icon: Boolean(document.getElementById('cbShowPlatform')?.checked),
+        platforms: {
+          twitch: Boolean(document.getElementById('cbPlatTwitch')?.checked),
+          kick_enabled: Boolean(document.getElementById('cbPlatKick')?.checked),
+          kick_channel: (document.getElementById('cbKickChannel')?.value || '').trim(),
+          kick_chatroom_id: (document.getElementById('cbKickRoomId')?.value || '').trim(),
+          youtube_enabled: Boolean(document.getElementById('cbPlatYoutube')?.checked),
+          youtube_target: (document.getElementById('cbYoutubeTarget')?.value || '').trim(),
+          tiktok_enabled: Boolean(document.getElementById('cbPlatTiktok')?.checked),
+          tiktok_username: (document.getElementById('cbTiktokUser')?.value || '').trim(),
+          discord_enabled: Boolean(document.getElementById('cbPlatDiscord')?.checked),
+          discord_channel_id: document.getElementById('cbDiscordChannelSelect')?.value || ''
+        },
         enable_bttv: Boolean(document.getElementById('cbEnableBttv')?.checked),
         enable_ffz: Boolean(document.getElementById('cbEnableFfz')?.checked),
         enable_7tv: Boolean(document.getElementById('cbEnable7tv')?.checked),
@@ -7185,7 +7391,19 @@
       }
     }
 
-    async function sendObsChatTest() {
+    async function copyObsChatWebhookUrl() {
+      const st = document.getElementById('obsChatBarStatus');
+      if (!obsChatState.widget_token) return alert("Bitte wähle zuerst oben einen Server aus.");
+      const url = `${getApiBase()}/obs/chatbox/${encodeURIComponent(obsChatState.widget_token)}/ingest?platform=tiktok&username={nickname}&text={comment}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        if (st) { st.textContent = "✅ Multi-Plattform Webhook-URL kopiert (bereit für TikFinity / Streamer.bot / Instagram / Trovo)!"; st.style.color = "#4ade80"; }
+      } catch (_) {
+        alert("Webhook-URL: " + url);
+      }
+    }
+
+    async function sendObsChatTest(platform) {
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('obsChatBarStatus');
       if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
@@ -7198,7 +7416,7 @@
         const resp = await apiFetch('/api/obs-chatbox/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guild_id: guildId })
+          body: JSON.stringify({ guild_id: guildId, platform: platform || "" })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
         const data = await resp.json();
@@ -7218,6 +7436,73 @@
 
     // Initiale Vorschau-Karten sofort rendern
     setTimeout(() => { renderObsChatDesignCards(); renderObsChatPreview(); }, 0);
+
+    function updateJoinLeavePreview() {
+      const box = document.getElementById('joinLeavePreviewBox');
+      if (!box) return;
+      const style = document.getElementById('joinLeaveStyle')?.value || 'plain';
+      const jTpl = document.getElementById('joinLeaveJoinMsg')?.value || '{user} tritt bei';
+      const lTpl = document.getElementById('joinLeaveLeaveMsg')?.value || '{user} hat den Server verlassen';
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const fmt = (tpl) => esc(tpl)
+        .replace(/\{user\}/g, '<span style="background:rgba(88,101,242,0.28); color:#c9cdfb; padding:1px 4px; border-radius:4px; font-weight:600;">@xMirko701</span>')
+        .replace(/\{name\}/g, 'xMirko701')
+        .replace(/\{server\}/g, 'Dein Server')
+        .replace(/\{count\}/g, '128');
+
+      if (style === 'embed') {
+        box.innerHTML = `
+          <div style="border-left: 4px solid #23A55A; background: #1e2130; padding: 8px 12px; border-radius: 6px;">📥 ${fmt(jTpl)}</div>
+          <div style="border-left: 4px solid #ED4245; background: #1e2130; padding: 8px 12px; border-radius: 6px;">📤 ${fmt(lTpl)}</div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div><strong style="color:#fff;">Morgens-Bot</strong> <span style="background:#5865F2; color:#fff; font-size:0.68rem; padding:1px 5px; border-radius:4px; font-weight:700;">APP</span><div style="margin-top:2px;">${fmt(jTpl)}</div></div>
+          <div><strong style="color:#fff;">Morgens-Bot</strong> <span style="background:#5865F2; color:#fff; font-size:0.68rem; padding:1px 5px; border-radius:4px; font-weight:700;">APP</span><div style="margin-top:2px;">${fmt(lTpl)}</div></div>
+        `;
+      }
+    }
+
+    function saveJoinLeaveSettings() {
+      saveSimpleModule('/api/join-leave/save', {
+        enabled: Boolean(document.getElementById('joinLeaveEnabled')?.checked),
+        channel_id: document.getElementById('joinLeaveChannelSelect')?.value || '',
+        style: document.getElementById('joinLeaveStyle')?.value || 'plain',
+        join_message: document.getElementById('joinLeaveJoinMsg')?.value || '{user} tritt bei',
+        leave_message: document.getElementById('joinLeaveLeaveMsg')?.value || '{user} hat den Server verlassen',
+        log_joins: Boolean(document.getElementById('joinLeaveLogJoins')?.checked),
+        log_leaves: Boolean(document.getElementById('joinLeaveLogLeaves')?.checked),
+        ignore_bots: Boolean(document.getElementById('joinLeaveIgnoreBots')?.checked)
+      }, 'joinLeaveSaveStatus', '✅ Join/Leave-Einstellungen gespeichert!');
+    }
+
+    async function sendJoinLeaveTest() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const cid = document.getElementById('joinLeaveChannelSelect')?.value || '';
+      const st = document.getElementById('joinLeaveSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!cid) return alert("Bitte wähle zuerst einen Ziel-Textkanal aus.");
+      if (st) { st.textContent = "Sende Test-Nachrichten..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/join-leave/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            channel_id: cid,
+            style: document.getElementById('joinLeaveStyle')?.value || 'plain',
+            join_message: document.getElementById('joinLeaveJoinMsg')?.value || '{user} tritt bei',
+            leave_message: document.getElementById('joinLeaveLeaveMsg')?.value || '{user} hat den Server verlassen'
+          })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
+        if (st) { st.textContent = "✅ Join- & Leave-Testnachricht in Discord gesendet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    setTimeout(updateJoinLeavePreview, 0);
 
     function saveAuditLogSettings() {
       saveSimpleModule('/api/audit-log/save', {
@@ -9389,7 +9674,9 @@
         document.getElementById('suggestionsChannelSelect'),
         document.getElementById('reminderChannelSelect'),
         document.getElementById('utilLockChannelSelect'),
-        document.getElementById('auditLogChannelSelect')
+        document.getElementById('auditLogChannelSelect'),
+        document.getElementById('joinLeaveChannelSelect'),
+        document.getElementById('cbDiscordChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -9637,6 +9924,19 @@
             if (document.getElementById('auditLogMsgEdit')) document.getElementById('auditLogMsgEdit').checked = Boolean(al.log_message_edit);
             if (document.getElementById('auditLogTimeouts')) document.getElementById('auditLogTimeouts').checked = al.log_timeouts !== false;
             if (document.getElementById('auditLogIgnoreBots')) document.getElementById('auditLogIgnoreBots').checked = al.ignore_bots !== false;
+          }
+
+          if (data.config.join_leave_log) {
+            const jl = data.config.join_leave_log;
+            if (document.getElementById('joinLeaveEnabled')) document.getElementById('joinLeaveEnabled').checked = Boolean(jl.enabled);
+            if (document.getElementById('joinLeaveChannelSelect')) document.getElementById('joinLeaveChannelSelect').value = jl.channel_id || "";
+            if (document.getElementById('joinLeaveStyle')) document.getElementById('joinLeaveStyle').value = jl.style || "plain";
+            if (document.getElementById('joinLeaveJoinMsg')) document.getElementById('joinLeaveJoinMsg').value = jl.join_message || "{user} tritt bei";
+            if (document.getElementById('joinLeaveLeaveMsg')) document.getElementById('joinLeaveLeaveMsg').value = jl.leave_message || "{user} hat den Server verlassen";
+            if (document.getElementById('joinLeaveLogJoins')) document.getElementById('joinLeaveLogJoins').checked = jl.log_joins !== false;
+            if (document.getElementById('joinLeaveLogLeaves')) document.getElementById('joinLeaveLogLeaves').checked = jl.log_leaves !== false;
+            if (document.getElementById('joinLeaveIgnoreBots')) document.getElementById('joinLeaveIgnoreBots').checked = Boolean(jl.ignore_bots);
+            updateJoinLeavePreview();
           }
 
           if (data.config.utilities) {

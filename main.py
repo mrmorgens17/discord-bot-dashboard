@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.24.0"
+BOT_VERSION = "2.25.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -459,6 +459,16 @@ def default_guild_config():
             "log_timeouts": True,
             "ignore_bots": True,
         },
+        "join_leave_log": {
+            "enabled": False,
+            "channel_id": "",
+            "log_joins": True,
+            "log_leaves": True,
+            "join_message": "{user} tritt bei",
+            "leave_message": "{user} hat den Server verlassen",
+            "style": "plain",
+            "ignore_bots": False,
+        },
         "suggestions": {
             "enabled": False,
             "channel_id": "",
@@ -634,7 +644,19 @@ def default_obs_chatbox_config():
         "badge_sub": True,
         "badge_turbo_prime": True,
         "badge_bits": True,
-        "show_platform_icon": False,
+        "show_platform_icon": True,
+        "platforms": {
+            "twitch": True,
+            "kick_enabled": False,
+            "kick_channel": "",
+            "kick_chatroom_id": "",
+            "youtube_enabled": False,
+            "youtube_target": "",
+            "tiktok_enabled": False,
+            "tiktok_username": "",
+            "discord_enabled": False,
+            "discord_channel_id": "",
+        },
         "enable_bttv": True,
         "enable_ffz": True,
         "enable_7tv": True,
@@ -664,6 +686,10 @@ def get_guild_obs_chatbox_config(guild_id):
     merged = dict(defaults)
     if isinstance(raw, dict):
         merged.update(raw)
+        p_def = dict(defaults["platforms"])
+        if isinstance(raw.get("platforms"), dict):
+            p_def.update(raw["platforms"])
+        merged["platforms"] = p_def
         if not isinstance(merged.get("muted_users"), list):
             merged["muted_users"] = []
         if not isinstance(merged.get("bad_words"), list):
@@ -5730,6 +5756,7 @@ class TwitchChatbotWorker:
                 self.guild_id,
                 {
                     "id": str(tags.get("id") or f"msg_{int(now * 1000)}"),
+                    "platform": "twitch",
                     "username": username,
                     "display_name": display_name,
                     "color": str(tags.get("color") or ""),
@@ -7637,6 +7664,7 @@ async def handle_guild_data(request):
         "custom_commands": g_cfg.get("custom_commands", []),
         "warnings_config": g_cfg.get("warnings_config", {}),
         "audit_log": get_guild_audit_log_config(guild.id),
+        "join_leave_log": get_guild_join_leave_config(guild.id),
         "suggestions": g_cfg.get("suggestions", {}),
         "invite_tracker": g_cfg.get("invite_tracker", {}),
         "temp_voice": g_cfg.get("temp_voice", {}),
@@ -10057,6 +10085,7 @@ async def handle_upload_obs_media(request):
 
 # --- OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY FÜR OBS MIT 10 DESIGNS & 7TV/BTTV/FFZ/TWITCH EMOTES) ---
 obs_chatbox_ws_clients = {}  # guild_id (int) -> set of aiohttp.web.WebSocketResponse
+obs_multi_bridges = {}       # guild_id (int) -> MultiPlatformChatBridge
 KNOWN_TWITCH_CHATBOTS = {
     "nightbot", "streamelements", "moobot", "streamlabs", "fossabot",
     "wizebot", "soundalerts", "sery_bot", "commanderroot", "kofistreambot",
@@ -10064,10 +10093,393 @@ KNOWN_TWITCH_CHATBOTS = {
 }
 
 
+class MultiPlatformChatBridge:
+    """Verbindet Kick (Pusher WS), YouTube Live (Live-Chat-Stream) & optional TikTok Live direkt mit der OBS Chat-Box."""
+
+    def __init__(self, guild_id: int):
+        self.guild_id = int(guild_id)
+        self.stop_event = asyncio.Event()
+        self.tasks = []
+        self.status = {
+            "kick": "Aus",
+            "youtube": "Aus",
+            "tiktok": "Aus",
+        }
+
+    def start(self):
+        self.stop_event.clear()
+        cfg = get_guild_obs_chatbox_config(self.guild_id)
+        plat = cfg.get("platforms") or {}
+        if plat.get("kick_enabled") and (plat.get("kick_channel") or plat.get("kick_chatroom_id")):
+            self.status["kick"] = "Verbindet..."
+            self.tasks.append(asyncio.create_task(self._kick_loop()))
+        if plat.get("youtube_enabled") and plat.get("youtube_target"):
+            self.status["youtube"] = "Suche Livestream..."
+            self.tasks.append(asyncio.create_task(self._youtube_loop()))
+        if plat.get("tiktok_enabled") and plat.get("tiktok_username"):
+            self.status["tiktok"] = "Startet..."
+            self.tasks.append(asyncio.create_task(self._tiktok_loop()))
+
+    async def stop(self):
+        self.stop_event.set()
+        for tsk in self.tasks:
+            if tsk and not tsk.done():
+                tsk.cancel()
+                try:
+                    await tsk
+                except (asyncio.CancelledError, Exception):
+                    pass
+        self.tasks = []
+        self.status = {"kick": "Aus", "youtube": "Aus", "tiktok": "Aus"}
+
+    async def _kick_loop(self):
+        backoff = 5
+        while not self.stop_event.is_set():
+            cfg = get_guild_obs_chatbox_config(self.guild_id)
+            plat = cfg.get("platforms") or {}
+            slug = str(plat.get("kick_channel") or "").strip().lower().lstrip("@/")
+            manual_room = str(plat.get("kick_chatroom_id") or "").strip()
+            if not plat.get("kick_enabled") or (not slug and not manual_room):
+                self.status["kick"] = "Aus"
+                return
+
+            chatroom_id = parse_int(manual_room)
+            if not chatroom_id and slug:
+                self.status["kick"] = f"Lade Kick-Kanal {slug}..."
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        for api_url in (
+                            f"https://kick.com/api/v2/channels/{quote(slug)}",
+                            f"https://kick.com/api/v1/channels/{quote(slug)}",
+                        ):
+                            async with session.get(
+                                api_url,
+                                headers={
+                                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                                    "Accept": "application/json",
+                                },
+                                timeout=aiohttp.ClientTimeout(total=10),
+                            ) as resp:
+                                if resp.status == 200:
+                                    kdata = await resp.json(content_type=None)
+                                    chatroom_id = parse_int((kdata.get("chatroom") or {}).get("id"))
+                                    if chatroom_id:
+                                        break
+                except Exception:
+                    pass
+
+            if not chatroom_id:
+                self.status["kick"] = "Kick Chatroom-ID blockiert (optional manuell eintragen)"
+                try:
+                    await asyncio.wait_for(self.stop_event.wait(), timeout=30)
+                    return
+                except asyncio.TimeoutError:
+                    continue
+
+            pusher_url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false"
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.ws_connect(pusher_url, heartbeat=30, timeout=aiohttp.ClientTimeout(total=20)) as ws:
+                        await ws.send_json({
+                            "event": "pusher:subscribe",
+                            "data": {"auth": "", "channel": f"chatrooms.{chatroom_id}.v2"},
+                        })
+                        self.status["kick"] = f"🟢 Verbunden (#{slug or chatroom_id})"
+                        backoff = 5
+                        async for ws_msg in ws:
+                            if self.stop_event.is_set():
+                                break
+                            if ws_msg.type != aiohttp.WSMsgType.TEXT:
+                                if ws_msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                                    break
+                                continue
+                            try:
+                                frame = json.loads(ws_msg.data)
+                            except Exception:
+                                continue
+                            ev_name = str(frame.get("event") or "")
+                            if ev_name == "pusher:ping":
+                                await ws.send_json({"event": "pusher:pong", "data": {}})
+                                continue
+                            if "ChatMessageEvent" not in ev_name:
+                                continue
+                            raw_data = frame.get("data")
+                            try:
+                                payload = json.loads(raw_data) if isinstance(raw_data, str) else (raw_data or {})
+                            except Exception:
+                                continue
+                            sender = payload.get("sender") or {}
+                            ident = sender.get("identity") or {}
+                            uname = str(sender.get("username") or sender.get("slug") or "KickUser").strip()
+                            content = str(payload.get("content") or "").strip()
+                            if not content:
+                                continue
+                            b_list = []
+                            for b in (ident.get("badges") or []):
+                                btype = str((b or {}).get("type") or "").lower()
+                                if btype in ("broadcaster", "moderator", "vip", "subscriber", "founder", "sub_gifter"):
+                                    b_list.append("sub-gifter" if btype == "sub_gifter" else btype)
+                            await push_obs_chat_message(
+                                self.guild_id,
+                                {
+                                    "id": str(payload.get("id") or f"kick_{int(time.time() * 1000)}"),
+                                    "platform": "kick",
+                                    "username": uname.lower(),
+                                    "display_name": uname,
+                                    "color": str(ident.get("color") or "#53FC18"),
+                                    "badges": ",".join(f"{x}/1" for x in b_list),
+                                    "emotes": "",
+                                    "text": content,
+                                    "ts": int(time.time() * 1000),
+                                },
+                            )
+            except asyncio.CancelledError:
+                return
+            except Exception as e:
+                self.status["kick"] = f"⚠️ Reconnect ({str(e)[:45]})"
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=backoff)
+                return
+            except asyncio.TimeoutError:
+                backoff = min(60, backoff * 2)
+
+    async def _youtube_loop(self):
+        seen_yt_ids = deque(maxlen=400)
+        while not self.stop_event.is_set():
+            cfg = get_guild_obs_chatbox_config(self.guild_id)
+            plat = cfg.get("platforms") or {}
+            raw_target = str(plat.get("youtube_target") or "").strip()
+            if not plat.get("youtube_enabled") or not raw_target:
+                self.status["youtube"] = "Aus"
+                return
+
+            # Ziel-URL bauen (Video-ID, Voll-URL oder @Handle / Channel-ID)
+            yt_url = raw_target
+            if re.fullmatch(r"[a-zA-Z0-9_-]{11}", raw_target):
+                yt_url = f"https://www.youtube.com/watch?v={raw_target}"
+            elif raw_target.startswith("@"):
+                yt_url = f"https://www.youtube.com/{raw_target}/live"
+            elif raw_target.startswith("UC") and len(raw_target) >= 20:
+                yt_url = f"https://www.youtube.com/channel/{raw_target}/live"
+            elif not raw_target.startswith("http"):
+                yt_url = f"https://www.youtube.com/@{raw_target}/live"
+
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
+            }
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(yt_url, headers=headers, timeout=aiohttp.ClientTimeout(total=12)) as resp:
+                        if resp.status != 200:
+                            self.status["youtube"] = f"Kanal nicht erreichbar (HTTP {resp.status})"
+                            await asyncio.wait_for(self.stop_event.wait(), timeout=45)
+                            continue
+                        page_html = await resp.text(errors="ignore")
+
+                    key_m = re.search(r'"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"', page_html)
+                    cont_m = re.search(r'"liveChatRenderer".*?"continuation"\s*:\s*"([^"]+)"', page_html, re.DOTALL)
+                    if not cont_m:
+                        cont_m = re.search(r'"invalidationContinuationData"\s*:\s*\{[^}]*"continuation"\s*:\s*"([^"]+)"', page_html)
+                    if not cont_m:
+                        cont_m = re.search(r'"timedContinuationData"\s*:\s*\{[^}]*"continuation"\s*:\s*"([^"]+)"', page_html)
+
+                    if not key_m or not cont_m:
+                        self.status["youtube"] = "🟡 Kein aktiver YouTube-Livestream erkannt"
+                        await asyncio.wait_for(self.stop_event.wait(), timeout=45)
+                        continue
+
+                    api_key = key_m.group(1)
+                    continuation = cont_m.group(1)
+                    self.status["youtube"] = f"🟢 Live-Chat verbunden ({raw_target[:24]})"
+                    first_batch = True
+
+                    while not self.stop_event.is_set() and continuation:
+                        req_body = {
+                            "context": {"client": {"clientName": "WEB", "clientVersion": "2.20240701.00.00"}},
+                            "continuation": continuation,
+                        }
+                        async with session.post(
+                            f"https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key={quote(api_key)}",
+                            json=req_body,
+                            headers={"Content-Type": "application/json", "User-Agent": headers["User-Agent"]},
+                            timeout=aiohttp.ClientTimeout(total=12),
+                        ) as cresp:
+                            if cresp.status != 200:
+                                break
+                            cdata = await cresp.json(content_type=None)
+
+                        lc = (cdata.get("continuationContents") or {}).get("liveChatContinuation") or {}
+                        actions = lc.get("actions") or []
+                        for act in actions:
+                            item = ((act.get("addChatItemAction") or {}).get("item") or {}).get("liveChatTextMessageRenderer")
+                            if not item:
+                                continue
+                            mid = str(item.get("id") or "")
+                            if mid and mid in seen_yt_ids:
+                                continue
+                            if mid:
+                                seen_yt_ids.append(mid)
+                            if first_batch:
+                                continue
+                            author = str((item.get("authorName") or {}).get("simpleText") or "YouTubeUser").strip()
+                            runs = (item.get("message") or {}).get("runs") or []
+                            parts = []
+                            for r in runs:
+                                if "text" in r:
+                                    parts.append(str(r["text"]))
+                                elif "emoji" in r:
+                                    em = r["emoji"]
+                                    thumbs = ((em.get("image") or {}).get("thumbnails")) or []
+                                    if thumbs and thumbs[-1].get("url"):
+                                        parts.append(f"[img:{thumbs[-1]['url']}]")
+                                    else:
+                                        parts.append(str(em.get("emojiId") or ""))
+                            txt = "".join(parts).strip()
+                            if not txt:
+                                continue
+                            yt_badges = []
+                            for ab in (item.get("authorBadges") or []):
+                                b_rend = (ab or {}).get("liveChatAuthorBadgeRenderer") or {}
+                                icon_t = str((b_rend.get("icon") or {}).get("iconType") or "").upper()
+                                if "OWNER" in icon_t:
+                                    yt_badges.append("broadcaster/1")
+                                elif "MODERATOR" in icon_t:
+                                    yt_badges.append("moderator/1")
+                                elif b_rend.get("customThumbnail"):
+                                    yt_badges.append("subscriber/1")
+                            await push_obs_chat_message(
+                                self.guild_id,
+                                {
+                                    "id": mid or f"yt_{int(time.time() * 1000)}",
+                                    "platform": "youtube",
+                                    "username": author.lower(),
+                                    "display_name": author,
+                                    "color": "#FF4E45",
+                                    "badges": ",".join(yt_badges),
+                                    "emotes": "",
+                                    "text": txt,
+                                    "ts": int(time.time() * 1000),
+                                },
+                            )
+                        first_batch = False
+
+                        next_cont = None
+                        timeout_ms = 3500
+                        for c_obj in (lc.get("continuations") or []):
+                            for key_c in ("invalidationContinuationData", "timedContinuationData"):
+                                if key_c in c_obj:
+                                    next_cont = c_obj[key_c].get("continuation")
+                                    timeout_ms = int(c_obj[key_c].get("timeoutMs") or 3500)
+                                    break
+                            if next_cont:
+                                break
+                        continuation = next_cont
+                        wait_s = max(2.0, min(15.0, timeout_ms / 1000.0))
+                        try:
+                            await asyncio.wait_for(self.stop_event.wait(), timeout=wait_s)
+                            return
+                        except asyncio.TimeoutError:
+                            pass
+            except asyncio.CancelledError:
+                return
+            except Exception as e:
+                self.status["youtube"] = f"⚠️ {str(e)[:45]}"
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=30)
+                return
+            except asyncio.TimeoutError:
+                pass
+
+    async def _tiktok_loop(self):
+        cfg = get_guild_obs_chatbox_config(self.guild_id)
+        plat = cfg.get("platforms") or {}
+        tt_user = str(plat.get("tiktok_username") or "").strip().lstrip("@")
+        if not plat.get("tiktok_enabled") or not tt_user:
+            self.status["tiktok"] = "Aus"
+            return
+
+        try:
+            from TikTokLive import TikTokLiveClient
+            from TikTokLive.events import CommentEvent
+        except Exception:
+            self.status["tiktok"] = "🔗 Webhook bereit (z. B. für TikFinity / Streamer.bot)"
+            return
+
+        while not self.stop_event.is_set():
+            try:
+                self.status["tiktok"] = f"Verbinde mit @{tt_user}..."
+                client = TikTokLiveClient(unique_id=tt_user)
+
+                @client.on(CommentEvent)
+                async def _on_tt_comment(event):
+                    u_name = str(getattr(event.user, "nickname", None) or getattr(event.user, "unique_id", "TikTokUser"))
+                    u_id = str(getattr(event.user, "unique_id", u_name)).lower()
+                    txt = str(getattr(event, "comment", "") or "").strip()
+                    if txt:
+                        await push_obs_chat_message(
+                            self.guild_id,
+                            {
+                                "id": f"tt_{int(time.time() * 1000)}",
+                                "platform": "tiktok",
+                                "username": u_id,
+                                "display_name": u_name,
+                                "color": "#FE2C55",
+                                "badges": "",
+                                "emotes": "",
+                                "text": txt,
+                                "ts": int(time.time() * 1000),
+                            },
+                        )
+
+                self.status["tiktok"] = f"🟢 Verbunden (@{tt_user})"
+                await client.start()
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                self.status["tiktok"] = f"🟡 @{tt_user} offline / Webhook nutzbar"
+            try:
+                await asyncio.wait_for(self.stop_event.wait(), timeout=45)
+                return
+            except asyncio.TimeoutError:
+                pass
+
+
+async def sync_obs_multi_bridge(guild_id):
+    gid = parse_int(guild_id)
+    if not gid:
+        return
+    old = obs_multi_bridges.pop(gid, None)
+    if old:
+        await old.stop()
+    cfg = get_guild_obs_chatbox_config(gid)
+    plat = cfg.get("platforms") or {}
+    if (
+        (plat.get("kick_enabled") and (plat.get("kick_channel") or plat.get("kick_chatroom_id")))
+        or (plat.get("youtube_enabled") and plat.get("youtube_target"))
+        or (plat.get("tiktok_enabled") and plat.get("tiktok_username"))
+    ):
+        br = MultiPlatformChatBridge(gid)
+        obs_multi_bridges[gid] = br
+        br.start()
+
+
+async def start_all_configured_obs_bridges():
+    guilds_cfg = get_config().get("guilds", {})
+    if not isinstance(guilds_cfg, dict):
+        return
+    for gid_str in list(guilds_cfg.keys()):
+        gid = parse_int(gid_str)
+        if gid and bot.get_guild(gid):
+            await sync_obs_multi_bridge(gid)
+
+
 async def _get_obs_chatbox_for_client(guild_id: int):
     cfg = await ensure_guild_obs_chatbox_token(guild_id)
     out = dict(cfg)
     out["connected_clients"] = len(obs_chatbox_ws_clients.get(int(guild_id), set()))
+    br = obs_multi_bridges.get(int(guild_id))
+    out["bridge_status"] = dict(br.status) if br else {"kick": "Aus", "youtube": "Aus", "tiktok": "Aus"}
     return out
 
 
@@ -10131,6 +10543,10 @@ async def push_obs_chat_message(guild_id: int, msg_obj: dict, is_test: bool = Fa
         return 0
 
     if not is_test:
+        plat_cfg = cfg.get("platforms") or {}
+        m_plat = str(msg_obj.get("platform") or "twitch").lower()
+        if m_plat == "twitch" and not plat_cfg.get("twitch", True):
+            return 0
         if cfg.get("hide_known_bots", True) and uname in KNOWN_TWITCH_CHATBOTS:
             return 0
         if cfg.get("hide_commands", False) and text.startswith("!"):
@@ -10146,7 +10562,7 @@ async def push_obs_chat_message(guild_id: int, msg_obj: dict, is_test: bool = Fa
     return await _broadcast_obs_chat_ws(gid, {"type": "chat", "message": msg_obj})
 
 
-OBS_CHATBOX_HTML = """<!DOCTYPE html>
+OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="UTF-8">
@@ -10190,7 +10606,14 @@ OBS_CHATBOX_HTML = """<!DOCTYPE html>
   .b-sub { background: #9146ff; color: #fff; }
   .b-turbo { background: #009cdc; color: #fff; }
   .b-bits { background: #ff8c00; color: #fff; }
-  .b-platform { background: #9146ff; color: #fff; font-weight: 800; }
+  .b-platform { background: #9146ff; color: #fff; font-weight: 900; }
+  .b-plat-twitch { background: #9146ff; color: #fff; }
+  .b-plat-kick { background: #53fc18; color: #0b0e0f; }
+  .b-plat-youtube { background: #ff0000; color: #fff; }
+  .b-plat-tiktok { background: #111111; color: #fff; border: 1px solid #25f4ee; box-shadow: 1px 0 0 #fe2c55; }
+  .b-plat-discord { background: #5865f2; color: #fff; }
+  .b-plat-instagram { background: linear-gradient(135deg,#f58529,#dd2a7b,#8134af); color: #fff; }
+  .b-plat-custom { background: #38bdf8; color: #0f172a; }
   .chat-user { font-weight: 800; }
   .chat-emote { height: 1.38em; width: auto; vertical-align: middle; margin: -2px 2px 0; display: inline-block; }
 
@@ -10392,13 +10815,24 @@ OBS_CHATBOX_HTML = """<!DOCTYPE html>
     }
   }
 
-  function buildBadges(badgesStr) {
+  function buildBadges(badgesStr, platform) {
     const span = document.createElement("span");
     span.className = "chat-badges";
     if (cfg.show_platform_icon) {
+      const plat = String(platform || "twitch").toLowerCase();
+      const platIcons = {
+        twitch: ["b-plat-twitch", "T"],
+        kick: ["b-plat-kick", "K"],
+        youtube: ["b-plat-youtube", "▶"],
+        tiktok: ["b-plat-tiktok", "♪"],
+        discord: ["b-plat-discord", "D"],
+        instagram: ["b-plat-instagram", "◎"],
+        custom: ["b-plat-custom", "🌐"]
+      };
+      const [pCls, pTxt] = platIcons[plat] || platIcons.custom;
       const p = document.createElement("span");
-      p.className = "chat-badge b-platform";
-      p.textContent = "T";
+      p.className = `chat-badge b-platform ${pCls}`;
+      p.textContent = pTxt;
       span.appendChild(p);
     }
     if (!cfg.show_badges) return span;
@@ -10445,18 +10879,41 @@ OBS_CHATBOX_HTML = """<!DOCTYPE html>
     const chars = Array.from(String(text || ""));
     const appendPlainChunk = (chunkStr) => {
       if (!chunkStr) return;
-      const tokens = chunkStr.split(/(\\s+)/);
-      tokens.forEach(tok => {
-        const url = thirdPartyEmotes[tok];
-        if (url) {
+      // Kick-Emotes [emote:id:name] & YouTube Inline-Emojis [img:https://...] unterstützen
+      const parts = chunkStr.split(/(\[emote:\d+:[^\]]+\]|\[img:https?:\/\/[^\]]+\])/g);
+      parts.forEach(part => {
+        if (!part) return;
+        const km = part.match(/^\[emote:(\d+):([^\]]+)\]$/);
+        if (km) {
           const img = document.createElement("img");
           img.className = "chat-emote";
-          img.src = url;
-          img.alt = tok;
+          img.src = `https://files.kick.com/emotes/${km[1]}/fullsize`;
+          img.alt = km[2];
           parent.appendChild(img);
-        } else {
-          parent.appendChild(document.createTextNode(tok));
+          return;
         }
+        const ym = part.match(/^\[img:(https?:\/\/[^\]]+)\]$/);
+        if (ym) {
+          const img = document.createElement("img");
+          img.className = "chat-emote";
+          img.src = ym[1];
+          img.alt = "emote";
+          parent.appendChild(img);
+          return;
+        }
+        const tokens = part.split(/(\s+)/);
+        tokens.forEach(tok => {
+          const url = thirdPartyEmotes[tok];
+          if (url) {
+            const img = document.createElement("img");
+            img.className = "chat-emote";
+            img.src = url;
+            img.alt = tok;
+            parent.appendChild(img);
+          } else {
+            parent.appendChild(document.createTextNode(tok));
+          }
+        });
       });
     };
 
@@ -10501,7 +10958,7 @@ OBS_CHATBOX_HTML = """<!DOCTYPE html>
 
     const head = document.createElement("span");
     head.className = "chat-head";
-    const badgesEl = buildBadges(m.badges);
+    const badgesEl = buildBadges(m.badges, m.platform);
     if (badgesEl.childNodes.length) head.appendChild(badgesEl);
 
     const userEl = document.createElement("span");
@@ -10640,6 +11097,20 @@ async def handle_save_obs_chatbox(request):
     else:
         bad_list = cur.get("bad_words", [])
 
+    raw_plat = data.get("platforms") if isinstance(data.get("platforms"), dict) else cur.get("platforms", {})
+    cleaned_platforms = {
+        "twitch": bool(raw_plat.get("twitch", True)),
+        "kick_enabled": bool(raw_plat.get("kick_enabled", False)),
+        "kick_channel": str(raw_plat.get("kick_channel") or "").strip().lower().lstrip("@/")[:64],
+        "kick_chatroom_id": re.sub(r"[^0-9]", "", str(raw_plat.get("kick_chatroom_id") or "").strip())[:24],
+        "youtube_enabled": bool(raw_plat.get("youtube_enabled", False)),
+        "youtube_target": str(raw_plat.get("youtube_target") or "").strip()[:180],
+        "tiktok_enabled": bool(raw_plat.get("tiktok_enabled", False)),
+        "tiktok_username": str(raw_plat.get("tiktok_username") or "").strip().lstrip("@")[:64],
+        "discord_enabled": bool(raw_plat.get("discord_enabled", False)),
+        "discord_channel_id": str(raw_plat.get("discord_channel_id") or "").strip()[:32],
+    }
+
     updated_cfg = {
         "widget_token": cur["widget_token"],
         "theme": theme,
@@ -10650,7 +11121,8 @@ async def handle_save_obs_chatbox(request):
         "badge_sub": bool(data.get("badge_sub", True)),
         "badge_turbo_prime": bool(data.get("badge_turbo_prime", True)),
         "badge_bits": bool(data.get("badge_bits", True)),
-        "show_platform_icon": bool(data.get("show_platform_icon", False)),
+        "show_platform_icon": bool(data.get("show_platform_icon", True)),
+        "platforms": cleaned_platforms,
         "enable_bttv": bool(data.get("enable_bttv", True)),
         "enable_ffz": bool(data.get("enable_ffz", True)),
         "enable_7tv": bool(data.get("enable_7tv", True)),
@@ -10674,8 +11146,54 @@ async def handle_save_obs_chatbox(request):
 
     if not await save_guild_section(guild.id, "obs_chatbox", updated_cfg):
         return json_response({"error": "Fehler beim Speichern."}, status=500)
+    await sync_obs_multi_bridge(guild.id)
     await push_obs_chat_config(guild.id)
     return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
+
+
+async def handle_ingest_obs_chatbox(request):
+    """Universeller Webhook für TikFinity, Streamer.bot, TikTok, Instagram, Trovo & Co. (GET oder POST)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_chat_token(token)
+    if not gid:
+        return json_response({"error": "Ungültiges Chat-Box-Token."}, status=404)
+
+    payload = {}
+    if request.method == "POST":
+        try:
+            payload = await request.json()
+        except Exception:
+            try:
+                post_data = await request.post()
+                payload = dict(post_data)
+            except Exception:
+                payload = {}
+    q = request.query
+    plat = str(payload.get("platform") or q.get("platform") or "tiktok").strip().lower()[:24]
+    uname = str(payload.get("username") or payload.get("nickname") or payload.get("user") or q.get("username") or q.get("user") or "Zuschauer").strip()[:50]
+    text = str(payload.get("text") or payload.get("comment") or payload.get("message") or q.get("text") or q.get("message") or "").strip()[:450]
+    color = str(payload.get("color") or q.get("color") or "").strip()[:16]
+    badges = str(payload.get("badges") or q.get("badges") or "").strip()[:120]
+    if not text:
+        return json_response({"error": "Kein Nachrichtentext (text/comment/message) übergeben."}, status=400)
+
+    sent = await push_obs_chat_message(
+        gid,
+        {
+            "id": f"wh_{int(time.time() * 1000)}",
+            "platform": plat,
+            "username": uname.lower(),
+            "display_name": uname,
+            "color": color,
+            "badges": badges,
+            "emotes": "",
+            "text": text,
+            "ts": int(time.time() * 1000),
+        },
+    )
+    return json_response({"success": True, "sent_clients": sent})
 
 
 async def handle_test_obs_chatbox(request):
@@ -10688,18 +11206,20 @@ async def handle_test_obs_chatbox(request):
     if err:
         return err
 
-    samples = [
-        {"username": "mrmorgens_fan", "display_name": "StreamFan99", "color": "#38BDF8", "badges": "subscriber/12,bits/1000", "text": "W Streamer, W Chat! Mega Design heute 🔥"},
-        {"username": "ehrenmod", "display_name": "EhrenMod", "color": "#4ADE80", "badges": "moderator/1,subscriber/6", "text": "Willkommen im Stream alle zusammen! 💜"},
-        {"username": "gifterking", "display_name": "GifterKing", "color": "#F472B6", "badges": "vip/1,sub-gifter/5", "text": "Kannst du gleich noch eine Runde spielen?"},
-        {"username": "chillviewer", "display_name": "ChillViewer", "color": "#FBBF24", "badges": "premium/1", "text": "Schaue gerade gemütlich beim Essen zu 😄"},
-    ]
-    sample = random.choice(samples)
+    req_plat = str(data.get("platform") or "").strip().lower()
+    samples_by_plat = {
+        "twitch":  {"platform": "twitch",  "username": "streamfan99", "display_name": "StreamFan99",  "color": "#A78BFA", "badges": "subscriber/12,bits/1000", "text": "W Streamer, W Chat! Mega Design heute 🔥"},
+        "kick":    {"platform": "kick",    "username": "kickviewer",  "display_name": "KickViewer",   "color": "#53FC18", "badges": "moderator/1,subscriber/3", "text": "Grüße rüber aus dem Kick-Chat! 💚"},
+        "youtube": {"platform": "youtube", "username": "ytwatcher",   "display_name": "YouTubeFan",   "color": "#FF4E45", "badges": "subscriber/6",             "text": "Schau gerade live auf YouTube zu! 🔴"},
+        "tiktok":  {"platform": "tiktok",  "username": "tiktokuser",  "display_name": "TikTokCreator","color": "#25F4EE", "badges": "",                         "text": "Über die ForYou-Page reingekommen! 🎵"},
+        "discord": {"platform": "discord", "username": "discordmod",  "display_name": "DiscordMate",  "color": "#5865F2", "badges": "vip/1",                    "text": "Nachricht direkt aus dem Discord-Server! 💙"},
+    }
+    sample = dict(samples_by_plat.get(req_plat) or random.choice(list(samples_by_plat.values())))
     sample["id"] = f"test_{int(time.time() * 1000)}"
     sample["emotes"] = ""
     sample["ts"] = int(time.time() * 1000)
     sent = await push_obs_chat_message(guild.id, sample, is_test=True)
-    return json_response({"success": True, "sent_clients": sent})
+    return json_response({"success": True, "sent_clients": sent, "platform": sample["platform"]})
 
 
 async def handle_reset_obs_chatbox_token(request):
@@ -10715,6 +11235,133 @@ async def handle_reset_obs_chatbox_token(request):
     cur["widget_token"] = secrets.token_urlsafe(24)
     await save_guild_section(guild.id, "obs_chatbox", cur)
     return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
+
+
+def get_guild_join_leave_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_guild_config()["join_leave_log"]
+    raw = g_cfg.get("join_leave_log")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    return merged
+
+
+async def _send_join_leave_event(member: discord.Member, joined: bool):
+    guild = getattr(member, "guild", None)
+    if not guild:
+        return
+    jl_cfg = get_guild_join_leave_config(guild.id)
+    if not jl_cfg.get("enabled"):
+        return
+    if jl_cfg.get("ignore_bots", False) and getattr(member, "bot", False):
+        return
+    if joined and not jl_cfg.get("log_joins", True):
+        return
+    if (not joined) and not jl_cfg.get("log_leaves", True):
+        return
+
+    cid = parse_int(jl_cfg.get("channel_id"))
+    ch = guild.get_channel(cid) if cid else None
+    if not isinstance(ch, discord.TextChannel):
+        return
+
+    default_tpl = "{user} tritt bei" if joined else "{user} hat den Server verlassen"
+    raw_tpl = str(jl_cfg.get("join_message" if joined else "leave_message") or default_tpl).strip() or default_tpl
+    rendered = (
+        raw_tpl
+        .replace("{user}", member.mention)
+        .replace("{name}", member.display_name)
+        .replace("{server}", guild.name)
+        .replace("{count}", str(guild.member_count))
+    )[:1800]
+
+    style = str(jl_cfg.get("style") or "plain").strip().lower()
+    try:
+        if style == "embed":
+            embed = discord.Embed(
+                description=("📥 " if joined else "📤 ") + rendered,
+                color=0x23A55A if joined else 0xED4245,
+                timestamp=datetime.now(timezone.utc),
+            )
+            if member.display_avatar:
+                embed.set_author(name=member.display_name, icon_url=str(member.display_avatar.url))
+            embed.set_footer(text=f"Mitglieder: {guild.member_count}")
+            await ch.send(embed=embed)
+        else:
+            await ch.send(
+                content=rendered,
+                allowed_mentions=discord.AllowedMentions(users=False, roles=False, everyone=False),
+            )
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+
+
+async def handle_save_join_leave(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    style = str(data.get("style") or "plain").strip().lower()
+    if style not in ("plain", "embed"):
+        style = "plain"
+
+    jl_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": str(data.get("channel_id") or "").strip(),
+        "log_joins": bool(data.get("log_joins", True)),
+        "log_leaves": bool(data.get("log_leaves", True)),
+        "join_message": str(data.get("join_message") or "{user} tritt bei").strip()[:300] or "{user} tritt bei",
+        "leave_message": str(data.get("leave_message") or "{user} hat den Server verlassen").strip()[:300] or "{user} hat den Server verlassen",
+        "style": style,
+        "ignore_bots": bool(data.get("ignore_bots", False)),
+    }
+    if not await save_guild_section(guild.id, "join_leave_log", jl_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    return json_response({"success": True, "join_leave_log": jl_cfg})
+
+
+async def handle_test_join_leave(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    jl_cfg = get_guild_join_leave_config(guild.id)
+    cid = parse_int(data.get("channel_id") or jl_cfg.get("channel_id"))
+    ch = guild.get_channel(cid) if cid else None
+    if not isinstance(ch, discord.TextChannel):
+        return json_response({"error": "Bitte wähle zuerst einen gültigen Textkanal aus."}, status=400)
+
+    style = str(data.get("style") or jl_cfg.get("style") or "plain").strip().lower()
+    j_tpl = str(data.get("join_message") or jl_cfg.get("join_message") or "{user} tritt bei").strip()
+    l_tpl = str(data.get("leave_message") or jl_cfg.get("leave_message") or "{user} hat den Server verlassen").strip()
+    sample_user = guild.me.mention if guild.me else "@TestNutzer"
+    sample_name = guild.me.display_name if guild.me else "TestNutzer"
+    j_txt = j_tpl.replace("{user}", sample_user).replace("{name}", sample_name).replace("{server}", guild.name).replace("{count}", str(guild.member_count))
+    l_txt = l_tpl.replace("{user}", sample_user).replace("{name}", sample_name).replace("{server}", guild.name).replace("{count}", str(guild.member_count))
+
+    try:
+        if style == "embed":
+            await ch.send(embed=discord.Embed(description=f"📥 {j_txt}", color=0x23A55A, timestamp=datetime.now(timezone.utc)))
+            await ch.send(embed=discord.Embed(description=f"📤 {l_txt}", color=0xED4245, timestamp=datetime.now(timezone.utc)))
+        else:
+            await ch.send(content=j_txt, allowed_mentions=discord.AllowedMentions.none())
+            await ch.send(content=l_txt, allowed_mentions=discord.AllowedMentions.none())
+        return json_response({"success": True})
+    except discord.Forbidden:
+        return json_response({"error": f"Der Bot darf in #{ch.name} keine Nachrichten senden!"}, status=403)
+    except Exception as e:
+        return json_response({"error": f"Fehler beim Senden: {e}"}, status=500)
 
 
 async def handle_save_audit_log(request):
@@ -11102,6 +11749,10 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/audit-log/save", handle_save_audit_log)
     app.router.add_route("POST", "/api/audit-log/test", handle_test_audit_log)
     app.router.add_route("OPTIONS", "/api/audit-log/test", handle_test_audit_log)
+    app.router.add_route("POST", "/api/join-leave/save", handle_save_join_leave)
+    app.router.add_route("OPTIONS", "/api/join-leave/save", handle_save_join_leave)
+    app.router.add_route("POST", "/api/join-leave/test", handle_test_join_leave)
+    app.router.add_route("OPTIONS", "/api/join-leave/test", handle_test_join_leave)
     app.router.add_route("POST", "/api/suggestions/save", handle_save_suggestions)
     app.router.add_route("OPTIONS", "/api/suggestions/save", handle_save_suggestions)
     app.router.add_route("POST", "/api/invites/save", handle_save_invites)
@@ -11160,9 +11811,12 @@ async def start_api_server():
     app.router.add_route("POST", "/api/obs-alerts/upload", handle_upload_obs_media)
     app.router.add_route("OPTIONS", "/api/obs-alerts/upload", handle_upload_obs_media)
 
-    # OBS Chat-Box (Live Twitch Chat Overlay mit 10 Designs)
+    # OBS Chat-Box (Multi-Plattform Live Chat Overlay mit 10 Designs)
     app.router.add_route("GET", "/obs/chatbox/{token}", handle_obs_chatbox_page)
     app.router.add_route("GET", "/obs/chatbox/{token}/ws", handle_obs_chatbox_ws)
+    app.router.add_route("POST", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
+    app.router.add_route("GET", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
+    app.router.add_route("OPTIONS", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
     app.router.add_route("POST", "/api/obs-chatbox/save", handle_save_obs_chatbox)
     app.router.add_route("OPTIONS", "/api/obs-chatbox/save", handle_save_obs_chatbox)
     app.router.add_route("POST", "/api/obs-chatbox/test", handle_test_obs_chatbox)
@@ -11225,6 +11879,7 @@ async def on_ready():
     for g in list(bot.guilds):
         await sync_guild_invites_cache(g)
     await start_all_configured_twitch_chatbots()
+    await start_all_configured_obs_bridges()
 
 
 @bot.event
@@ -11347,6 +12002,41 @@ async def on_message(message):
         return
 
     g_cfg = get_guild_config(message.guild.id)
+
+    # 0) Optional: Discord-Kanal live in die OBS Multi-Plattform Chat-Box spiegeln
+    obs_cb = get_guild_obs_chatbox_config(message.guild.id)
+    cb_plats = obs_cb.get("platforms") or {}
+    if cb_plats.get("discord_enabled") and str(message.channel.id) == str(cb_plats.get("discord_channel_id") or ""):
+        txt_clean = (message.clean_content or "").strip()
+        if txt_clean:
+            m_color = ""
+            try:
+                if getattr(message.author, "color", None) and message.author.color.value:
+                    m_color = f"#{message.author.color.value:06x}"
+            except Exception:
+                pass
+            dc_badges = []
+            if getattr(message.author, "guild_permissions", None):
+                if message.author.guild_permissions.administrator:
+                    dc_badges.append("broadcaster/1")
+                elif message.author.guild_permissions.manage_messages:
+                    dc_badges.append("moderator/1")
+            asyncio.create_task(
+                push_obs_chat_message(
+                    message.guild.id,
+                    {
+                        "id": f"dc_{message.id}",
+                        "platform": "discord",
+                        "username": message.author.name.lower(),
+                        "display_name": message.author.display_name,
+                        "color": m_color or "#5865F2",
+                        "badges": ",".join(dc_badges),
+                        "emotes": "",
+                        "text": txt_clean[:450],
+                        "ts": int(time.time() * 1000),
+                    },
+                )
+            )
 
     # 1) Honeypot-Spamschutz (Admins ausgenommen, damit Einrichtung sicher bleibt)
     hp_cfg = g_cfg.get("honeypot", {})
@@ -11804,6 +12494,8 @@ async def on_member_join(member):
 
     # 4. Statistikkanäle (z. B. # members-112 -> # members-113) mit Rate-Limit-Schutz aktualisieren
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
+    # 5. Schlichtes Join/Leave-Log (z. B. "@Name tritt bei")
+    asyncio.create_task(_send_join_leave_event(member, joined=True))
 
 
 @bot.event
@@ -11863,6 +12555,8 @@ async def on_member_remove(member):
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
     # Server-Log: Prüfen, ob das Mitglied gekickt wurde
     asyncio.create_task(_log_kick_if_detected(member))
+    # Schlichtes Join/Leave-Log (z. B. "@Name hat den Server verlassen")
+    asyncio.create_task(_send_join_leave_event(member, joined=False))
 
     g_cfg = get_guild_config(member.guild.id)
     gb_cfg = g_cfg.get("goodbye", {})
