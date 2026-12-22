@@ -6,12 +6,15 @@ import html
 import hmac
 import json
 import time
+import queue
 import shutil
 import socket
 import hashlib
 import secrets
 import random
 import asyncio
+import threading
+import subprocess
 import ipaddress
 import xml.etree.ElementTree as ET
 from collections import deque
@@ -34,7 +37,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.27.0"
+BOT_VERSION = "2.27.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -95,13 +98,19 @@ SUPPORTED_SOCIAL_PLATFORMS = {
 
 # Musik-Bot Einstellungen (YouTube & SoundCloud)
 MUSIC_MAX_PLAYLIST_ITEMS = 25
-MUSIC_IDLE_DISCONNECT_SECONDS = 300
+MUSIC_IDLE_DISCONNECT_SECONDS = 900
+MUSIC_EMPTY_CHANNEL_GRACE_SECONDS = 60
 MUSIC_STREAM_CACHE_TTL = 20 * 60
-FFMPEG_BEFORE_OPTIONS = "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
-FFMPEG_OPTIONS = "-vn"
+MUSIC_PCM_FRAME_SIZE = 3840  # 20ms @ 48kHz, 16-bit Stereo PCM
+MUSIC_SILENCE_FRAME = b"\x00" * MUSIC_PCM_FRAME_SIZE
+FFMPEG_BEFORE_OPTIONS = "-nostdin -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"
+FFMPEG_OPTIONS = "-vn -af aresample=48000:async=1:min_hard_comp=0.100000:first_pts=0"
+_ffmpeg_caps_cache = {}
+
+YDL_AUDIO_FORMAT = "bestaudio[protocol^=http][protocol!=m3u8][protocol!=m3u8_native]/bestaudio/best"
 
 YDL_EXTRACT_OPTS = {
-    "format": "bestaudio/best",
+    "format": YDL_AUDIO_FORMAT,
     "quiet": True,
     "no_warnings": True,
     "default_search": "ytsearch1",
@@ -112,7 +121,7 @@ YDL_EXTRACT_OPTS = {
     "nocheckcertificate": True,
 }
 YDL_SINGLE_STREAM_OPTS = {
-    "format": "bestaudio/best",
+    "format": YDL_AUDIO_FORMAT,
     "quiet": True,
     "no_warnings": True,
     "noplaylist": True,
@@ -2339,6 +2348,153 @@ def find_ffmpeg_executable():
         return None
 
 
+def _get_ffmpeg_http_caps(ffmpeg_exe: str) -> dict:
+    cached = _ffmpeg_caps_cache.get(ffmpeg_exe)
+    if cached is not None:
+        return cached
+    caps = {"reconnect_on_network_error": False, "reconnect_on_http_error": False, "rw_timeout": False}
+    try:
+        proc = subprocess.run(
+            [ffmpeg_exe, "-hide_banner", "-h", "protocol=http"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        caps["reconnect_on_network_error"] = "reconnect_on_network_error" in out
+        caps["reconnect_on_http_error"] = "reconnect_on_http_error" in out
+        caps["rw_timeout"] = "rw_timeout" in out
+    except Exception:
+        pass
+    _ffmpeg_caps_cache[ffmpeg_exe] = caps
+    return caps
+
+
+def _build_ffmpeg_before_options(ffmpeg_exe: str, stream_url: str, http_headers=None, protocol: str = "", seek_seconds: int = 0) -> str:
+    caps = _get_ffmpeg_http_caps(ffmpeg_exe)
+    proto_low = str(protocol or "").lower()
+    url_low = str(stream_url or "").lower()
+    is_hls = ("m3u8" in proto_low) or (".m3u8" in url_low) or ("hls" in proto_low)
+
+    parts = ["-nostdin", "-reconnect", "1", "-reconnect_delay_max", "5"]
+    if not is_hls:
+        parts.extend(["-reconnect_streamed", "1"])
+    if caps.get("reconnect_on_network_error"):
+        parts.extend(["-reconnect_on_network_error", "1"])
+    if caps.get("reconnect_on_http_error"):
+        parts.extend(["-reconnect_on_http_error", "4xx,5xx"])
+    if caps.get("rw_timeout"):
+        parts.extend(["-rw_timeout", "15000000"])
+
+    ua = ""
+    if isinstance(http_headers, dict):
+        ua = str(http_headers.get("User-Agent") or http_headers.get("user-agent") or "").strip()
+    if ua:
+        safe_ua = ua.replace('"', "").replace("\r", "").replace("\n", "")[:220]
+        if safe_ua:
+            parts.append(f'-user_agent "{safe_ua}"')
+
+    if seek_seconds and int(seek_seconds) > 0:
+        parts.extend(["-ss", str(int(seek_seconds))])
+
+    return " ".join(parts)
+
+
+class BufferedFFmpegAudio(discord.AudioSource):
+    """Puffert FFmpeg-PCM-Frames in einem Hintergrund-Thread (~5 Sek. Ringpuffer).
+    Verhindert, dass discord.py's AudioPlayer bei Netzwerklags/HLS-Wechseln blockiert
+    und danach die Musik im Zeitraffer ("zu schnell") aufholt!"""
+
+    def __init__(self, inner_source: discord.AudioSource, max_frames: int = 250):
+        self._inner = inner_source
+        self._queue = queue.Queue(maxsize=max_frames)
+        self._closed = threading.Event()
+        self._eof = threading.Event()
+        self.frames_played = 0
+        self._consecutive_underruns = 0
+        self._thread = threading.Thread(target=self._reader_loop, name="music-pcm-buffer", daemon=True)
+        self._thread.start()
+
+    def _reader_loop(self):
+        try:
+            while not self._closed.is_set():
+                try:
+                    data = self._inner.read()
+                except Exception:
+                    break
+                if not data:
+                    break
+                if len(data) < MUSIC_PCM_FRAME_SIZE:
+                    data = data + (b"\x00" * (MUSIC_PCM_FRAME_SIZE - len(data)))
+                while not self._closed.is_set():
+                    try:
+                        self._queue.put(data, timeout=0.1)
+                        break
+                    except queue.Full:
+                        continue
+        finally:
+            self._eof.set()
+
+    def prebuffer(self, target_frames: int = 20, max_wait_seconds: float = 2.0):
+        """Lädt vor vc.play() ca. 0,4 Sek. Audio vor, damit Start & Takt sofort sauber sind."""
+        deadline = time.monotonic() + max_wait_seconds
+        while not self._closed.is_set() and not self._eof.is_set():
+            if self._queue.qsize() >= target_frames:
+                break
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
+
+    def read(self) -> bytes:
+        if self._closed.is_set():
+            return b""
+        try:
+            frame = self._queue.get_nowait()
+            self._consecutive_underruns = 0
+            self.frames_played += 1
+            return frame
+        except queue.Empty:
+            if self._eof.is_set():
+                return b""
+            # Kurz auf nächsten Frame warten (< 20ms Intervall, damit AudioPlayer-Clock nicht nachhängt!)
+            try:
+                frame = self._queue.get(timeout=0.012)
+                self._consecutive_underruns = 0
+                self.frames_played += 1
+                return frame
+            except queue.Empty:
+                if self._eof.is_set() or self._closed.is_set():
+                    return b""
+                self._consecutive_underruns += 1
+                # Hängt FFmpeg > 25 Sek. komplett ohne Daten -> sauber abbrechen, damit Auto-Recovery greift
+                if self._consecutive_underruns > 1250:
+                    self.cleanup()
+                    return b""
+                return MUSIC_SILENCE_FRAME
+
+    def is_opus(self) -> bool:
+        return False
+
+    def cleanup(self):
+        if self._closed.is_set():
+            return
+        self._closed.set()
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+        try:
+            self._inner.cleanup()
+        except Exception:
+            pass
+        if self._thread.is_alive() and threading.current_thread() is not self._thread:
+            try:
+                self._thread.join(timeout=0.5)
+            except Exception:
+                pass
+
+
 def format_duration(seconds):
     if seconds is None:
         return "Live / Unbekannt"
@@ -2415,6 +2571,8 @@ def _extract_tracks_sync(query, requester_name):
                     "title": entry.get("title") or "Unbekannter Titel",
                     "webpage_url": webpage_url,
                     "stream_url": direct_stream,
+                    "protocol": entry.get("protocol") or "",
+                    "http_headers": entry.get("http_headers") if isinstance(entry.get("http_headers"), dict) else None,
                     "extracted_at": now if direct_stream else 0,
                     "duration": entry.get("duration"),
                     "thumbnail": entry.get("thumbnail"),
@@ -2434,6 +2592,8 @@ def _extract_tracks_sync(query, requester_name):
             "title": info.get("title") or "Unbekannter Titel",
             "webpage_url": webpage_url,
             "stream_url": info.get("url"),
+            "protocol": info.get("protocol") or "",
+            "http_headers": info.get("http_headers") if isinstance(info.get("http_headers"), dict) else None,
             "extracted_at": now if info.get("url") else 0,
             "duration": info.get("duration"),
             "thumbnail": info.get("thumbnail"),
@@ -2456,6 +2616,8 @@ def _resolve_stream_sync(webpage_url):
             return None
     return {
         "stream_url": info.get("url"),
+        "protocol": info.get("protocol") or "",
+        "http_headers": info.get("http_headers") if isinstance(info.get("http_headers"), dict) else None,
         "title": info.get("title"),
         "duration": info.get("duration"),
         "thumbnail": info.get("thumbnail"),
@@ -2519,6 +2681,8 @@ class MusicControlView(discord.ui.View):
             return
         vc = interaction.guild.voice_client
         if vc.is_playing() or vc.is_paused():
+            player = get_music_player(self.guild_id)
+            player._manual_stop = True
             vc.stop()
             await interaction.response.send_message(t(self.guild_id, "skipped"))
         else:
@@ -2542,11 +2706,38 @@ class GuildMusicPlayer:
         self.text_channel_id = None
         self.lock = asyncio.Lock()
         self.idle_task = None
+        self.empty_channel_task = None
+        self._manual_stop = False
+        self._active_buffered = None
 
     def cancel_idle_timer(self):
         if self.idle_task and not self.idle_task.done():
             self.idle_task.cancel()
         self.idle_task = None
+
+    def cancel_empty_channel_timer(self):
+        if self.empty_channel_task and not self.empty_channel_task.done():
+            self.empty_channel_task.cancel()
+        self.empty_channel_task = None
+
+    def start_empty_channel_timer(self, guild):
+        if self.empty_channel_task and not self.empty_channel_task.done():
+            return
+
+        async def _empty_disconnect():
+            try:
+                await asyncio.sleep(MUSIC_EMPTY_CHANNEL_GRACE_SECONDS)
+                vc = guild.voice_client
+                if vc and vc.is_connected() and vc.channel:
+                    humans = [m for m in vc.channel.members if not m.bot]
+                    if len(humans) == 0:
+                        await self.stop_and_clear(guild, disconnect=True)
+            except asyncio.CancelledError:
+                pass
+            except Exception as e:
+                print(f"⚠️ Fehler im Empty-Channel-Timer ({guild.id}): {e}")
+
+        self.empty_channel_task = asyncio.create_task(_empty_disconnect())
 
     def start_idle_timer(self, guild):
         self.cancel_idle_timer()
@@ -2572,7 +2763,9 @@ class GuildMusicPlayer:
         self.idle_task = asyncio.create_task(_idle_disconnect())
 
     async def stop_and_clear(self, guild, disconnect=True):
+        self._manual_stop = True
         self.cancel_idle_timer()
+        self.cancel_empty_channel_timer()
         self.queue.clear()
         self.current = None
         vc = guild.voice_client if guild else None
@@ -2608,13 +2801,17 @@ class GuildMusicPlayer:
                 track = self.queue.popleft()
                 stream_url = track.get("stream_url")
                 extracted_at = track.get("extracted_at", 0)
+                resume_at = int(track.pop("_resume_at", 0) or 0)
+                is_resume = resume_at > 0
 
-                # Frische Stream-URL holen (für Playlist-Einträge oder abgelaufene URLs)
+                # Frische Stream-URL holen (für Playlist-Einträge, abgelaufene URLs oder Mid-Song-Reconnect)
                 if not stream_url or (time.time() - extracted_at) > MUSIC_STREAM_CACHE_TTL:
                     try:
                         resolved = await asyncio.to_thread(_resolve_stream_sync, track["webpage_url"])
                         if resolved and resolved.get("stream_url"):
                             track["stream_url"] = resolved["stream_url"]
+                            track["protocol"] = resolved.get("protocol") or ""
+                            track["http_headers"] = resolved.get("http_headers")
                             track["extracted_at"] = time.time()
                             if resolved.get("title"):
                                 track["title"] = resolved["title"]
@@ -2641,24 +2838,77 @@ class GuildMusicPlayer:
                                 pass
                     continue
 
+                buffered_audio = None
                 try:
                     self.cancel_idle_timer()
+                    self.cancel_empty_channel_timer()
+                    self._manual_stop = False
+                    before_opts = _build_ffmpeg_before_options(
+                        ffmpeg_exe,
+                        stream_url,
+                        http_headers=track.get("http_headers"),
+                        protocol=track.get("protocol") or "",
+                        seek_seconds=resume_at,
+                    )
                     raw_audio = discord.FFmpegPCMAudio(
                         stream_url,
                         executable=ffmpeg_exe,
-                        before_options=FFMPEG_BEFORE_OPTIONS,
+                        before_options=before_opts,
                         options=FFMPEG_OPTIONS,
                     )
-                    source = discord.PCMVolumeTransformer(raw_audio, volume=self.volume)
+                    buffered_audio = BufferedFFmpegAudio(raw_audio)
+                    # Vor vc.play() ca. 0,4 Sek. vorpuffern -> AudioPlayer-Takt startet ohne Lag/Zeitraffer!
+                    await asyncio.to_thread(buffered_audio.prebuffer, 20, 2.0)
+
+                    # Falls Voice-Client während des Vorpufferns getrennt wurde
+                    if not vc.is_connected():
+                        buffered_audio.cleanup()
+                        self.current = None
+                        self.queue.clear()
+                        return None
+
+                    source = discord.PCMVolumeTransformer(buffered_audio, volume=self.volume)
+                    self._active_buffered = buffered_audio
                     self.current = track
+                    played_track = track
+                    base_offset = resume_at
 
                     def _after_playback(err):
                         if err:
                             print(f"⚠️ Audio-Wiedergabefehler auf '{guild.name}': {err}")
-                        fut = asyncio.run_coroutine_threadsafe(
-                            self.play_next(guild, announce_in_channel=True),
-                            bot.loop,
-                        )
+
+                        async def _handle_finished():
+                            played_seconds = base_offset + (buffered_audio.frames_played * 0.02)
+                            expected_dur = played_track.get("duration") or 0
+                            retries = int(played_track.get("_retries", 0) or 0)
+                            vc_now = guild.voice_client
+
+                            # Stream mitten im Song abgebrochen (z. B. SoundCloud/HTTP-Drop)? -> Nahtlos fortsetzen!
+                            if (
+                                not self._manual_stop
+                                and vc_now
+                                and vc_now.is_connected()
+                                and isinstance(expected_dur, (int, float))
+                                and expected_dur >= 45
+                                and played_seconds >= 5
+                                and played_seconds < (expected_dur - 15)
+                                and retries < 2
+                            ):
+                                played_track["_retries"] = retries + 1
+                                played_track["stream_url"] = None
+                                played_track["extracted_at"] = 0
+                                played_track["_resume_at"] = max(0, int(played_seconds) - 1)
+                                print(
+                                    f"🔄 Musik-Stream auf '{guild.name}' bei {int(played_seconds)}s/{int(expected_dur)}s "
+                                    f"unterbrochen – setze nahtlos fort (Versuch {retries + 1}/2)..."
+                                )
+                                self.queue.appendleft(played_track)
+                                await self.play_next(guild, announce_in_channel=False)
+                                return
+
+                            await self.play_next(guild, announce_in_channel=True)
+
+                        fut = asyncio.run_coroutine_threadsafe(_handle_finished(), bot.loop)
 
                         def _log_future_err(done_fut):
                             try:
@@ -2670,7 +2920,7 @@ class GuildMusicPlayer:
 
                     vc.play(source, after=_after_playback)
 
-                    if announce_in_channel and self.text_channel_id:
+                    if announce_in_channel and not is_resume and self.text_channel_id:
                         ch = guild.get_channel(self.text_channel_id)
                         if ch:
                             try:
@@ -2686,6 +2936,11 @@ class GuildMusicPlayer:
                     return track
                 except Exception as play_err:
                     print(f"❌ Fehler beim Starten der Audiowiedergabe auf '{guild.name}': {play_err}")
+                    if buffered_audio is not None:
+                        try:
+                            buffered_audio.cleanup()
+                        except Exception:
+                            pass
                     self.current = None
                     continue
 
@@ -2751,7 +3006,7 @@ async def slash_play(interaction: discord.Interaction, link: str):
     # Sprachkanal betreten oder wechseln
     try:
         if not existing_vc or not existing_vc.is_connected():
-            await target_vc.connect(self_deaf=True)
+            await target_vc.connect(self_deaf=True, reconnect=True, timeout=60.0)
         elif existing_vc.channel != target_vc:
             await existing_vc.move_to(target_vc)
     except discord.Forbidden:
@@ -2784,6 +3039,7 @@ async def slash_play(interaction: discord.Interaction, link: str):
     player = get_music_player(guild.id)
     player.text_channel_id = interaction.channel_id
     player.cancel_idle_timer()
+    player.cancel_empty_channel_timer()
 
     vc = guild.voice_client
     was_busy = bool(vc and (vc.is_playing() or vc.is_paused()))
@@ -2840,6 +3096,8 @@ async def slash_skip(interaction: discord.Interaction):
         await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
     if guild.voice_client.is_playing() or guild.voice_client.is_paused():
+        player = get_music_player(guild.id)
+        player._manual_stop = True
         guild.voice_client.stop()
         await interaction.response.send_message(t(gid, "skipped"))
     else:
@@ -12313,19 +12571,22 @@ async def on_voice_state_update(member, before, after):
                 await player.stop_and_clear(guild, disconnect=False)
         return
 
-    # Wenn der Bot alleine im Sprachkanal zurückbleibt -> automatisch verlassen
+    # Wenn der Bot alleine im Sprachkanal zurückbleibt -> 60 Sek. Karenzzeit vor dem Verlassen
     vc = guild.voice_client
     if vc and vc.is_connected() and vc.channel:
         human_members = [m for m in vc.channel.members if not m.bot]
+        player = music_players.get(guild.id)
         if len(human_members) == 0:
-            player = music_players.get(guild.id)
             if player:
-                await player.stop_and_clear(guild, disconnect=True)
+                player.start_empty_channel_timer(guild)
             else:
                 try:
                     await vc.disconnect(force=False)
                 except Exception:
                     pass
+        else:
+            if player:
+                player.cancel_empty_channel_timer()
 
     # Temporäre Sprachkanäle (Join-to-Create)
     if not member.bot:
