@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.23.0"
+BOT_VERSION = "2.24.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -499,6 +499,7 @@ def default_guild_config():
             "allow_weather": True,
         },
         "obs_alerts": default_obs_alerts_config(),
+        "obs_chatbox": default_obs_chatbox_config(),
         "twitch_chatbot": default_twitch_chatbot_config(),
     }
 
@@ -619,6 +620,62 @@ async def ensure_guild_obs_widget_token(guild_id):
     if not cfg.get("widget_token"):
         cfg["widget_token"] = secrets.token_urlsafe(24)
         await save_guild_section(guild_id, "obs_alerts", cfg)
+    return cfg
+
+
+def default_obs_chatbox_config():
+    return {
+        "widget_token": "",
+        "theme": "clean",
+        "show_badges": True,
+        "badge_broadcaster": True,
+        "badge_mod": True,
+        "badge_vip": True,
+        "badge_sub": True,
+        "badge_turbo_prime": True,
+        "badge_bits": True,
+        "show_platform_icon": False,
+        "enable_bttv": True,
+        "enable_ffz": True,
+        "enable_7tv": True,
+        "enable_twitch_emotes": True,
+        "hide_known_bots": True,
+        "hide_commands": False,
+        "muted_users": [],
+        "bad_words": [],
+        "font_color": "#FAFAFA",
+        "font_size": 22,
+        "chat_delay": 0,
+        "always_show": False,
+        "hide_after": 15,
+        "max_messages": 20,
+        "animate_messages": True,
+        "sound_enabled": False,
+        "sound_url": "",
+        "sound_volume": 50,
+        "sound_cooldown": 30,
+    }
+
+
+def get_guild_obs_chatbox_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_obs_chatbox_config()
+    raw = g_cfg.get("obs_chatbox")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+        if not isinstance(merged.get("muted_users"), list):
+            merged["muted_users"] = []
+        if not isinstance(merged.get("bad_words"), list):
+            merged["bad_words"] = []
+    return merged
+
+
+async def ensure_guild_obs_chatbox_token(guild_id):
+    cfg = get_guild_obs_chatbox_config(guild_id)
+    if not cfg.get("widget_token"):
+        cfg["widget_token"] = secrets.token_urlsafe(24)
+        await save_guild_section(guild_id, "obs_chatbox", cfg)
     return cfg
 
 
@@ -4189,7 +4246,7 @@ BOT_AI_SYSTEM_PROMPT = (
     "- Musik-Bot: /play <Link oder Suchbegriff> (YouTube & SoundCloud), /skip, /pause, /resume, /queue, /volume, /stop. Nutzer muss im Sprachkanal sein.\n"
     "- Ticketsystem: Im Dashboard unter 'Ticketsystem' Kanal, Titel, Text und bis zu 15 Support-/Team-Rollen wählen -> 'Ticket-Panel in Discord posten'. Supporter können Tickets mit 'Ticket übernehmen' claimen.\n"
     "- Social Alerts (11 Plattformen): Twitch (nur 1x pro Streamstart), YouTube, Bluesky, Reddit, Kick, Podcast, RSS, Spiel-Updates & Gratis-Spiele (0 € Aktionen von Epic/Steam, auch /freegames).\n"
-    "- Twitch Chatbot (eigene Seitenleiste mit 9 Unterseiten): 1-Klick 'Mit Twitch verbinden', OBS Alert Box / Warnfeld (eigene OBS Browser-Quelle-URL für Follow-, Sub-, Gift-, Raid- & Bits-Alerts im Stream inkl. eigenem GIF/Bild, MP3-Sound, Layout, Animationen & Live-Vorschau), Chat-Befehle-Tabelle (An/Aus-Schalter, Global-/User-Cooldown, Inline-Editor, $(user)/{user}), Module (Chat-Benachrichtigungen für Follow/Sub/Resub/Gift/Raid/Bits, Uptime, Shoutout, 8-Ball, Würfel, Lurk, Followage, Watchtime im Format 3d 4h 34min inkl. StreamElements-Import), Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
+    "- Twitch Chatbot (eigene Seitenleiste mit 11 Unterseiten): 1-Klick 'Mit Twitch verbinden', OBS Alert Box / Warnfeld (Follow/Sub/Gift/Raid/Bits Alerts in OBS inkl. eigenem GIF & Sound), OBS Chat-Box (Live Twitch Chat Overlay für OBS mit 10 Designs: Sauber, Boxed, Twitch, Sprechblasen, Neon Cyberpunk, Glasmorphismus, Gaming HUD, Minimal-Leiste, Retro Arcade, Cozy Pastell – inkl. 7TV/BTTV/FFZ/Twitch-Emotes, Abzeichen, Filter & Chat-Ton), Chat-Befehle-Tabelle, Module, Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
     "- Community & Moderation: Willkommen/Abschied + Auto-Rolle, Reaktionsrollen (WICHTIG: Bot-Rolle muss in Discord-Einstellungen über den zu vergebenden Rollen stehen!), Auto-Mod, Honeypot-Spamschutz, Warnsystem (/warn, /warnings, /clearwarns), Server-Log / Moderations-Protokoll (loggt Banns, Kicks, Voice-Disconnects, gelöschte/bearbeitete Nachrichten & Timeouts in einen frei wählbaren Kanal), Level & Bestenliste (/rank, /leaderboard), Mitglied der Woche (/mitglied-der-woche), Vorschlagsbox (/vorschlag, /vorschlag-status), Einladungs-Tracker (/invites), Giveaways, Erinnerungen (/remind), AFK (/afk).\n"
     "- Kanäle: Server Stats / Statistikkanäle (# members-112 via Dashboard oder /serverstats-setup), Temporäre Sprachkanäle (Join-to-Create Temp-Voice).\n"
     "- Hilfsprogramme: Emojis von Discord/7TV/BetterTTV kopieren & hochladen (/steal, /7tv oder im Dashboard unter 'Emojis'), Kanal sperren/entsperren (/lock, /unlock oder Dashboard), Nachrichten löschen (/clear 1-100), Google-Suche (/google), Live-Wetter (/wetter), Automatische Spotify-Rolle (im Tab 'Hilfsprogramme', benötigt Presence Intent im Discord Developer Portal).\n"
@@ -4233,6 +4290,18 @@ BOT_AI_KB = [
             "🎭 **Reaktionsrollen & Rollen-Probleme lösen:**\n"
             "• Öffne **Reaktionsrollen**, wähle Kanal, Nachrichten-ID, Emoji & Rolle und speichere.\n"
             "• **Falls eine Rolle nicht vergeben wird:** Öffne in Discord deine *Servereinstellungen → Rollen* und **ziehe die Rolle des Bots über die Rolle**, die er vergeben soll! Discord erlaubt Bots nur Rollen unterhalb ihrer eigenen Position zu vergeben."
+        ),
+    },
+    {
+        "tab": "tc-obs-chatbox",
+        "tab_label": "OBS Chat-Box (10 Designs)",
+        "keywords": ["chatbox", "chat-box", "chat box", "chat overlay", "obs chat", "designs", "chat im stream", "bttv", "ffz"],
+        "answer": (
+            "💬 **OBS Chat-Box (Live-Chat-Overlay mit 10 Designs) einrichten:**\n"
+            "1. Öffne links **Twitch Chatbot → 💬 OBS Chat-Box**.\n"
+            "2. Wähle eins der **10 Designs** (*Sauber, Boxed, Twitch Classic, Sprechblasen, Neon Cyberpunk, Glasmorphismus, Gaming HUD, Minimal-Leiste, Retro Arcade, Cozy Pastell*) und stelle Emotes (7TV, BTTV, FFZ, Twitch), Abzeichen, Filter, Schriftgröße & Ausblendzeit ein.\n"
+            "3. Kopiere oben die **Widget-URL** und füge sie in **OBS Studio** über *Quellen → + → Browser* ein (z. B. Breite `450`, Höhe `650`).\n"
+            "4. Klicke auf **🧪 Test-Nachricht in OBS senden** – die Nachricht erscheint sofort live in deinem ausgewählten Design!"
         ),
     },
     {
@@ -5654,6 +5723,24 @@ class TwitchChatbotWorker:
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
         prefix = str(cfg.get("prefix") or "!")
+
+        # 0a) Nachricht live an die OBS Chat-Box senden (inkl. IRC-Tags für Farbe, Badges & Emotes)
+        asyncio.create_task(
+            push_obs_chat_message(
+                self.guild_id,
+                {
+                    "id": str(tags.get("id") or f"msg_{int(now * 1000)}"),
+                    "username": username,
+                    "display_name": display_name,
+                    "color": str(tags.get("color") or ""),
+                    "badges": str(tags.get("badges") or ""),
+                    "emotes": str(tags.get("emotes") or ""),
+                    "room_id": str(tags.get("room-id") or ""),
+                    "text": text,
+                    "ts": int(now * 1000),
+                },
+            )
+        )
 
         # 0) Bits/Cheer Chat-Benachrichtigung + OBS Alert Box
         cheer_bits = parse_int(tags.get("bits"))
@@ -7558,6 +7645,7 @@ async def handle_guild_data(request):
         "afk_settings": g_cfg.get("afk_settings", {"enabled": True}),
         "utilities": get_guild_utilities_config(guild.id),
         "obs_alerts": await _get_obs_alerts_for_client(guild.id),
+        "obs_chatbox": await _get_obs_chatbox_for_client(guild.id),
         "twitch_chatbot": sanitize_twitch_chatbot_for_client(guild.id),
     }
 
@@ -9967,6 +10055,668 @@ async def handle_upload_obs_media(request):
         return json_response({"error": f"Upload fehlgeschlagen: {e}"}, status=500)
 
 
+# --- OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY FÜR OBS MIT 10 DESIGNS & 7TV/BTTV/FFZ/TWITCH EMOTES) ---
+obs_chatbox_ws_clients = {}  # guild_id (int) -> set of aiohttp.web.WebSocketResponse
+KNOWN_TWITCH_CHATBOTS = {
+    "nightbot", "streamelements", "moobot", "streamlabs", "fossabot",
+    "wizebot", "soundalerts", "sery_bot", "commanderroot", "kofistreambot",
+    "botrixoficial", "creatisbot", "pretzelrocks", "own3d", "stay_hydrated_bot",
+}
+
+
+async def _get_obs_chatbox_for_client(guild_id: int):
+    cfg = await ensure_guild_obs_chatbox_token(guild_id)
+    out = dict(cfg)
+    out["connected_clients"] = len(obs_chatbox_ws_clients.get(int(guild_id), set()))
+    return out
+
+
+def _find_guild_id_by_obs_chat_token(token: str):
+    tok = str(token or "").strip()
+    if not tok:
+        return None
+    guilds_cfg = get_config().get("guilds", {})
+    if not isinstance(guilds_cfg, dict):
+        return None
+    for gid_str, g_cfg in guilds_cfg.items():
+        if not isinstance(g_cfg, dict):
+            continue
+        cb = g_cfg.get("obs_chatbox")
+        if isinstance(cb, dict) and hmac.compare_digest(str(cb.get("widget_token") or ""), tok):
+            return parse_int(gid_str)
+    return None
+
+
+async def _broadcast_obs_chat_ws(guild_id: int, payload: dict) -> int:
+    gid = parse_int(guild_id)
+    clients = list(obs_chatbox_ws_clients.get(gid, set())) if gid else []
+    if not clients:
+        return 0
+    sent = 0
+    dead = []
+    for ws in clients:
+        try:
+            if ws.closed:
+                dead.append(ws)
+                continue
+            await ws.send_json(payload)
+            sent += 1
+        except Exception:
+            dead.append(ws)
+    if dead:
+        ws_set = obs_chatbox_ws_clients.get(gid)
+        if ws_set:
+            for ws in dead:
+                ws_set.discard(ws)
+    return sent
+
+
+async def push_obs_chat_config(guild_id: int):
+    cfg = get_guild_obs_chatbox_config(guild_id)
+    tc_cfg = get_guild_twitch_chatbot_config(guild_id)
+    safe_cfg = dict(cfg)
+    safe_cfg.pop("widget_token", None)
+    safe_cfg["channel"] = str(tc_cfg.get("channel") or "").strip().lower()
+    return await _broadcast_obs_chat_ws(guild_id, {"type": "config", "config": safe_cfg})
+
+
+async def push_obs_chat_message(guild_id: int, msg_obj: dict, is_test: bool = False) -> int:
+    gid = parse_int(guild_id)
+    if not gid or not obs_chatbox_ws_clients.get(gid):
+        return 0
+    cfg = get_guild_obs_chatbox_config(gid)
+    uname = str(msg_obj.get("username") or "").strip().lower()
+    text = str(msg_obj.get("text") or "").strip()
+    if not text:
+        return 0
+
+    if not is_test:
+        if cfg.get("hide_known_bots", True) and uname in KNOWN_TWITCH_CHATBOTS:
+            return 0
+        if cfg.get("hide_commands", False) and text.startswith("!"):
+            return 0
+        muted = {str(u).strip().lower().lstrip("@") for u in (cfg.get("muted_users") or []) if str(u).strip()}
+        if uname in muted:
+            return 0
+        bad_words = [str(w).strip().lower() for w in (cfg.get("bad_words") or []) if str(w).strip()]
+        t_low = text.lower()
+        if any(bw in t_low for bw in bad_words):
+            return 0
+
+    return await _broadcast_obs_chat_ws(gid, {"type": "chat", "message": msg_obj})
+
+
+OBS_CHATBOX_HTML = """<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morgens Bot – OBS Chat-Box</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  #chatWrap {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 14px; gap: 8px;
+    overflow: hidden;
+  }
+  .chat-item {
+    word-break: break-word;
+    line-height: 1.38;
+    opacity: 1;
+    transition: opacity 0.45s ease, transform 0.35s ease;
+  }
+  .chat-item.anim-in { animation: chatSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  .chat-item.fade-out { opacity: 0; transform: translateY(-8px); }
+  @keyframes chatSlideIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .chat-badges { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-right: 5px; }
+  .chat-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.72em; width: 1.28em; height: 1.28em; border-radius: 4px;
+    line-height: 1; vertical-align: middle;
+  }
+  .b-broadcaster { background: #e91916; color: #fff; }
+  .b-mod { background: #00ad03; color: #fff; }
+  .b-vip { background: #e005b9; color: #fff; }
+  .b-sub { background: #9146ff; color: #fff; }
+  .b-turbo { background: #009cdc; color: #fff; }
+  .b-bits { background: #ff8c00; color: #fff; }
+  .b-platform { background: #9146ff; color: #fff; font-weight: 800; }
+  .chat-user { font-weight: 800; }
+  .chat-emote { height: 1.38em; width: auto; vertical-align: middle; margin: -2px 2px 0; display: inline-block; }
+
+  /* 1. Sauber (Clean - Streamlabs Stil) */
+  .theme-clean .chat-item {
+    text-shadow: 0 2px 5px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,1);
+    padding: 2px 4px;
+  }
+  .theme-clean .chat-user { margin-right: 8px; }
+
+  /* 2. Karten / Boxed */
+  .theme-boxed .chat-item {
+    background: rgba(18, 20, 30, 0.88);
+    border-left: 4px solid var(--ucolor, #9146ff);
+    border-radius: 8px;
+    padding: 8px 12px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  }
+  .theme-boxed .chat-head { margin-bottom: 3px; display: block; }
+
+  /* 3. Twitch Classic */
+  .theme-twitch .chat-item {
+    background: rgba(24, 24, 27, 0.76);
+    border-radius: 5px;
+    padding: 5px 10px;
+  }
+  .theme-twitch .chat-user::after { content: ": "; color: #efeff1; }
+
+  /* 4. Sprechblasen (Bubble) */
+  .theme-bubble .chat-item {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  }
+  .theme-bubble .chat-head {
+    background: var(--ucolor, #9146ff);
+    color: #fff !important;
+    padding: 2px 10px; border-radius: 999px;
+    font-size: 0.78em; font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .theme-bubble .chat-head .chat-user { color: #fff !important; }
+  .theme-bubble .chat-msg {
+    background: rgba(22, 25, 38, 0.92);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 8px 14px;
+    border-radius: 4px 16px 16px 16px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+  }
+
+  /* 5. Neon Cyberpunk */
+  .theme-neon_cyber .chat-item {
+    background: linear-gradient(135deg, rgba(14, 12, 28, 0.92), rgba(28, 12, 42, 0.88));
+    border: 1px solid #00f5ff;
+    border-left: 4px solid #ff2a85;
+    border-radius: 4px 12px 4px 12px;
+    padding: 8px 13px;
+    box-shadow: 0 0 14px rgba(0, 245, 255, 0.25), inset 0 0 10px rgba(255, 42, 133, 0.14);
+  }
+  .theme-neon_cyber .chat-head { display: block; margin-bottom: 3px; text-shadow: 0 0 8px var(--ucolor, #00f5ff); }
+
+  /* 6. Glasmorphismus (Frosted Glass) */
+  .theme-glass .chat-item {
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 14px;
+    padding: 9px 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.32);
+    text-shadow: 0 1px 4px rgba(0,0,0,0.75);
+  }
+  .theme-glass .chat-user { margin-right: 7px; }
+
+  /* 7. Esports / Gaming HUD */
+  .theme-gaming_hud .chat-item {
+    background: rgba(12, 16, 26, 0.92);
+    border-left: 4px solid var(--ucolor, #38bdf8);
+    border-bottom: 2px solid rgba(56, 189, 248, 0.45);
+    padding: 8px 14px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .theme-gaming_hud .chat-head {
+    display: inline-block; text-transform: uppercase; letter-spacing: 0.04em;
+    font-size: 0.85em; margin-right: 8px;
+  }
+
+  /* 8. Minimal-Leiste (Sidebar) */
+  .theme-minimal_bar .chat-item {
+    border-left: 3px solid var(--ucolor, #9146ff);
+    padding: 2px 0 2px 11px;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.95);
+  }
+  .theme-minimal_bar .chat-head { display: block; font-size: 0.86em; margin-bottom: 1px; }
+
+  /* 9. Retro Arcade / Terminal */
+  .theme-retro_pixel .chat-item {
+    font-family: 'Consolas', 'Courier New', monospace;
+    background: #11131c;
+    border: 2px solid var(--ucolor, #4ade80);
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.85);
+    padding: 7px 11px;
+  }
+  .theme-retro_pixel .chat-user::before { content: "> "; color: #4ade80; }
+  .theme-retro_pixel .chat-user { margin-right: 8px; }
+
+  /* 10. Cozy / Pastell */
+  .theme-cozy_pastel .chat-item {
+    background: rgba(34, 27, 52, 0.88);
+    border: 1.5px solid rgba(216, 180, 254, 0.55);
+    border-radius: 18px;
+    padding: 9px 15px;
+    box-shadow: 0 6px 18px rgba(167, 139, 250, 0.2);
+  }
+  .theme-cozy_pastel .chat-user { margin-right: 8px; }
+</style>
+</head>
+<body>
+<div id="chatWrap" class="theme-clean"></div>
+<script>
+  const TOKEN = __TOKEN_JSON__;
+  let cfg = __INIT_CFG_JSON__;
+  const thirdPartyEmotes = {}; // code -> url
+  let emotesLoadedForChannel = "";
+  let lastSoundAt = 0;
+  const FALLBACK_COLORS = ["#FF6B6B","#4ECDC4","#FFD166","#A78BFA","#60A5FA","#34D399","#F472B6","#FB923C"];
+
+  function pickColor(name, rawColor) {
+    if (rawColor && /^#[0-9a-f]{6}$/i.test(rawColor)) return rawColor;
+    let h = 0;
+    const s = String(name || "u");
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h) + s.charCodeAt(i);
+    return FALLBACK_COLORS[Math.abs(h) % FALLBACK_COLORS.length];
+  }
+
+  function applyConfig() {
+    const wrap = document.getElementById("chatWrap");
+    if (!wrap) return;
+    wrap.className = `theme-${cfg.theme || "clean"}`;
+    wrap.style.color = cfg.font_color || "#FAFAFA";
+    wrap.style.fontSize = Math.max(14, Math.min(40, Number(cfg.font_size || 22))) + "px";
+    if (cfg.channel && cfg.channel !== emotesLoadedForChannel) {
+      loadThirdPartyEmotes(cfg.channel, "");
+    }
+  }
+
+  async function loadThirdPartyEmotes(channelName, roomId) {
+    emotesLoadedForChannel = channelName || roomId || "loaded";
+    // 1) 7TV Global + Channel Emotes
+    if (cfg.enable_7tv) {
+      try {
+        const g = await fetch("https://7tv.io/v3/emote-sets/global").then(r => r.ok ? r.json() : null);
+        (g?.emotes || []).forEach(e => {
+          const base = e?.data?.host?.url ? ("https:" + e.data.host.url) : `https://cdn.7tv.app/emote/${e.id}`;
+          thirdPartyEmotes[e.name] = `${base}/2x.webp`;
+        });
+      } catch (_) {}
+      if (roomId) {
+        try {
+          const u = await fetch(`https://7tv.io/v3/users/twitch/${roomId}`).then(r => r.ok ? r.json() : null);
+          (u?.emote_set?.emotes || []).forEach(e => {
+            const base = e?.data?.host?.url ? ("https:" + e.data.host.url) : `https://cdn.7tv.app/emote/${e.id}`;
+            thirdPartyEmotes[e.name] = `${base}/2x.webp`;
+          });
+        } catch (_) {}
+      }
+    }
+    // 2) BTTV Global + Channel Emotes
+    if (cfg.enable_bttv) {
+      try {
+        const bg = await fetch("https://api.betterttv.net/3/cached/emotes/global").then(r => r.ok ? r.json() : []);
+        (bg || []).forEach(e => { if (e.code && e.id) thirdPartyEmotes[e.code] = `https://cdn.betterttv.net/emote/${e.id}/2x`; });
+      } catch (_) {}
+      if (roomId) {
+        try {
+          const bu = await fetch(`https://api.betterttv.net/3/cached/users/twitch/${roomId}`).then(r => r.ok ? r.json() : null);
+          [].concat(bu?.channelEmotes || [], bu?.sharedEmotes || []).forEach(e => {
+            if (e.code && e.id) thirdPartyEmotes[e.code] = `https://cdn.betterttv.net/emote/${e.id}/2x`;
+          });
+        } catch (_) {}
+      }
+    }
+    // 3) FFZ Global + Channel Emotes
+    if (cfg.enable_ffz) {
+      try {
+        const fg = await fetch("https://api.frankerfacez.com/v1/set/global").then(r => r.ok ? r.json() : null);
+        Object.values(fg?.sets || {}).forEach(s => (s.emoticons || []).forEach(e => {
+          const u = e?.urls?.["2"] || e?.urls?.["1"];
+          if (e.name && u) thirdPartyEmotes[e.name] = u.startsWith("//") ? ("https:" + u) : u;
+        }));
+      } catch (_) {}
+      if (channelName) {
+        try {
+          const fr = await fetch(`https://api.frankerfacez.com/v1/room/${encodeURIComponent(channelName)}`).then(r => r.ok ? r.json() : null);
+          Object.values(fr?.sets || {}).forEach(s => (s.emoticons || []).forEach(e => {
+            const u = e?.urls?.["2"] || e?.urls?.["1"];
+            if (e.name && u) thirdPartyEmotes[e.name] = u.startsWith("//") ? ("https:" + u) : u;
+          }));
+        } catch (_) {}
+      }
+    }
+  }
+
+  function buildBadges(badgesStr) {
+    const span = document.createElement("span");
+    span.className = "chat-badges";
+    if (cfg.show_platform_icon) {
+      const p = document.createElement("span");
+      p.className = "chat-badge b-platform";
+      p.textContent = "T";
+      span.appendChild(p);
+    }
+    if (!cfg.show_badges) return span;
+    const raw = String(badgesStr || "").split(",").map(s => s.split("/")[0].toLowerCase()).filter(Boolean);
+    const defs = [
+      ["broadcaster", cfg.badge_broadcaster !== false, "b-broadcaster", "🎥"],
+      ["moderator", cfg.badge_mod !== false, "b-mod", "⚔"],
+      ["vip", cfg.badge_vip !== false, "b-vip", "💎"],
+      ["subscriber", cfg.badge_sub !== false, "b-sub", "★"],
+      ["founder", cfg.badge_sub !== false, "b-sub", "★"],
+      ["turbo", cfg.badge_turbo_prime !== false, "b-turbo", "⚡"],
+      ["premium", cfg.badge_turbo_prime !== false, "b-turbo", "👑"],
+      ["bits", cfg.badge_bits !== false, "b-bits", "💠"],
+      ["sub-gifter", cfg.badge_bits !== false, "b-sub", "🎁"]
+    ];
+    defs.forEach(([key, allow, cls, icon]) => {
+      if (allow && raw.includes(key)) {
+        const b = document.createElement("span");
+        b.className = `chat-badge ${cls}`;
+        b.textContent = icon;
+        span.appendChild(b);
+      }
+    });
+    return span;
+  }
+
+  function appendMessageTextWithEmotes(parent, text, twitchEmotesTag) {
+    // 1) Twitch-native Emote-Positionen parsen (id:start-end,start-end/...)
+    const replacements = [];
+    if (cfg.enable_twitch_emotes !== false && twitchEmotesTag) {
+      String(twitchEmotesTag).split("/").forEach(part => {
+        const [eid, posStr] = part.split(":");
+        if (!eid || !posStr) return;
+        posStr.split(",").forEach(rng => {
+          const [s, e] = rng.split("-").map(Number);
+          if (!Number.isNaN(s) && !Number.isNaN(e) && e >= s) {
+            replacements.push({ start: s, end: e, url: `https://static-cdn.jtvnw.net/emoticons/v2/${eid}/default/dark/2.0` });
+          }
+        });
+      });
+    }
+    replacements.sort((a, b) => a.start - b.start);
+
+    const chars = Array.from(String(text || ""));
+    const appendPlainChunk = (chunkStr) => {
+      if (!chunkStr) return;
+      const tokens = chunkStr.split(/(\\s+)/);
+      tokens.forEach(tok => {
+        const url = thirdPartyEmotes[tok];
+        if (url) {
+          const img = document.createElement("img");
+          img.className = "chat-emote";
+          img.src = url;
+          img.alt = tok;
+          parent.appendChild(img);
+        } else {
+          parent.appendChild(document.createTextNode(tok));
+        }
+      });
+    };
+
+    let cursor = 0;
+    replacements.forEach(rep => {
+      if (rep.start < cursor) return;
+      appendPlainChunk(chars.slice(cursor, rep.start).join(""));
+      const img = document.createElement("img");
+      img.className = "chat-emote";
+      img.src = rep.url;
+      img.alt = chars.slice(rep.start, rep.end + 1).join("");
+      parent.appendChild(img);
+      cursor = rep.end + 1;
+    });
+    appendPlainChunk(chars.slice(cursor).join(""));
+  }
+
+  function maybePlayChatSound() {
+    if (!cfg.sound_enabled || !cfg.sound_url) return;
+    const now = Date.now();
+    const cdMs = Math.max(0, Number(cfg.sound_cooldown ?? 30)) * 1000;
+    if (now - lastSoundAt < cdMs) return;
+    lastSoundAt = now;
+    try {
+      const a = new Audio(cfg.sound_url);
+      a.volume = Math.max(0, Math.min(1, Number(cfg.sound_volume ?? 50) / 100));
+      a.play().catch(() => {});
+    } catch (_) {}
+  }
+
+  function renderChatMessage(m) {
+    if (m.room_id && emotesLoadedForChannel !== m.room_id) {
+      loadThirdPartyEmotes(cfg.channel || "", m.room_id);
+    }
+    const wrap = document.getElementById("chatWrap");
+    if (!wrap) return;
+
+    const item = document.createElement("div");
+    item.className = "chat-item" + (cfg.animate_messages !== false ? " anim-in" : "");
+    const uColor = pickColor(m.display_name || m.username, m.color);
+    item.style.setProperty("--ucolor", uColor);
+
+    const head = document.createElement("span");
+    head.className = "chat-head";
+    const badgesEl = buildBadges(m.badges);
+    if (badgesEl.childNodes.length) head.appendChild(badgesEl);
+
+    const userEl = document.createElement("span");
+    userEl.className = "chat-user";
+    userEl.style.color = uColor;
+    userEl.textContent = m.display_name || m.username || "Zuschauer";
+    head.appendChild(userEl);
+
+    const msgEl = document.createElement("span");
+    msgEl.className = "chat-msg";
+    appendMessageTextWithEmotes(msgEl, m.text || "", m.emotes || "");
+
+    item.appendChild(head);
+    item.appendChild(msgEl);
+    wrap.appendChild(item);
+
+    const maxMsgs = Math.max(5, Math.min(50, Number(cfg.max_messages || 20)));
+    while (wrap.children.length > maxMsgs) {
+      wrap.removeChild(wrap.firstChild);
+    }
+
+    maybePlayChatSound();
+
+    if (!cfg.always_show) {
+      const hideMs = Math.max(3, Math.min(180, Number(cfg.hide_after || 15))) * 1000;
+      setTimeout(() => {
+        item.classList.add("fade-out");
+        setTimeout(() => item.remove(), 480);
+      }, hideMs);
+    }
+  }
+
+  function enqueueChatMessage(m) {
+    const delayMs = Math.max(0, Math.min(10, Number(cfg.chat_delay || 0))) * 1000;
+    if (delayMs > 0) setTimeout(() => renderChatMessage(m), delayMs);
+    else renderChatMessage(m);
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/obs/chatbox/${encodeURIComponent(TOKEN)}/ws`);
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg?.type === "config" && msg.config) {
+          cfg = Object.assign({}, cfg, msg.config);
+          applyConfig();
+        } else if (msg?.type === "chat" && msg.message) {
+          enqueueChatMessage(msg.message);
+        }
+      } catch (_) {}
+    };
+    ws.onclose = () => setTimeout(connectWs, 3000);
+    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+  }
+
+  applyConfig();
+  connectWs();
+</script>
+</body>
+</html>"""
+
+
+async def handle_obs_chatbox_page(request):
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_chat_token(token)
+    if not gid:
+        return web.Response(text="Ungültige oder abgelaufene OBS Chat-Box Widget-URL.", status=404, content_type="text/plain", charset="utf-8")
+    cfg = get_guild_obs_chatbox_config(gid)
+    tc_cfg = get_guild_twitch_chatbot_config(gid)
+    init_cfg = dict(cfg)
+    init_cfg.pop("widget_token", None)
+    init_cfg["channel"] = str(tc_cfg.get("channel") or "").strip().lower()
+    page = (
+        OBS_CHATBOX_HTML
+        .replace("__TOKEN_JSON__", json.dumps(token))
+        .replace("__INIT_CFG_JSON__", json.dumps(init_cfg))
+    )
+    return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
+
+
+async def handle_obs_chatbox_ws(request):
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_chat_token(token)
+    if not gid:
+        return web.Response(status=404, text="Invalid token")
+    ws = web.WebSocketResponse(heartbeat=25)
+    await ws.prepare(request)
+    obs_chatbox_ws_clients.setdefault(gid, set()).add(ws)
+    try:
+        await ws.send_json({"type": "hello", "connected": True})
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.TEXT and msg.data == "ping":
+                await ws.send_str("pong")
+            elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSE):
+                break
+    finally:
+        ws_set = obs_chatbox_ws_clients.get(gid)
+        if ws_set:
+            ws_set.discard(ws)
+    return ws
+
+
+async def handle_save_obs_chatbox(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cur = await ensure_guild_obs_chatbox_token(guild.id)
+    valid_themes = (
+        "clean", "boxed", "twitch", "bubble", "neon_cyber",
+        "glass", "gaming_hud", "minimal_bar", "retro_pixel", "cozy_pastel",
+    )
+    theme = str(data.get("theme") or cur.get("theme") or "clean").strip()
+    if theme not in valid_themes:
+        theme = "clean"
+
+    raw_muted = data.get("muted_users")
+    if isinstance(raw_muted, str):
+        muted_list = [u.strip().lower().lstrip("@") for u in raw_muted.splitlines() if u.strip()][:100]
+    elif isinstance(raw_muted, list):
+        muted_list = [str(u).strip().lower().lstrip("@") for u in raw_muted if str(u).strip()][:100]
+    else:
+        muted_list = cur.get("muted_users", [])
+
+    raw_bad = data.get("bad_words")
+    if isinstance(raw_bad, str):
+        bad_list = [w.strip().lower() for w in re.split(r"[,\n]+", raw_bad) if w.strip()][:150]
+    elif isinstance(raw_bad, list):
+        bad_list = [str(w).strip().lower() for w in raw_bad if str(w).strip()][:150]
+    else:
+        bad_list = cur.get("bad_words", [])
+
+    updated_cfg = {
+        "widget_token": cur["widget_token"],
+        "theme": theme,
+        "show_badges": bool(data.get("show_badges", True)),
+        "badge_broadcaster": bool(data.get("badge_broadcaster", True)),
+        "badge_mod": bool(data.get("badge_mod", True)),
+        "badge_vip": bool(data.get("badge_vip", True)),
+        "badge_sub": bool(data.get("badge_sub", True)),
+        "badge_turbo_prime": bool(data.get("badge_turbo_prime", True)),
+        "badge_bits": bool(data.get("badge_bits", True)),
+        "show_platform_icon": bool(data.get("show_platform_icon", False)),
+        "enable_bttv": bool(data.get("enable_bttv", True)),
+        "enable_ffz": bool(data.get("enable_ffz", True)),
+        "enable_7tv": bool(data.get("enable_7tv", True)),
+        "enable_twitch_emotes": bool(data.get("enable_twitch_emotes", True)),
+        "hide_known_bots": bool(data.get("hide_known_bots", True)),
+        "hide_commands": bool(data.get("hide_commands", False)),
+        "muted_users": muted_list,
+        "bad_words": bad_list,
+        "font_color": str(data.get("font_color") or "#FAFAFA").strip()[:16],
+        "font_size": max(14, min(38, parse_int(data.get("font_size", 22)) or 22)),
+        "chat_delay": max(0, min(10, parse_int(data.get("chat_delay", 0)) or 0)),
+        "always_show": bool(data.get("always_show", False)),
+        "hide_after": max(5, min(120, parse_int(data.get("hide_after", 15)) or 15)),
+        "max_messages": max(5, min(40, parse_int(data.get("max_messages", 20)) or 20)),
+        "animate_messages": bool(data.get("animate_messages", True)),
+        "sound_enabled": bool(data.get("sound_enabled", False)),
+        "sound_url": str(data.get("sound_url") or "").strip()[:500],
+        "sound_volume": max(0, min(100, parse_int(data.get("sound_volume", 50)) if parse_int(data.get("sound_volume", 50)) is not None else 50)),
+        "sound_cooldown": max(0, min(120, parse_int(data.get("sound_cooldown", 30)) if parse_int(data.get("sound_cooldown", 30)) is not None else 30)),
+    }
+
+    if not await save_guild_section(guild.id, "obs_chatbox", updated_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    await push_obs_chat_config(guild.id)
+    return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
+
+
+async def handle_test_obs_chatbox(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    samples = [
+        {"username": "mrmorgens_fan", "display_name": "StreamFan99", "color": "#38BDF8", "badges": "subscriber/12,bits/1000", "text": "W Streamer, W Chat! Mega Design heute 🔥"},
+        {"username": "ehrenmod", "display_name": "EhrenMod", "color": "#4ADE80", "badges": "moderator/1,subscriber/6", "text": "Willkommen im Stream alle zusammen! 💜"},
+        {"username": "gifterking", "display_name": "GifterKing", "color": "#F472B6", "badges": "vip/1,sub-gifter/5", "text": "Kannst du gleich noch eine Runde spielen?"},
+        {"username": "chillviewer", "display_name": "ChillViewer", "color": "#FBBF24", "badges": "premium/1", "text": "Schaue gerade gemütlich beim Essen zu 😄"},
+    ]
+    sample = random.choice(samples)
+    sample["id"] = f"test_{int(time.time() * 1000)}"
+    sample["emotes"] = ""
+    sample["ts"] = int(time.time() * 1000)
+    sent = await push_obs_chat_message(guild.id, sample, is_test=True)
+    return json_response({"success": True, "sent_clients": sent})
+
+
+async def handle_reset_obs_chatbox_token(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+    cur = get_guild_obs_chatbox_config(guild.id)
+    cur["widget_token"] = secrets.token_urlsafe(24)
+    await save_guild_section(guild.id, "obs_chatbox", cur)
+    return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
+
+
 async def handle_save_audit_log(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -10409,6 +11159,16 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/obs-alerts/reset-token", handle_reset_obs_token)
     app.router.add_route("POST", "/api/obs-alerts/upload", handle_upload_obs_media)
     app.router.add_route("OPTIONS", "/api/obs-alerts/upload", handle_upload_obs_media)
+
+    # OBS Chat-Box (Live Twitch Chat Overlay mit 10 Designs)
+    app.router.add_route("GET", "/obs/chatbox/{token}", handle_obs_chatbox_page)
+    app.router.add_route("GET", "/obs/chatbox/{token}/ws", handle_obs_chatbox_ws)
+    app.router.add_route("POST", "/api/obs-chatbox/save", handle_save_obs_chatbox)
+    app.router.add_route("OPTIONS", "/api/obs-chatbox/save", handle_save_obs_chatbox)
+    app.router.add_route("POST", "/api/obs-chatbox/test", handle_test_obs_chatbox)
+    app.router.add_route("OPTIONS", "/api/obs-chatbox/test", handle_test_obs_chatbox)
+    app.router.add_route("POST", "/api/obs-chatbox/reset-token", handle_reset_obs_chatbox_token)
+    app.router.add_route("OPTIONS", "/api/obs-chatbox/reset-token", handle_reset_obs_chatbox_token)
 
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)

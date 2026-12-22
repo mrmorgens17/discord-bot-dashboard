@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.23.0">
+  <meta name="dashboard-version" content="2.24.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1087,6 +1087,83 @@
     .obs-tanim-bounce { display: inline-block; animation: obsBounceTxt 0.9s ease infinite; }
     .obs-tanim-pulse { display: inline-block; animation: obsPulseTxt 1.2s ease infinite; }
     .obs-tanim-wiggle { display: inline-block; animation: obsWiggleTxt 0.6s ease infinite; }
+
+    /* OBS Chat-Box 10 Designs & Live-Vorschau */
+    .cb-design-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .cb-design-card {
+      background: #14161f;
+      border: 1.5px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+    }
+    .cb-design-card:hover {
+      border-color: rgba(145, 70, 255, 0.65);
+      transform: translateY(-1px);
+    }
+    .cb-design-card.active {
+      border-color: var(--twitch);
+      background: rgba(145, 70, 255, 0.18);
+      box-shadow: 0 0 0 2px rgba(145, 70, 255, 0.25);
+    }
+    .cb-preview-stage {
+      width: 100%;
+      height: 410px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background: #000000;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .cb-p-item { word-break: break-word; line-height: 1.38; }
+    .cb-p-badges { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin-right: 5px; }
+    .cb-p-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 0.72em; width: 1.25em; height: 1.25em; border-radius: 4px; line-height: 1;
+    }
+    .cb-b-broadcaster { background: #e91916; color: #fff; }
+    .cb-b-mod { background: #00ad03; color: #fff; }
+    .cb-b-vip { background: #e005b9; color: #fff; }
+    .cb-b-sub { background: #9146ff; color: #fff; }
+    .cb-b-turbo { background: #009cdc; color: #fff; }
+    .cb-b-bits { background: #ff8c00; color: #fff; }
+    .cb-b-platform { background: #9146ff; color: #fff; font-weight: 800; }
+    .cb-p-user { font-weight: 800; }
+
+    .cb-theme-clean .cb-p-item { text-shadow: 0 2px 5px rgba(0,0,0,0.95); padding: 2px 4px; }
+    .cb-theme-clean .cb-p-user { margin-right: 8px; }
+    .cb-theme-boxed .cb-p-item { background: rgba(18,20,30,0.9); border-left: 4px solid var(--ucolor,#9146ff); border-radius: 8px; padding: 7px 11px; }
+    .cb-theme-boxed .cb-p-head { display: block; margin-bottom: 2px; }
+    .cb-theme-twitch .cb-p-item { background: rgba(24,24,27,0.8); border-radius: 5px; padding: 5px 9px; }
+    .cb-theme-twitch .cb-p-user::after { content: ": "; color: #efeff1; }
+    .cb-theme-bubble .cb-p-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+    .cb-theme-bubble .cb-p-head { background: var(--ucolor,#9146ff); color: #fff !important; padding: 2px 10px; border-radius: 999px; font-size: 0.78em; }
+    .cb-theme-bubble .cb-p-head .cb-p-user { color: #fff !important; }
+    .cb-theme-bubble .cb-p-msg { background: rgba(22,25,38,0.92); border: 1px solid rgba(255,255,255,0.12); padding: 7px 12px; border-radius: 4px 15px 15px 15px; }
+    .cb-theme-neon_cyber .cb-p-item { background: linear-gradient(135deg, rgba(14,12,28,0.94), rgba(28,12,42,0.9)); border: 1px solid #00f5ff; border-left: 4px solid #ff2a85; border-radius: 4px 12px 4px 12px; padding: 7px 12px; box-shadow: 0 0 12px rgba(0,245,255,0.22); }
+    .cb-theme-neon_cyber .cb-p-head { display: block; margin-bottom: 2px; text-shadow: 0 0 8px var(--ucolor,#00f5ff); }
+    .cb-theme-glass .cb-p-item { background: rgba(255,255,255,0.12); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.24); border-radius: 13px; padding: 8px 12px; }
+    .cb-theme-glass .cb-p-user { margin-right: 7px; }
+    .cb-theme-gaming_hud .cb-p-item { background: rgba(12,16,26,0.92); border-left: 4px solid var(--ucolor,#38bdf8); border-bottom: 2px solid rgba(56,189,248,0.45); padding: 7px 12px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); }
+    .cb-theme-gaming_hud .cb-p-head { display: inline-block; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.85em; margin-right: 7px; }
+    .cb-theme-minimal_bar .cb-p-item { border-left: 3px solid var(--ucolor,#9146ff); padding: 2px 0 2px 10px; text-shadow: 0 2px 6px rgba(0,0,0,0.95); }
+    .cb-theme-minimal_bar .cb-p-head { display: block; font-size: 0.85em; }
+    .cb-theme-retro_pixel .cb-p-item { font-family: 'Consolas', 'Courier New', monospace; background: #11131c; border: 2px solid var(--ucolor,#4ade80); box-shadow: 4px 4px 0 rgba(0,0,0,0.85); padding: 6px 10px; }
+    .cb-theme-retro_pixel .cb-p-user::before { content: "> "; color: #4ade80; }
+    .cb-theme-retro_pixel .cb-p-user { margin-right: 7px; }
+    .cb-theme-cozy_pastel .cb-p-item { background: rgba(34,27,52,0.9); border: 1.5px solid rgba(216,180,254,0.55); border-radius: 16px; padding: 8px 13px; }
+    .cb-theme-cozy_pastel .cb-p-user { margin-right: 7px; }
   </style>
 </head>
 <body>
@@ -1350,6 +1427,9 @@
           <li class="twitch-tree-item" id="btn-tab-tc-obsalerts" onclick="switchTab('tc-obsalerts')">
             <span>🎬 OBS Alert Box</span>
           </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-obs-chatbox" onclick="switchTab('tc-obs-chatbox')">
+            <span>💬 OBS Chat-Box</span>
+          </li>
           <li class="twitch-tree-item" id="btn-tab-tc-commands" onclick="switchTab('tc-commands')">
             <span data-i18n="tc_commands">Chat-Befehle</span>
             <span class="alert-count-pill" id="count-tc-commands"></span>
@@ -1554,7 +1634,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.23.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.24.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -4310,6 +4390,223 @@
         </div>
       </div>
 
+      <!-- 11. TWITCH CHATBOT: OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY MIT 10 DESIGNS) -->
+      <div id="tab-tc-obs-chatbox" class="tab-pane" style="display: none;">
+        <!-- WIDGET-URL LEISTE -->
+        <div class="card" style="margin-bottom: 18px; border-color: rgba(145, 70, 255, 0.5);">
+          <div class="card-title">
+            <span><i class="fa-solid fa-comments" style="color: var(--twitch);"></i> OBS Chat-Box (10 Live-Designs)</span>
+            <span class="status-badge disconnected" id="obsChatConnectedBadge">⚫ OBS noch nicht verbunden</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 12px;">
+            Füge die <strong>Widget-URL</strong> in <strong>OBS Studio</strong> als <em>Browser-Quelle</em> ein (z. B. Breite <code>450</code>, Höhe <code>650</code>). Änderungen am Design werden sofort live nach OBS übertragen – ohne die Quelle neu laden zu müssen!
+          </p>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;">
+            <input type="password" id="obsChatUrlInput" readonly value="Bitte zuerst oben einen Server auswählen..." style="flex: 1; min-width: 240px; font-family: monospace; font-size: 0.84rem;">
+            <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="toggleObsChatUrlVisibility()" title="URL anzeigen / verstecken">
+              <i class="fa-regular fa-eye" id="obsChatUrlEyeIcon"></i>
+            </button>
+            <button type="button" class="btn btn-primary" onclick="copyObsChatWidgetUrl()">
+              <i class="fa-solid fa-copy"></i> Widget-URL kopieren
+            </button>
+            <button type="button" class="btn" style="background: rgba(240,178,50,0.16); color: #fbbf24; border: 1px solid rgba(240,178,50,0.4);" onclick="resetObsChatWidgetToken()">
+              <i class="fa-solid fa-rotate"></i> Neu generieren
+            </button>
+            <button type="button" class="btn" style="background: var(--twitch); color: #fff;" onclick="sendObsChatTest()">
+              🧪 Test-Nachricht in OBS
+            </button>
+          </div>
+          <div id="obsChatBarStatus" style="font-size: 0.84rem; color: var(--text-muted);">
+            Tipp: Verbinde deinen Twitch-Kanal unter <strong>Twitch Chatbot → Einstellungen</strong>, damit dein echter Twitch-Chat live angezeigt wird.
+          </div>
+        </div>
+
+        <!-- 10 DESIGNS AUSWAHL -->
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 12px;">
+            <span><i class="fa-solid fa-palette" style="color: var(--primary);"></i> Chat-Design auswählen (10 Stile)</span>
+          </div>
+          <div class="cb-design-grid" id="obsChatDesignGrid"></div>
+        </div>
+
+        <!-- 2-SPALTEN: EINSTELLUNGEN + LIVE-VORSCHAU -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; margin-bottom: 18px;">
+          <!-- LINKE SPALTE: ABZEICHEN, EMOTES & FILTER -->
+          <div class="card" style="margin: 0;">
+            <div class="card-title" style="margin-bottom: 12px;">
+              <span><i class="fa-solid fa-sliders" style="color: var(--twitch);"></i> Abzeichen, Emotes &amp; Filter</span>
+            </div>
+
+            <div class="form-group">
+              <label>Abzeichen (Badges)</label>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 10px 12px; background: #12141c; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.84rem;">
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBroadcaster" checked onchange="renderObsChatPreview()"> 🎥 Streamer</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeMod" checked onchange="renderObsChatPreview()"> ⚔️ Mod</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeVip" checked onchange="renderObsChatPreview()"> 💎 VIP</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeSub" checked onchange="renderObsChatPreview()"> ★ Abo</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeTurbo" checked onchange="renderObsChatPreview()"> 👑 Prime/Turbo</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBits" checked onchange="renderObsChatPreview()"> 💠 Bits</label>
+              </div>
+            </div>
+
+            <div class="toggle-row" style="padding: 8px 12px;">
+              <div><strong>Plattformsymbol anzeigen</strong></div>
+              <label class="se-switch"><input type="checkbox" id="cbShowPlatform" onchange="renderObsChatPreview()"><span class="se-slider"></span></label>
+            </div>
+
+            <label style="display: block; margin: 12px 0 8px;">Zusätzliche Emotes</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;">
+              <div class="toggle-row" style="margin:0; padding: 8px 10px;">
+                <span style="font-size:0.84rem;">BetterTTV (BTTV)</span>
+                <label class="se-switch"><input type="checkbox" id="cbEnableBttv" checked><span class="se-slider"></span></label>
+              </div>
+              <div class="toggle-row" style="margin:0; padding: 8px 10px;">
+                <span style="font-size:0.84rem;">FrankerFaceZ (FFZ)</span>
+                <label class="se-switch"><input type="checkbox" id="cbEnableFfz" checked><span class="se-slider"></span></label>
+              </div>
+              <div class="toggle-row" style="margin:0; padding: 8px 10px;">
+                <span style="font-size:0.84rem;">7TV-Emotes</span>
+                <label class="se-switch"><input type="checkbox" id="cbEnable7tv" checked><span class="se-slider"></span></label>
+              </div>
+              <div class="toggle-row" style="margin:0; padding: 8px 10px;">
+                <span style="font-size:0.84rem;">Twitch-Emotes &amp; GIFs</span>
+                <label class="se-switch"><input type="checkbox" id="cbEnableTwitchEmotes" checked><span class="se-slider"></span></label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Chatter ausblenden</label>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <label style="display:flex; align-items:center; gap:8px; text-transform:none; color:#fff; cursor:pointer;">
+                  <input type="checkbox" id="cbHideKnownBots" checked style="width:17px; height:17px;"> Bekannte Chatbots ausblenden (Nightbot, StreamElements, Moobot...)
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; text-transform:none; color:#fff; cursor:pointer;">
+                  <input type="checkbox" id="cbHideCommands" style="width:17px; height:17px;"> Mit „!“ beginnende Befehle ausblenden
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Stumm geschaltete Chatter (ein Name pro Zeile)</label>
+              <textarea id="cbMutedUsers" rows="2" placeholder="z. B.&#10;spambot123"></textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Eigene inakzeptable Wörter (Blacklist, kommagetrennt)</label>
+              <input type="text" id="cbBadWords" placeholder="z. B. werbung, beleidigung1, beleidigung2">
+            </div>
+          </div>
+
+          <!-- RECHTE SPALTE: LIVE-VORSCHAU & SCHRIFT -->
+          <div style="display: flex; flex-direction: column; gap: 18px;">
+            <div class="card" style="margin: 0;">
+              <div class="card-title" style="margin-bottom: 10px;">
+                <span><i class="fa-solid fa-eye" style="color: var(--success);"></i> Live-Vorschau (<span id="cbPreviewThemeName">Sauber</span>)</span>
+              </div>
+              <div id="obsChatPreviewStage" class="cb-preview-stage cb-theme-clean"></div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 0.82rem; color: var(--text-muted);">Hintergrundfarbe:</span>
+                  <input type="color" id="cbPreviewBgColor" value="#000000" style="width: 38px; height: 32px; padding: 2px;" oninput="document.getElementById('obsChatPreviewStage').style.background = this.value;">
+                </div>
+                <button type="button" class="btn" style="background: var(--twitch); color: #fff;" onclick="sendObsChatTest()">
+                  🚀 Test an OBS senden
+                </button>
+              </div>
+            </div>
+
+            <div class="card" style="margin: 0;">
+              <div class="card-title" style="margin-bottom: 12px;">
+                <span><i class="fa-solid fa-font" style="color: var(--primary);"></i> Schriftart-Einstellungen</span>
+              </div>
+              <div class="form-group" style="display: grid; grid-template-columns: 120px 1fr; gap: 14px; margin-bottom: 0;">
+                <div>
+                  <label>Schriftfarbe</label>
+                  <input type="color" id="cbFontColor" value="#FAFAFA" style="height: 40px; padding: 2px;" oninput="renderObsChatPreview()">
+                </div>
+                <div>
+                  <label style="display: flex; justify-content: space-between;"><span>Schriftgröße</span><strong id="cbFontSizeVal">22px</strong></label>
+                  <input type="range" id="cbFontSize" min="14" max="38" value="22" oninput="document.getElementById('cbFontSizeVal').textContent = this.value + 'px'; renderObsChatPreview();">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- UNTERE REIHE: CHAT-TON & NACHRICHTEN-EINSTELLUNGEN -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 18px;">
+          <div class="card" style="margin: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <strong>🔔 Chat-Ton-Benachrichtigungen</strong>
+              <label class="se-switch"><input type="checkbox" id="cbSoundEnabled"><span class="se-slider"></span></label>
+            </div>
+            <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">Löst einen kurzen Ton in OBS aus, wenn eine neue Chat-Nachricht reinkommt.</p>
+
+            <div class="form-group">
+              <label>Ton (URL oder MP3/WAV/OGG hochladen)</label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <input type="text" id="cbSoundUrl" placeholder="Sound-URL oder Datei hochladen" style="flex: 1; min-width: 160px;">
+                <label class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); margin: 0; cursor: pointer; padding: 8px 12px;">
+                  🎵 Sound wählen
+                  <input type="file" accept=".mp3,.wav,.ogg" style="display: none;" onchange="uploadObsChatSound(this)">
+                </label>
+                <button type="button" class="btn btn-danger" style="padding: 8px 10px;" onclick="document.getElementById('cbSoundUrl').value='';"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <small id="cbSoundUploadStatus" style="color: var(--text-muted);"></small>
+            </div>
+
+            <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 0;">
+              <div>
+                <label style="display: flex; justify-content: space-between;"><span>Lautstärke</span><strong id="cbSoundVolVal">50%</strong></label>
+                <input type="range" id="cbSoundVol" min="0" max="100" value="50" oninput="document.getElementById('cbSoundVolVal').textContent = this.value + '%';">
+              </div>
+              <div>
+                <label style="display: flex; justify-content: space-between;"><span>Auslöseschwelle</span><strong id="cbSoundCdVal">30 Sek</strong></label>
+                <input type="range" id="cbSoundCd" min="0" max="120" value="30" oninput="document.getElementById('cbSoundCdVal').textContent = this.value + ' Sek';">
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin: 0;">
+            <div class="card-title" style="margin-bottom: 12px;">
+              <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i> Nachrichten-Einstellungen</span>
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; justify-content: space-between;"><span>Chat-Verzögerung</span><strong id="cbDelayVal">0 Sek</strong></label>
+              <input type="range" id="cbDelay" min="0" max="10" value="0" oninput="document.getElementById('cbDelayVal').textContent = this.value + ' Sek';">
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; justify-content: space-between;"><span>Nachrichten ausblenden nach</span><strong id="cbHideAfterVal">15 Sek</strong></label>
+              <label style="display:flex; align-items:center; gap:8px; text-transform:none; color:#fff; cursor:pointer; margin-bottom: 6px; font-size: 0.84rem;">
+                <input type="checkbox" id="cbAlwaysShow" style="width:16px; height:16px;"> Nachrichten immer anzeigen (nicht ausblenden)
+              </label>
+              <input type="range" id="cbHideAfter" min="5" max="120" value="15" oninput="document.getElementById('cbHideAfterVal').textContent = this.value + ' Sek';">
+            </div>
+
+            <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; margin-bottom: 0;">
+              <div>
+                <label style="display: flex; justify-content: space-between;"><span>Max. Nachrichten</span><strong id="cbMaxMsgsVal">20</strong></label>
+                <input type="range" id="cbMaxMsgs" min="5" max="40" value="20" oninput="document.getElementById('cbMaxMsgsVal').textContent = this.value;">
+              </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 14px;">
+                <span style="font-size: 0.85rem; font-weight: 600;">Nachrichten-Animationen</span>
+                <label class="se-switch"><input type="checkbox" id="cbAnimateMsgs" checked><span class="se-slider"></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" style="background: var(--success); color: #fff; padding: 11px 22px; font-size: 0.95rem;" onclick="saveObsChatboxSettings()">
+            💾 Chat-Box Einstellungen speichern
+          </button>
+          <span id="obsChatSaveStatus" style="font-size: 0.92rem;"></span>
+        </div>
+      </div>
+
     </div>
   </main>
 
@@ -6591,6 +6888,336 @@
         if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
       }
     }
+
+    // --- OBS CHAT-BOX (10 LIVE-DESIGNS FÜR OBS STUDIO) ---
+    const OBS_CHATBOX_DESIGNS = [
+      { id: "clean",       icon: "✨", name: "Sauber",          desc: "Transparent & scharf" },
+      { id: "boxed",       icon: "🃏", name: "Karten / Boxed",  desc: "Dunkle Karte + Farbbalken" },
+      { id: "twitch",      icon: "🟣", name: "Twitch Classic",  desc: "Original Twitch-Look" },
+      { id: "bubble",      icon: "💬", name: "Sprechblasen",    desc: "Moderne Chat-Bubbles" },
+      { id: "neon_cyber",  icon: "⚡", name: "Neon Cyberpunk",  desc: "Cyan & Pink Neon-Glow" },
+      { id: "glass",       icon: "🪟", name: "Glasmorphismus",  desc: "Edles Milchglas" },
+      { id: "gaming_hud",  icon: "🎮", name: "Gaming HUD",      desc: "Sci-Fi Esports Ecken" },
+      { id: "minimal_bar", icon: "📏", name: "Minimal-Leiste",  desc: "Nur dünne Farblinie" },
+      { id: "retro_pixel", icon: "👾", name: "Retro Arcade",    desc: "Oldschool Terminal" },
+      { id: "cozy_pastel", icon: "☁️", name: "Cozy Pastell",    desc: "Weiche Lila-Karten" }
+    ];
+
+    const OBS_CHAT_PREVIEW_SAMPLES = [
+      { user: "StreamFan99", color: "#38BDF8", badges: ["sub", "bits"], text: "Wer schaut sonst noch rein? Mega Stream heute! 🔥" },
+      { user: "EhrenMod", color: "#4ADE80", badges: ["mod", "sub"], text: "Willkommen alle zusammen im Chat! 💜" },
+      { user: "GifterKing", color: "#F472B6", badges: ["vip", "sub"], text: "W-Streamer, W-Chat! Kannst du einen Shoutout machen?" },
+      { user: "ChillViewer", color: "#FBBF24", badges: ["turbo"], text: "Das neue Chat-Design sieht richtig clean aus!" },
+      { user: "Mr_Morgens", color: "#A78BFA", badges: ["broadcaster"], text: "Danke euch allen für den krassen Support! 🚀" }
+    ];
+
+    let obsChatState = { widget_token: "", connected_clients: 0, theme: "clean" };
+
+    function renderObsChatDesignCards() {
+      const grid = document.getElementById('obsChatDesignGrid');
+      if (!grid) return;
+      grid.innerHTML = "";
+      OBS_CHATBOX_DESIGNS.forEach(d => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'cb-design-card' + (obsChatState.theme === d.id ? ' active' : '');
+        card.onclick = () => {
+          obsChatState.theme = d.id;
+          renderObsChatDesignCards();
+          renderObsChatPreview();
+        };
+        card.innerHTML = `
+          <div style="font-weight: 700; font-size: 0.88rem; color: #fff; margin-bottom: 3px;">${d.icon} ${d.name}</div>
+          <div style="font-size: 0.74rem; color: var(--text-muted);">${d.desc}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderObsChatPreview() {
+      const stage = document.getElementById('obsChatPreviewStage');
+      if (!stage) return;
+      const theme = obsChatState.theme || 'clean';
+      stage.className = `cb-preview-stage cb-theme-${theme}`;
+      const fColor = safeHexColor(document.getElementById('cbFontColor')?.value, '#FAFAFA');
+      const fSize = Math.max(12, Math.round((parseInt(document.getElementById('cbFontSize')?.value, 10) || 22) * 0.76));
+      stage.style.color = fColor;
+      stage.style.fontSize = `${fSize}px`;
+
+      const lbl = document.getElementById('cbPreviewThemeName');
+      const meta = OBS_CHATBOX_DESIGNS.find(d => d.id === theme);
+      if (lbl && meta) lbl.textContent = meta.name;
+
+      const allow = {
+        broadcaster: Boolean(document.getElementById('cbBadgeBroadcaster')?.checked),
+        mod: Boolean(document.getElementById('cbBadgeMod')?.checked),
+        vip: Boolean(document.getElementById('cbBadgeVip')?.checked),
+        sub: Boolean(document.getElementById('cbBadgeSub')?.checked),
+        turbo: Boolean(document.getElementById('cbBadgeTurbo')?.checked),
+        bits: Boolean(document.getElementById('cbBadgeBits')?.checked)
+      };
+      const showPlat = Boolean(document.getElementById('cbShowPlatform')?.checked);
+      const badgeDefs = {
+        broadcaster: ["cb-b-broadcaster", "🎥"],
+        mod: ["cb-b-mod", "⚔"],
+        vip: ["cb-b-vip", "💎"],
+        sub: ["cb-b-sub", "★"],
+        turbo: ["cb-b-turbo", "👑"],
+        bits: ["cb-b-bits", "💠"]
+      };
+
+      stage.innerHTML = "";
+      OBS_CHAT_PREVIEW_SAMPLES.forEach(m => {
+        const row = document.createElement('div');
+        row.className = 'cb-p-item';
+        row.style.setProperty('--ucolor', m.color);
+
+        const head = document.createElement('span');
+        head.className = 'cb-p-head';
+
+        const bWrap = document.createElement('span');
+        bWrap.className = 'cb-p-badges';
+        if (showPlat) {
+          const pb = document.createElement('span');
+          pb.className = 'cb-p-badge cb-b-platform';
+          pb.textContent = 'T';
+          bWrap.appendChild(pb);
+        }
+        m.badges.forEach(bk => {
+          if (allow[bk] && badgeDefs[bk]) {
+            const b = document.createElement('span');
+            b.className = `cb-p-badge ${badgeDefs[bk][0]}`;
+            b.textContent = badgeDefs[bk][1];
+            bWrap.appendChild(b);
+          }
+        });
+        if (bWrap.childNodes.length) head.appendChild(bWrap);
+
+        const uEl = document.createElement('span');
+        uEl.className = 'cb-p-user';
+        uEl.style.color = m.color;
+        uEl.textContent = m.user;
+        head.appendChild(uEl);
+
+        const msgEl = document.createElement('span');
+        msgEl.className = 'cb-p-msg';
+        msgEl.textContent = m.text;
+
+        row.append(head, msgEl);
+        stage.appendChild(row);
+      });
+    }
+
+    function applyObsChatboxData(cb) {
+      obsChatState = Object.assign({ widget_token: "", connected_clients: 0, theme: "clean" }, cb || {});
+      const urlEl = document.getElementById('obsChatUrlInput');
+      if (urlEl) {
+        urlEl.value = obsChatState.widget_token
+          ? `${getApiBase()}/obs/chatbox/${encodeURIComponent(obsChatState.widget_token)}`
+          : "Bitte zuerst oben einen Server auswählen...";
+      }
+      const badge = document.getElementById('obsChatConnectedBadge');
+      if (badge) {
+        if (obsChatState.connected_clients > 0) {
+          badge.className = 'status-badge connected';
+          badge.textContent = `🟢 OBS verbunden (${obsChatState.connected_clients} Quelle${obsChatState.connected_clients > 1 ? 'n' : ''})`;
+        } else {
+          badge.className = 'status-badge disconnected';
+          badge.textContent = '⚫ OBS noch nicht verbunden';
+        }
+      }
+
+      const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+      setC('cbBadgeBroadcaster', obsChatState.badge_broadcaster !== false);
+      setC('cbBadgeMod', obsChatState.badge_mod !== false);
+      setC('cbBadgeVip', obsChatState.badge_vip !== false);
+      setC('cbBadgeSub', obsChatState.badge_sub !== false);
+      setC('cbBadgeTurbo', obsChatState.badge_turbo_prime !== false);
+      setC('cbBadgeBits', obsChatState.badge_bits !== false);
+      setC('cbShowPlatform', Boolean(obsChatState.show_platform_icon));
+      setC('cbEnableBttv', obsChatState.enable_bttv !== false);
+      setC('cbEnableFfz', obsChatState.enable_ffz !== false);
+      setC('cbEnable7tv', obsChatState.enable_7tv !== false);
+      setC('cbEnableTwitchEmotes', obsChatState.enable_twitch_emotes !== false);
+      setC('cbHideKnownBots', obsChatState.hide_known_bots !== false);
+      setC('cbHideCommands', Boolean(obsChatState.hide_commands));
+      setV('cbMutedUsers', Array.isArray(obsChatState.muted_users) ? obsChatState.muted_users.join('\n') : '');
+      setV('cbBadWords', Array.isArray(obsChatState.bad_words) ? obsChatState.bad_words.join(', ') : '');
+      setV('cbFontColor', safeHexColor(obsChatState.font_color, '#FAFAFA'));
+      setV('cbFontSize', obsChatState.font_size ?? 22);
+      setT('cbFontSizeVal', `${obsChatState.font_size ?? 22}px`);
+      setC('cbSoundEnabled', Boolean(obsChatState.sound_enabled));
+      setV('cbSoundUrl', obsChatState.sound_url || '');
+      setV('cbSoundVol', obsChatState.sound_volume ?? 50);
+      setT('cbSoundVolVal', `${obsChatState.sound_volume ?? 50}%`);
+      setV('cbSoundCd', obsChatState.sound_cooldown ?? 30);
+      setT('cbSoundCdVal', `${obsChatState.sound_cooldown ?? 30} Sek`);
+      setV('cbDelay', obsChatState.chat_delay ?? 0);
+      setT('cbDelayVal', `${obsChatState.chat_delay ?? 0} Sek`);
+      setC('cbAlwaysShow', Boolean(obsChatState.always_show));
+      setV('cbHideAfter', obsChatState.hide_after ?? 15);
+      setT('cbHideAfterVal', `${obsChatState.hide_after ?? 15} Sek`);
+      setV('cbMaxMsgs', obsChatState.max_messages ?? 20);
+      setT('cbMaxMsgsVal', `${obsChatState.max_messages ?? 20}`);
+      setC('cbAnimateMsgs', obsChatState.animate_messages !== false);
+
+      renderObsChatDesignCards();
+      renderObsChatPreview();
+    }
+
+    function collectObsChatPayload(guildId) {
+      return {
+        guild_id: guildId,
+        theme: obsChatState.theme || 'clean',
+        show_badges: true,
+        badge_broadcaster: Boolean(document.getElementById('cbBadgeBroadcaster')?.checked),
+        badge_mod: Boolean(document.getElementById('cbBadgeMod')?.checked),
+        badge_vip: Boolean(document.getElementById('cbBadgeVip')?.checked),
+        badge_sub: Boolean(document.getElementById('cbBadgeSub')?.checked),
+        badge_turbo_prime: Boolean(document.getElementById('cbBadgeTurbo')?.checked),
+        badge_bits: Boolean(document.getElementById('cbBadgeBits')?.checked),
+        show_platform_icon: Boolean(document.getElementById('cbShowPlatform')?.checked),
+        enable_bttv: Boolean(document.getElementById('cbEnableBttv')?.checked),
+        enable_ffz: Boolean(document.getElementById('cbEnableFfz')?.checked),
+        enable_7tv: Boolean(document.getElementById('cbEnable7tv')?.checked),
+        enable_twitch_emotes: Boolean(document.getElementById('cbEnableTwitchEmotes')?.checked),
+        hide_known_bots: Boolean(document.getElementById('cbHideKnownBots')?.checked),
+        hide_commands: Boolean(document.getElementById('cbHideCommands')?.checked),
+        muted_users: document.getElementById('cbMutedUsers')?.value || '',
+        bad_words: document.getElementById('cbBadWords')?.value || '',
+        font_color: safeHexColor(document.getElementById('cbFontColor')?.value, '#FAFAFA'),
+        font_size: parseInt(document.getElementById('cbFontSize')?.value, 10) || 22,
+        sound_enabled: Boolean(document.getElementById('cbSoundEnabled')?.checked),
+        sound_url: (document.getElementById('cbSoundUrl')?.value || '').trim(),
+        sound_volume: parseInt(document.getElementById('cbSoundVol')?.value, 10) ?? 50,
+        sound_cooldown: parseInt(document.getElementById('cbSoundCd')?.value, 10) ?? 30,
+        chat_delay: parseInt(document.getElementById('cbDelay')?.value, 10) || 0,
+        always_show: Boolean(document.getElementById('cbAlwaysShow')?.checked),
+        hide_after: parseInt(document.getElementById('cbHideAfter')?.value, 10) || 15,
+        max_messages: parseInt(document.getElementById('cbMaxMsgs')?.value, 10) || 20,
+        animate_messages: Boolean(document.getElementById('cbAnimateMsgs')?.checked)
+      };
+    }
+
+    function toggleObsChatUrlVisibility() {
+      const inp = document.getElementById('obsChatUrlInput');
+      const icon = document.getElementById('obsChatUrlEyeIcon');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (icon) icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+    }
+
+    async function copyObsChatWidgetUrl() {
+      const url = document.getElementById('obsChatUrlInput')?.value || "";
+      const st = document.getElementById('obsChatBarStatus');
+      if (!url || !url.startsWith('http')) return alert("Bitte wähle zuerst oben einen Server aus.");
+      try {
+        await navigator.clipboard.writeText(url);
+        if (st) { st.textContent = "✅ Chat-Box Widget-URL kopiert! Jetzt in OBS → Quellen → + → Browser einfügen (z. B. 450×650)."; st.style.color = "#4ade80"; }
+      } catch (_) {
+        alert("Chat-Box Widget-URL: " + url);
+      }
+    }
+
+    async function resetObsChatWidgetToken() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!confirm("Möchtest du wirklich eine neue Chat-Box Widget-URL erzeugen?")) return;
+      const st = document.getElementById('obsChatBarStatus');
+      try {
+        const resp = await apiFetch('/api/obs-chatbox/reset-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Zurücksetzen"));
+        const data = await resp.json();
+        if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
+        if (st) { st.textContent = "✅ Neue Chat-Box URL erstellt – bitte in OBS aktualisieren!"; st.style.color = "#4ade80"; }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function uploadObsChatSound(inputEl) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      if (!guildId) { inputEl.value = ""; return alert("Bitte wähle zuerst oben einen Server aus."); }
+      const st = document.getElementById('cbSoundUploadStatus');
+      if (st) { st.textContent = `Lade „${file.name}“ hoch...`; st.style.color = "#aaa"; }
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await apiFetch(`/api/obs-alerts/upload?guild_id=${encodeURIComponent(guildId)}&kind=sound`, { method: 'POST', body: fd });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Upload fehlgeschlagen"));
+        const data = await resp.json();
+        if (document.getElementById('cbSoundUrl')) document.getElementById('cbSoundUrl').value = data.url || "";
+        if (st) { st.textContent = `✅ „${data.filename || file.name}“ hochgeladen!`; st.style.color = "#4ade80"; }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      } finally {
+        inputEl.value = "";
+      }
+    }
+
+    async function saveObsChatboxSettings() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('obsChatSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (st) { st.textContent = "Speichere & aktualisiere OBS live..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/obs-chatbox/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(collectObsChatPayload(guildId))
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Speichern fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
+        if (st) { st.textContent = "✅ Chat-Box gespeichert & live in OBS aktualisiert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function sendObsChatTest() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('obsChatBarStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      try {
+        await apiFetch('/api/obs-chatbox/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(collectObsChatPayload(guildId))
+        });
+        const resp = await apiFetch('/api/obs-chatbox/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
+        const data = await resp.json();
+        if (st) {
+          if (data.sent_clients > 0) {
+            st.textContent = `🚀 Test-Nachricht live an ${data.sent_clients} verbundene OBS Chat-Box(en) gesendet!`;
+            st.style.color = "#4ade80";
+          } else {
+            st.textContent = "ℹ️ Füge oben die Chat-Box Widget-URL in OBS als Browser-Quelle ein (z. B. 450×650), dann erscheint der Test direkt in OBS!";
+            st.style.color = "#fbbf24";
+          }
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    // Initiale Vorschau-Karten sofort rendern
+    setTimeout(() => { renderObsChatDesignCards(); renderObsChatPreview(); }, 0);
 
     function saveAuditLogSettings() {
       saveSimpleModule('/api/audit-log/save', {
@@ -9077,6 +9704,9 @@
           }
           if (data.config.obs_alerts) {
             applyObsAlertsData(data.config.obs_alerts);
+          }
+          if (data.config.obs_chatbox) {
+            applyObsChatboxData(data.config.obs_chatbox);
           }
           updateAllSidebarDots();
           loadLeaderboard();
