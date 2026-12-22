@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.25.1"
+BOT_VERSION = "2.25.2"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -3598,11 +3598,12 @@ async def slash_invite(interaction: discord.Interaction):
         title="🤖 Hol dir den Morgens-Bot kostenlos auf deinen Server!",
         description=(
             "Alle Funktionen **100 % kostenlos ohne Paywall**:\n"
-            "• 🎵 **Musik-Bot** (YouTube & SoundCloud via `/play`)\n"
-            "• 📡 **11 Social Alerts** (Twitch, YouTube, Bluesky, Reddit, Kick, Spiel-Updates, u. v. m.)\n"
-            "• 🏆 **Level-System, Bestenliste & Mitglied der Woche**\n"
-            "• 🎫 **Ticketsystem, Temporäre Sprachkanäle & 📊 Server Stats**\n"
-            "• 🛡️ **Auto-Mod, Honeypot-Spamschutz, Warnsystem & Vorschlagsbox**"
+            "• 🟣 **Twitch Chatbot & OBS Overlays** (OBS Alert Box mit GIFs/Sounds & **Multi-Plattform Chat-Box** mit 10 Designs für Twitch, Kick, YouTube, TikTok & Discord!)\n"
+            "• 📡 **11 Social Alerts & 🎁 Gratis-Spiele (0 €)** (Twitch, YouTube, Bluesky, Reddit, Kick, Epic/Steam Free Games via `/freegames`)\n"
+            "• 🎵 **Musik-Bot** (`/play`) & 🛠️ **Hilfsprogramme** (7TV/BTTV Emoji-Stealer `/steal` & `/7tv`, `/lock`, `/clear`, `/google`, `/wetter`, 🎵 Spotify-Rolle)\n"
+            "• 🎫 **Ticketsystem (mit Support-Rollen), 📊 Server Stats & Temp-Voice**\n"
+            "• 🛡️ **Auto-Mod, Honeypot, Warnsystem, 📋 Server-Log (Banns/Kicks/Voice/Gelöscht) & Join/Leave-Log**\n"
+            "• 🏆 **Level, Bestenliste, Giveaways, Vorschlagsbox, 10 Sprachen & 🤖 KI-Hilfe (`/ask`)**"
         ),
         color=0x5865F2,
     )
