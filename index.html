@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.25.2">
+  <meta name="dashboard-version" content="2.26.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.25.2</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.26.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -2079,6 +2079,45 @@
 
             <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
 
+            <!-- EIGENE TICKET-BUTTONS / KATEGORIEN -->
+            <div class="form-group">
+              <label>🎛️ Ticket-Buttons / Kategorien (bis zu 10 frei benennbare Buttons)</label>
+              <small style="color: var(--text-muted); display: block; margin-bottom: 10px;">
+                Füge beliebig viele Buttons hinzu (z. B. <strong>Support</strong>, <strong>Verbesserung</strong>, <strong>Gewinn abholen</strong>) – jeder Button erstellt automatisch einen passenden Ticket-Kanal!
+              </small>
+
+              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;">
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: rgba(88,101,242,0.2); color: #a5b4fc;" onclick="addPresetTicketButton('Support', '🎫', 'primary', 'support')">+ 🎫 Support</button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: rgba(35,165,90,0.2); color: #4ade80;" onclick="addPresetTicketButton('Verbesserung', '💡', 'success', 'verbesserung')">+ 💡 Verbesserung</button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: rgba(240,178,50,0.2); color: #fbbf24;" onclick="addPresetTicketButton('Gewinn abholen', '🎁', 'success', 'gewinn')">+ 🎁 Gewinn abholen</button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: rgba(145,70,255,0.2); color: #d8b4fe;" onclick="addPresetTicketButton('Bewerbung', '📝', 'secondary', 'bewerbung')">+ 📝 Bewerbung</button>
+                <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: rgba(237,66,69,0.2); color: #fca5a5;" onclick="addPresetTicketButton('Melden / Report', '🚨', 'danger', 'report')">+ 🚨 Melden</button>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 74px 1.4fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                <input type="text" id="ticketBtnEmojiInput" placeholder="Emoji" value="🎫" maxlength="10" style="text-align: center;">
+                <input type="text" id="ticketBtnLabelInput" placeholder="Button-Name (z. B. Gewinn abholen)" maxlength="60">
+                <select id="ticketBtnStyleInput">
+                  <option value="primary">🔵 Blau</option>
+                  <option value="success">🟢 Grün</option>
+                  <option value="secondary">⚪ Grau</option>
+                  <option value="danger">🔴 Rot</option>
+                </select>
+                <input type="text" id="ticketBtnPrefixInput" placeholder="Kanal-Name (opt.)" maxlength="24">
+              </div>
+
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                <input type="text" id="ticketBtnOpenMsgInput" placeholder="Optional: Eigener Begrüßungstext nur für diese Kategorie ({user})" style="flex: 1; min-width: 200px;">
+                <button type="button" class="btn btn-primary" onclick="addCustomTicketButton()">
+                  <i class="fa-solid fa-plus"></i> Button hinzufügen
+                </button>
+              </div>
+
+              <div id="ticketButtonsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+
+            <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+
             <div class="form-group">
               <label>Text im neu erstellten Ticket-Kanal</label>
               <textarea id="ticketOpenMsg" rows="3">Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.</textarea>
@@ -2145,11 +2184,8 @@
                   <div class="discord-embed" id="previewTicketEmbed">
                     <div class="embed-title" id="previewTicketTitle">🎫 Support-Ticket eröffnen</div>
                     <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewTicketDesc">Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen.</div>
-                    
-                    <button class="btn btn-primary" style="margin-top: 10px; width: fit-content; pointer-events: none;">
-                      <i class="fa-solid fa-envelope-open-text"></i> Ticket erstellen
-                    </button>
                   </div>
+                  <div id="previewTicketButtons" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;"></div>
                 </div>
               </div>
             </div>
@@ -8012,8 +8048,10 @@
       document.getElementById('ticketOpenMsg').value = "Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.";
       document.getElementById('ticketEmbedColor').value = "#23a55a";
       currentTicketSupportRoles = [];
+      currentTicketButtons = defaultTicketButtons();
       if (document.getElementById('ticketPingSupportRoles')) document.getElementById('ticketPingSupportRoles').checked = true;
       renderTicketSupportRoles();
+      renderTicketButtonsList();
       updateTicketPreview();
       resetTwitchChatbotState();
     }
@@ -10014,7 +10052,11 @@
             if (document.getElementById('ticketPingSupportRoles')) {
               document.getElementById('ticketPingSupportRoles').checked = t.ping_support_roles !== false;
             }
+            currentTicketButtons = (Array.isArray(t.panel_buttons) && t.panel_buttons.length)
+              ? t.panel_buttons.map(b => Object.assign({}, b))
+              : defaultTicketButtons();
             renderTicketSupportRoles();
+            renderTicketButtonsList();
             updateTicketPreview();
           }
 
@@ -10189,6 +10231,27 @@
 
       const descEl = document.getElementById('previewTicketDesc');
       if (descEl) descEl.innerText = desc;
+
+      const btnWrap = document.getElementById('previewTicketButtons');
+      if (btnWrap) {
+        btnWrap.innerHTML = "";
+        const styleColors = {
+          primary:   { bg: "#5865F2", color: "#fff" },
+          success:   { bg: "#23A55A", color: "#fff" },
+          secondary: { bg: "#4E5058", color: "#fff" },
+          danger:    { bg: "#ED4245", color: "#fff" }
+        };
+        const list = (Array.isArray(currentTicketButtons) && currentTicketButtons.length) ? currentTicketButtons : defaultTicketButtons();
+        list.forEach(b => {
+          const st = styleColors[b.style] || styleColors.primary;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn';
+          btn.style.cssText = `background: ${st.bg}; color: ${st.color}; padding: 7px 14px; font-size: 0.86rem; pointer-events: none;`;
+          btn.textContent = `${b.emoji ? b.emoji + ' ' : ''}${b.label}`;
+          btnWrap.appendChild(btn);
+        });
+      }
     }
 
     // --- BEGRÜSSUNG SPEICHERN ---
@@ -10492,9 +10555,120 @@
       }
     }
 
-    // --- TICKET-SUPPORT-ROLLEN & EINSTELLUNGEN SPEICHERN ---
+    // --- TICKET-BUTTONS (KATEGORIEN), SUPPORT-ROLLEN & EINSTELLUNGEN SPEICHERN ---
+    function defaultTicketButtons() {
+      return [{ id: "support", label: "Support", emoji: "🎫", style: "primary", prefix: "support", open_message: "" }];
+    }
+    let currentTicketButtons = defaultTicketButtons();
     let currentTicketSupportRoles = [];
     let currentGuildRolesMap = {};
+
+    function renderTicketButtonsList() {
+      const box = document.getElementById('ticketButtonsList');
+      if (!box) return;
+      box.innerHTML = "";
+      if (!currentTicketButtons.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.84rem;">Noch keine Buttons angelegt (es wird automatisch ein Standard-Button erstellt).</span>';
+        return;
+      }
+      const styleNames = { primary: "🔵 Blau", success: "🟢 Grün", secondary: "⚪ Grau", danger: "🔴 Rot" };
+      currentTicketButtons.forEach((b, idx) => {
+        const row = document.createElement('div');
+        row.className = 'status-box';
+        row.style.cssText = 'margin: 0; padding: 10px 12px; gap: 10px; flex-wrap: wrap;';
+        const info = document.createElement('div');
+        info.style.flex = '1';
+        info.style.minWidth = '180px';
+        const titleLine = document.createElement('div');
+        titleLine.style.fontWeight = '700';
+        titleLine.textContent = `${b.emoji ? b.emoji + ' ' : ''}${b.label}`;
+        const metaLine = document.createElement('div');
+        metaLine.style.cssText = 'font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;';
+        metaLine.textContent = `${styleNames[b.style] || '🔵 Blau'} • Kanal: #${b.prefix || 'ticket'}-name${b.open_message ? ' • Eigener Text' : ''}`;
+        info.append(titleLine, metaLine);
+
+        const acts = document.createElement('div');
+        acts.style.cssText = 'display: flex; gap: 6px; align-items: center;';
+        if (idx > 0) {
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'btn';
+          upBtn.style.cssText = 'padding: 4px 8px; font-size: 0.78rem; background: rgba(255,255,255,0.08); color: #fff;';
+          upBtn.textContent = '↑';
+          upBtn.onclick = () => moveTicketButton(idx, -1);
+          acts.appendChild(upBtn);
+        }
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.cssText = 'padding: 4px 10px; font-size: 0.8rem;';
+        delBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+        delBtn.onclick = () => removeTicketButton(idx);
+        acts.appendChild(delBtn);
+
+        row.append(info, acts);
+        box.appendChild(row);
+      });
+    }
+
+    function addPresetTicketButton(label, emoji, style, prefix) {
+      if (currentTicketButtons.length >= 10) return alert("Maximal 10 Ticket-Buttons erlaubt.");
+      if (currentTicketButtons.some(b => b.label.toLowerCase() === label.toLowerCase())) {
+        return alert(`Der Button „${label}“ existiert bereits.`);
+      }
+      currentTicketButtons.push({
+        id: prefix + "_" + Date.now().toString(36).slice(-4),
+        label,
+        emoji,
+        style,
+        prefix,
+        open_message: ""
+      });
+      renderTicketButtonsList();
+      updateTicketPreview();
+    }
+
+    function addCustomTicketButton() {
+      if (currentTicketButtons.length >= 10) return alert("Maximal 10 Ticket-Buttons erlaubt.");
+      const label = (document.getElementById('ticketBtnLabelInput')?.value || "").trim();
+      const emoji = (document.getElementById('ticketBtnEmojiInput')?.value || "").trim();
+      const style = document.getElementById('ticketBtnStyleInput')?.value || "primary";
+      const rawPrefix = (document.getElementById('ticketBtnPrefixInput')?.value || "").trim();
+      const openMsg = (document.getElementById('ticketBtnOpenMsgInput')?.value || "").trim();
+      if (!label) return alert("Bitte gib einen Button-Namen ein (z. B. Support, Verbesserung oder Gewinn abholen).");
+      const prefix = (rawPrefix || label).toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "ticket";
+      currentTicketButtons.push({
+        id: prefix.slice(0, 18) + "_" + Date.now().toString(36).slice(-4),
+        label,
+        emoji,
+        style,
+        prefix,
+        open_message: openMsg
+      });
+      if (document.getElementById('ticketBtnLabelInput')) document.getElementById('ticketBtnLabelInput').value = "";
+      if (document.getElementById('ticketBtnPrefixInput')) document.getElementById('ticketBtnPrefixInput').value = "";
+      if (document.getElementById('ticketBtnOpenMsgInput')) document.getElementById('ticketBtnOpenMsgInput').value = "";
+      renderTicketButtonsList();
+      updateTicketPreview();
+    }
+
+    function removeTicketButton(idx) {
+      currentTicketButtons.splice(idx, 1);
+      renderTicketButtonsList();
+      updateTicketPreview();
+    }
+
+    function moveTicketButton(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= currentTicketButtons.length) return;
+      const tmp = currentTicketButtons[idx];
+      currentTicketButtons[idx] = currentTicketButtons[target];
+      currentTicketButtons[target] = tmp;
+      renderTicketButtonsList();
+      updateTicketPreview();
+    }
+
+    setTimeout(() => { renderTicketButtonsList(); updateTicketPreview(); }, 0);
 
     function renderTicketSupportRoles() {
       const box = document.getElementById('ticketSupportRolesList');
@@ -10557,7 +10731,8 @@
         open_message: document.getElementById('ticketOpenMsg').value,
         embed_color: document.getElementById('ticketEmbedColor').value,
         support_role_ids: currentTicketSupportRoles.slice(),
-        ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked)
+        ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked),
+        panel_buttons: currentTicketButtons.slice()
       };
 
       try {
@@ -10611,7 +10786,8 @@
             open_message: openMessage,
             embed_color: embedColor,
             support_role_ids: currentTicketSupportRoles.slice(),
-            ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked)
+            ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked),
+            panel_buttons: currentTicketButtons.slice()
           })
         });
 

@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.25.2"
+BOT_VERSION = "2.26.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -1962,6 +1962,171 @@ class PersistentTicketCloseView(discord.ui.View):
         await close_ticket_channel(interaction)
 
 
+def sanitize_ticket_buttons(raw_buttons):
+    """Bereinigt bis zu 10 benutzerdefinierte Ticket-Panel-Buttons (Kategorien wie Support, Verbesserung, Gewinn abholen)."""
+    valid_styles = ("primary", "success", "secondary", "danger")
+    cleaned = []
+    seen_ids = set()
+    if isinstance(raw_buttons, list):
+        for idx, item in enumerate(raw_buttons[:10]):
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("label") or "").strip()[:60]
+            if not label:
+                continue
+            raw_id = str(item.get("id") or label).strip().lower()
+            bid = re.sub(r"[^a-z0-9_-]", "", raw_id.replace(" ", "_"))[:28] or f"cat_{idx + 1}"
+            base_bid = bid
+            n = 2
+            while bid in seen_ids:
+                bid = f"{base_bid[:24]}_{n}"
+                n += 1
+            seen_ids.add(bid)
+
+            style = str(item.get("style") or "primary").strip().lower()
+            if style not in valid_styles:
+                style = "primary"
+            raw_pfx = str(item.get("prefix") or label).strip().lower()
+            pfx = re.sub(r"[^a-z0-9_-]", "-", raw_pfx).strip("-")[:24] or "ticket"
+            emoji = str(item.get("emoji") or "").strip()[:16]
+            open_msg = str(item.get("open_message") or "").strip()[:800]
+            cleaned.append({
+                "id": bid,
+                "label": label,
+                "emoji": emoji,
+                "style": style,
+                "prefix": pfx,
+                "open_message": open_msg,
+            })
+    if not cleaned:
+        cleaned = [{
+            "id": "support",
+            "label": "Ticket erstellen",
+            "emoji": "🎫",
+            "style": "primary",
+            "prefix": "ticket",
+            "open_message": "",
+        }]
+    return cleaned
+
+
+def build_ticket_panel_view(buttons):
+    """Erstellt eine neustart-feste View mit bis zu 10 eigenen Ticket-Buttons."""
+    style_map = {
+        "primary": discord.ButtonStyle.primary,
+        "success": discord.ButtonStyle.success,
+        "secondary": discord.ButtonStyle.secondary,
+        "danger": discord.ButtonStyle.danger,
+    }
+    view = discord.ui.View(timeout=None)
+    safe_buttons = sanitize_ticket_buttons(buttons)
+    for idx, b in enumerate(safe_buttons[:10]):
+        kwargs = {
+            "label": b["label"],
+            "style": style_map.get(b["style"], discord.ButtonStyle.primary),
+            "custom_id": f"persistent_ticket_cat:{b['id']}",
+            "row": 0 if idx < 5 else 1,
+        }
+        if b.get("emoji"):
+            kwargs["emoji"] = b["emoji"]
+        try:
+            view.add_item(discord.ui.Button(**kwargs))
+        except Exception:
+            kwargs.pop("emoji", None)
+            view.add_item(discord.ui.Button(**kwargs))
+    return view
+
+
+async def open_ticket_for_interaction(interaction: discord.Interaction, button_cfg=None):
+    guild = interaction.guild
+    member = interaction.user
+
+    if not guild:
+        await interaction.response.send_message("❌ Tickets können nur auf einem Server erstellt werden.", ephemeral=True)
+        return
+
+    if not interaction.response.is_done():
+        await interaction.response.defer(ephemeral=True)
+
+    g_cfg = get_guild_config(guild.id)
+    t_cfg = g_cfg.get("tickets", {}) if isinstance(g_cfg.get("tickets"), dict) else {}
+
+    category = discord.utils.get(guild.categories, name="TICKETS")
+    if not category:
+        try:
+            category = await guild.create_category("TICKETS")
+        except (discord.Forbidden, discord.HTTPException):
+            category = None
+
+    btn_label = str((button_cfg or {}).get("label") or "Support").strip()
+    btn_emoji = str((button_cfg or {}).get("emoji") or "🎫").strip()
+    btn_prefix = re.sub(r"[^a-z0-9_-]", "-", str((button_cfg or {}).get("prefix") or "ticket").strip().lower()).strip("-")[:24] or "ticket"
+
+    safe_username = re.sub(r"[^a-z0-9_-]", "-", member.name.lower()).strip("-") or str(member.id)
+    clean_name = f"{btn_prefix}-{safe_username}"[:95]
+
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(read_messages=False),
+        member: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True, read_message_history=True),
+        guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True, manage_messages=True),
+    }
+
+    support_roles = []
+    for raw_rid in (t_cfg.get("support_role_ids") or []):
+        rid = parse_int(raw_rid)
+        role = guild.get_role(rid) if rid else None
+        if role and role not in support_roles:
+            support_roles.append(role)
+            overwrites[role] = discord.PermissionOverwrite(
+                read_messages=True,
+                send_messages=True,
+                attach_files=True,
+                read_message_history=True,
+                manage_messages=True,
+            )
+
+    try:
+        channel = await guild.create_text_channel(name=clean_name, category=category, overwrites=overwrites)
+
+        custom_open = str((button_cfg or {}).get("open_message") or "").strip()
+        open_msg = custom_open or t_cfg.get(
+            "open_message",
+            "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern.",
+        )
+        embed_color = parse_color(t_cfg.get("embed_color", "#23a55a"), default=0x23A55A)
+        title_str = f"{btn_emoji} {btn_label}" if btn_emoji else f"🎫 {btn_label}"
+
+        embed = discord.Embed(
+            title=title_str,
+            description=open_msg.replace("{user}", member.mention).replace("{category}", btn_label),
+            color=embed_color,
+        )
+        if button_cfg:
+            embed.add_field(name="📂 Kategorie", value=f"{btn_emoji} {btn_label}".strip(), inline=True)
+        if support_roles:
+            embed.add_field(
+                name="🛡️ Zuständiges Team",
+                value=", ".join(r.mention for r in support_roles),
+                inline=True if button_cfg else False,
+            )
+
+        ping_roles = bool(t_cfg.get("ping_support_roles", True))
+        role_pings = " ".join(r.mention for r in support_roles) if (ping_roles and support_roles) else ""
+        content_str = f"{member.mention} {role_pings}".strip()
+
+        await channel.send(
+            content=content_str,
+            embed=embed,
+            view=PersistentTicketCloseView(),
+            allowed_mentions=discord.AllowedMentions(users=True, roles=ping_roles, everyone=False),
+        )
+        await interaction.followup.send(f"✅ Dein Ticket (**{btn_label}**) wurde erstellt: {channel.mention}", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Fehler beim Erstellen des Tickets: {e}", ephemeral=True)
+
+
 class PersistentTicketButton(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -1973,84 +2138,7 @@ class PersistentTicketButton(discord.ui.View):
         custom_id="persistent_ticket_create",
     )
     async def create_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
-        guild = interaction.guild
-        member = interaction.user
-
-        if not guild:
-            await interaction.response.send_message("❌ Tickets können nur auf einem Server erstellt werden.", ephemeral=True)
-            return
-
-        await interaction.response.defer(ephemeral=True)
-
-        g_cfg = get_guild_config(guild.id)
-        t_cfg = g_cfg.get("tickets", {}) if isinstance(g_cfg.get("tickets"), dict) else {}
-
-        category = discord.utils.get(guild.categories, name="TICKETS")
-        if not category:
-            try:
-                category = await guild.create_category("TICKETS")
-            except (discord.Forbidden, discord.HTTPException):
-                category = None
-
-        safe_username = re.sub(r"[^a-z0-9_-]", "-", member.name.lower()).strip("-") or str(member.id)
-        clean_name = f"ticket-{safe_username}"[:95]
-
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(read_messages=False),
-            member: discord.PermissionOverwrite(read_messages=True, send_messages=True, attach_files=True, read_message_history=True),
-            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True, manage_messages=True),
-        }
-
-        support_roles = []
-        for raw_rid in (t_cfg.get("support_role_ids") or []):
-            rid = parse_int(raw_rid)
-            role = guild.get_role(rid) if rid else None
-            if role and role not in support_roles:
-                support_roles.append(role)
-                overwrites[role] = discord.PermissionOverwrite(
-                    read_messages=True,
-                    send_messages=True,
-                    attach_files=True,
-                    read_message_history=True,
-                    manage_messages=True,
-                )
-
-        try:
-            channel = await guild.create_text_channel(name=clean_name, category=category, overwrites=overwrites)
-
-            open_msg = t_cfg.get(
-                "open_message",
-                "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern.",
-            )
-            embed_color = parse_color(t_cfg.get("embed_color", "#23a55a"), default=0x23A55A)
-
-            embed = discord.Embed(
-                title="🎫 Support-Ticket",
-                description=open_msg.replace("{user}", member.mention),
-                color=embed_color,
-            )
-            if support_roles:
-                embed.add_field(
-                    name="🛡️ Zuständiges Team",
-                    value=", ".join(r.mention for r in support_roles),
-                    inline=False,
-                )
-
-            ping_roles = bool(t_cfg.get("ping_support_roles", True))
-            role_pings = " ".join(r.mention for r in support_roles) if (ping_roles and support_roles) else ""
-            content_str = f"{member.mention} {role_pings}".strip()
-
-            await channel.send(
-                content=content_str,
-                embed=embed,
-                view=PersistentTicketCloseView(),
-                allowed_mentions=discord.AllowedMentions(users=True, roles=ping_roles, everyone=False),
-            )
-            await interaction.followup.send(f"✅ Dein Ticket wurde erstellt: {channel.mention}", ephemeral=True)
-        except discord.Forbidden:
-            await interaction.followup.send("❌ Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
-        except Exception as e:
-            await interaction.followup.send(f"❌ Fehler beim Erstellen des Tickets: {e}", ephemeral=True)
+        await open_ticket_for_interaction(interaction, button_cfg=None)
 
 
 # --- PERSISTENT VORSCHLAGSBOX VIEW (NUR ADMINS & MODERATOREN) ---
@@ -8134,6 +8222,7 @@ async def handle_save_tickets(request):
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
+        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons"))),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
@@ -8907,6 +8996,7 @@ async def handle_post_ticket_panel(request):
         "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
+        "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons"))),
     }
 
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
@@ -8914,7 +9004,7 @@ async def handle_post_ticket_panel(request):
 
     try:
         embed = discord.Embed(title=title, description=desc, color=color)
-        await channel.send(embed=embed, view=PersistentTicketButton())
+        await channel.send(embed=embed, view=build_ticket_panel_view(tickets_cfg["panel_buttons"]))
         return json_response({"success": True})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
@@ -12091,13 +12181,26 @@ async def on_voice_state_update(member, before, after):
         asyncio.create_task(_log_voice_disconnect_event(guild, member, before.channel))
 
 
-# Rückwärtskompatibilität für bereits vor dem Update geöffnete Tickets mit custom_id="close_<channel_id>"
+# Rückwärtskompatibilität für alte Ticket-Buttons & neustart-feste dynamische Ticket-Kategorie-Buttons
 @bot.event
 async def on_interaction(interaction: discord.Interaction):
     if interaction.type == discord.InteractionType.component and isinstance(interaction.data, dict):
         custom_id = interaction.data.get("custom_id", "")
         if isinstance(custom_id, str) and custom_id.startswith("close_"):
             await close_ticket_channel(interaction)
+        elif isinstance(custom_id, str) and custom_id.startswith("persistent_ticket_cat:"):
+            btn_id = custom_id.split(":", 1)[1].strip()
+            matched_btn = None
+            if interaction.guild:
+                t_cfg = get_guild_config(interaction.guild.id).get("tickets", {})
+                if isinstance(t_cfg, dict):
+                    for b in sanitize_ticket_buttons(t_cfg.get("panel_buttons")):
+                        if b["id"] == btn_id:
+                            matched_btn = b
+                            break
+            if not matched_btn:
+                matched_btn = {"id": btn_id, "label": btn_id.replace("_", " ").title(), "emoji": "🎫", "prefix": btn_id or "ticket", "open_message": ""}
+            await open_ticket_for_interaction(interaction, button_cfg=matched_btn)
 
 
 # Auto-Moderation, Honeypot, XP/Level-System & Wöchentliche Aktivität pro Server
