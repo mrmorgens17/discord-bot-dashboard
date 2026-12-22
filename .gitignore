@@ -5,6 +5,7 @@ config.json
 twitch_state.json
 social_state.json
 server_data.json
+obs_media/
 
 # Umgebungsvariablen
 .env

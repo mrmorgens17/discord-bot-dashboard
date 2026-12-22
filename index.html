@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.22.0">
+  <meta name="dashboard-version" content="2.23.0">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -993,6 +993,100 @@
       .ai-chat-fab { right: 14px; bottom: 14px; padding: 11px 15px; }
       .ai-chat-panel { right: 12px; bottom: 72px; width: calc(100vw - 24px); }
     }
+
+    /* OBS Alert Box (Warnfeld) Editor & Live-Vorschau */
+    .obs-event-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .obs-event-tab {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #14161f;
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .obs-event-tab:hover {
+      color: #fff;
+      border-color: rgba(145, 70, 255, 0.55);
+    }
+    .obs-event-tab.active {
+      background: rgba(145, 70, 255, 0.22);
+      border-color: var(--twitch);
+      color: #fff;
+    }
+    .obs-stage {
+      width: 100%;
+      height: 330px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background: #181818;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      padding: 18px;
+    }
+    .obs-preview-card {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      max-width: 95%;
+    }
+    .obs-preview-card.layout-image_top { flex-direction: column; }
+    .obs-preview-card.layout-image_left { flex-direction: row; text-align: left; }
+    .obs-preview-card.layout-text_overlay { position: relative; flex-direction: column; }
+    .obs-preview-card.layout-text_overlay .obs-preview-txt {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      background: rgba(0, 0, 0, 0.58);
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+    @keyframes obsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes obsZoomIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+    @keyframes obsSlideDown { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes obsSlideUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes obsBounceIn {
+      0% { opacity: 0; transform: scale(0.35); }
+      55% { opacity: 1; transform: scale(1.07); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes obsTada {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      20% { transform: scale(0.95) rotate(-3deg); }
+      40%, 60% { transform: scale(1.07) rotate(3deg); }
+      50%, 70% { transform: scale(1.07) rotate(-3deg); }
+    }
+    @keyframes obsBounceTxt {
+      0%, 100% { transform: translateY(0); }
+      45% { transform: translateY(-8px); }
+    }
+    @keyframes obsPulseTxt {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    @keyframes obsWiggleTxt {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-4deg); }
+      75% { transform: rotate(4deg); }
+    }
+    .obs-tanim-tada { display: inline-block; animation: obsTada 1.1s ease infinite; }
+    .obs-tanim-bounce { display: inline-block; animation: obsBounceTxt 0.9s ease infinite; }
+    .obs-tanim-pulse { display: inline-block; animation: obsPulseTxt 1.2s ease infinite; }
+    .obs-tanim-wiggle { display: inline-block; animation: obsWiggleTxt 0.6s ease infinite; }
   </style>
 </head>
 <body>
@@ -1253,6 +1347,9 @@
           <li class="twitch-tree-item" id="btn-tab-tc-overview" onclick="switchTab('tc-overview'); refreshTwitchChatbotStatus();">
             <span data-i18n="tc_overview">Übersicht</span>
           </li>
+          <li class="twitch-tree-item" id="btn-tab-tc-obsalerts" onclick="switchTab('tc-obsalerts')">
+            <span>🎬 OBS Alert Box</span>
+          </li>
           <li class="twitch-tree-item" id="btn-tab-tc-commands" onclick="switchTab('tc-commands')">
             <span data-i18n="tc_commands">Chat-Befehle</span>
             <span class="alert-count-pill" id="count-tc-commands"></span>
@@ -1457,7 +1554,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.22.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.23.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -4001,6 +4098,218 @@
         </div>
       </div>
 
+      <!-- 10. TWITCH CHATBOT: OBS ALERT BOX (WARNFELD FÜR OBS STUDIO) -->
+      <div id="tab-tc-obsalerts" class="tab-pane" style="display: none;">
+        <!-- WIDGET-URL & TEST-LEISTE -->
+        <div class="card" style="margin-bottom: 18px; border-color: rgba(145, 70, 255, 0.5);">
+          <div class="card-title">
+            <span><i class="fa-solid fa-clapperboard" style="color: var(--twitch);"></i> OBS Alert Box (Warnfeld)</span>
+            <span class="status-badge disconnected" id="obsConnectedBadge">⚫ OBS noch nicht verbunden</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 12px;">
+            Füge die geheime <strong>Widget-URL</strong> in <strong>OBS Studio</strong> als <em>Browser-Quelle</em> (z. B. 800×600) hinzu – sobald dir jemand auf Twitch folgt, abonniert, raidet oder Bits spendet, erscheint dein Alert mit eigenem GIF &amp; Sound live im Stream!
+          </p>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;">
+            <input type="password" id="obsWidgetUrlInput" readonly value="Bitte zuerst oben einen Server auswählen..." style="flex: 1; min-width: 240px; font-family: monospace; font-size: 0.84rem;">
+            <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="toggleObsUrlVisibility()" title="URL anzeigen / verstecken">
+              <i class="fa-regular fa-eye" id="obsUrlEyeIcon"></i>
+            </button>
+            <button type="button" class="btn btn-primary" onclick="copyObsWidgetUrl()">
+              <i class="fa-solid fa-copy"></i> Widget-URL kopieren
+            </button>
+            <button type="button" class="btn" style="background: rgba(240,178,50,0.16); color: #fbbf24; border: 1px solid rgba(240,178,50,0.4);" onclick="resetObsWidgetToken()" title="Neue geheime Widget-URL erzeugen">
+              <i class="fa-solid fa-rotate"></i> Neu generieren
+            </button>
+            <button type="button" class="btn" style="background: var(--twitch); color: #fff;" onclick="sendObsTestAlert()">
+              🧪 Test in OBS senden
+            </button>
+          </div>
+          <div id="obsWidgetBarStatus" style="font-size: 0.84rem; color: var(--text-muted);">
+            Tipp: Verbinde deinen Twitch-Kanal unter <strong>Twitch Chatbot → Einstellungen</strong>, damit echte Follower automatisch ausgelöst werden.
+          </div>
+        </div>
+
+        <!-- EVENT-AUSWAHL TABS -->
+        <div class="obs-event-tabs" id="obsEventTabs">
+          <button type="button" class="obs-event-tab active" data-obsev="follow" onclick="selectObsAlertType('follow')">💜 Folgen</button>
+          <button type="button" class="obs-event-tab" data-obsev="sub" onclick="selectObsAlertType('sub')">🌟 Abonnements</button>
+          <button type="button" class="obs-event-tab" data-obsev="subgift" onclick="selectObsAlertType('subgift')">🎁 Geschenk-Abos</button>
+          <button type="button" class="obs-event-tab" data-obsev="raid" onclick="selectObsAlertType('raid')">🚨 Raids</button>
+          <button type="button" class="obs-event-tab" data-obsev="cheer" onclick="selectObsAlertType('cheer')">💎 Bits</button>
+        </div>
+
+        <!-- 2-SPALTEN EDITOR + LIVE-VORSCHAU -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start;">
+          <!-- LINKE SPALTE: EINSTELLUNGEN -->
+          <div class="card" style="margin: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+              <strong id="obsCurrentEventTitle" style="font-size: 1rem;">💜 Twitch › Folgen</strong>
+              <label class="se-switch" title="Alert aktivieren / deaktivieren">
+                <input type="checkbox" id="obsAlertEnabled" checked onchange="syncObsFormToState(); playObsLocalPreview(false);">
+                <span class="se-slider"></span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label>Layout</label>
+              <select id="obsAlertLayout" onchange="syncObsFormToState(); playObsLocalPreview(false);">
+                <option value="image_top">Bild über Text</option>
+                <option value="image_left">Bild links neben Text</option>
+                <option value="text_overlay">Text über Bild</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Bild / GIF (URL oder direkt vom PC hochladen – max. 5 MB)</label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <input type="text" id="obsAlertImageUrl" placeholder="GIF/PNG-URL oder rechts Datei hochladen (leer = Standard-Icon)" style="flex: 1; min-width: 180px;" oninput="syncObsFormToState(); playObsLocalPreview(false);">
+                <label class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); margin: 0; cursor: pointer; padding: 8px 12px;">
+                  📁 GIF/Bild wählen
+                  <input type="file" id="obsImageFileInput" accept=".gif,.png,.jpg,.jpeg,.webp" style="display: none;" onchange="uploadObsMedia('image', this)">
+                </label>
+                <button type="button" class="btn btn-danger" style="padding: 8px 10px;" onclick="document.getElementById('obsAlertImageUrl').value=''; syncObsFormToState(); playObsLocalPreview(false);" title="Bild entfernen">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+              <small id="obsImageUploadStatus" style="color: var(--text-muted);"></small>
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; justify-content: space-between;"><span>Bildgröße</span><strong id="obsImageSizeVal">50%</strong></label>
+              <input type="range" id="obsAlertImageSize" min="20" max="100" value="50" oninput="document.getElementById('obsImageSizeVal').textContent = this.value + '%'; syncObsFormToState(); playObsLocalPreview(false);">
+            </div>
+
+            <div class="form-group">
+              <label>Nachrichtenvorlage <small style="color: var(--text-muted); text-transform: none;">(Platzhalter: {name}, {months}, {amount}, {viewers}, {bits})</small></label>
+              <input type="text" id="obsAlertMessage" value="{name} folgt rein !" oninput="syncObsFormToState(); playObsLocalPreview(false);">
+            </div>
+
+            <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+              <div>
+                <label style="display: flex; justify-content: space-between;"><span>Dauer</span><strong id="obsDurationVal">5s</strong></label>
+                <input type="range" id="obsAlertDuration" min="2" max="20" value="5" oninput="document.getElementById('obsDurationVal').textContent = this.value + 's'; syncObsFormToState();">
+              </div>
+              <div>
+                <label style="display: flex; justify-content: space-between;"><span>Textverzögerung</span><strong id="obsDelayVal">0s</strong></label>
+                <input type="range" id="obsAlertDelay" min="0" max="5" value="0" oninput="document.getElementById('obsDelayVal').textContent = this.value + 's'; syncObsFormToState();">
+              </div>
+            </div>
+
+            <hr style="margin: 14px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+            <div class="form-group">
+              <label>Ton / Alert-Sound (URL oder MP3/WAV/OGG hochladen – max. 4 MB)</label>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <input type="text" id="obsAlertSoundUrl" placeholder="Sound-URL oder rechts MP3/WAV hochladen" style="flex: 1; min-width: 180px;" oninput="syncObsFormToState();">
+                <label class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); margin: 0; cursor: pointer; padding: 8px 12px;">
+                  🎵 Sound wählen
+                  <input type="file" id="obsSoundFileInput" accept=".mp3,.wav,.ogg" style="display: none;" onchange="uploadObsMedia('sound', this)">
+                </label>
+                <button type="button" class="btn btn-danger" style="padding: 8px 10px;" onclick="document.getElementById('obsAlertSoundUrl').value=''; syncObsFormToState();" title="Sound entfernen">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+              <small id="obsSoundUploadStatus" style="color: var(--text-muted);"></small>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label style="display: flex; justify-content: space-between;"><span>Lautstärke</span><strong id="obsVolumeVal">50%</strong></label>
+              <input type="range" id="obsAlertVolume" min="0" max="100" value="50" oninput="document.getElementById('obsVolumeVal').textContent = this.value + '%'; syncObsFormToState();">
+            </div>
+          </div>
+
+          <!-- RECHTE SPALTE: LIVE-VORSCHAU & ANIMATIONEN -->
+          <div style="display: flex; flex-direction: column; gap: 18px;">
+            <div class="card" style="margin: 0;">
+              <div class="card-title" style="margin-bottom: 10px;">
+                <span><i class="fa-solid fa-play" style="color: var(--success);"></i> Live-Vorschau</span>
+                <span style="font-size: 0.78rem; color: #4ade80;">● Vorschau-Bühne</span>
+              </div>
+
+              <div id="obsPreviewStage" class="obs-stage"></div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 0.82rem; color: var(--text-muted);">Hintergrund:</span>
+                  <input type="color" id="obsPreviewBgColor" value="#181818" style="width: 38px; height: 32px; padding: 2px;" oninput="document.getElementById('obsPreviewStage').style.background = this.value;">
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color);" onclick="playObsLocalPreview(true)">
+                    ▶️ Vorschau (mit Ton)
+                  </button>
+                  <button type="button" class="btn" style="background: #ef4444; color: #fff;" onclick="sendObsTestAlert()">
+                    🚀 Live in OBS testen
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin: 0;">
+              <div class="card-title" style="margin-bottom: 12px;">
+                <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i> Animationen &amp; Schrift</span>
+              </div>
+
+              <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div>
+                  <label>Einblend-Animation</label>
+                  <select id="obsAlertEnterAnim" onchange="syncObsFormToState(); playObsLocalPreview(false);">
+                    <option value="fadeIn">Einblenden (Fade In)</option>
+                    <option value="bounceIn">Hineinhüpfen (Bounce In)</option>
+                    <option value="zoomIn">Hineinzoomen (Zoom In)</option>
+                    <option value="slideInDown">Von oben gleiten</option>
+                    <option value="slideInUp">Von unten gleiten</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Ausblend-Animation</label>
+                  <select id="obsAlertExitAnim" onchange="syncObsFormToState();">
+                    <option value="fadeOut">Ausblenden (Fade Out)</option>
+                    <option value="zoomOut">Herauszoomen (Zoom Out)</option>
+                    <option value="slideOutUp">Nach oben gleiten</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div>
+                  <label>Textanimation (Name)</label>
+                  <select id="obsAlertTextAnim" onchange="syncObsFormToState(); playObsLocalPreview(false);">
+                    <option value="tada">Tada</option>
+                    <option value="bounce">Hüpfen (Bounce)</option>
+                    <option value="pulse">Pulsieren (Pulse)</option>
+                    <option value="wiggle">Wackeln (Wiggle)</option>
+                    <option value="none">Keine</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="display: flex; justify-content: space-between;"><span>Schriftgröße</span><strong id="obsFontSizeVal">34px</strong></label>
+                  <input type="range" id="obsAlertFontSize" min="18" max="64" value="34" oninput="document.getElementById('obsFontSizeVal').textContent = this.value + 'px'; syncObsFormToState(); playObsLocalPreview(false);">
+                </div>
+              </div>
+
+              <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
+                <div>
+                  <label>Highlight-Farbe ({name})</label>
+                  <input type="color" id="obsAlertHighlightColor" value="#9146FF" style="height: 40px; padding: 2px;" oninput="syncObsFormToState(); playObsLocalPreview(false);">
+                </div>
+                <div>
+                  <label>Textfarbe</label>
+                  <input type="color" id="obsAlertTextColor" value="#FFFFFF" style="height: 40px; padding: 2px;" oninput="syncObsFormToState(); playObsLocalPreview(false);">
+                </div>
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary" style="background: var(--success); color: #fff;" onclick="saveObsAlertsSettings()">
+                  💾 Alert-Box Einstellungen speichern
+                </button>
+                <span id="obsSaveStatus" style="font-size: 0.9rem;"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </main>
 
@@ -5963,6 +6272,321 @@
           setTimeout(() => { st.textContent = ""; }, 5000);
         }
         loadBotInfo();
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    // --- OBS ALERT BOX (WARNFELD FÜR OBS BROWSER-QUELLE) ---
+    const OBS_EVENT_META = {
+      follow:  { title: "💜 Twitch › Folgen", icon: "💜", sample: { name: "TestFollower" } },
+      sub:     { title: "🌟 Twitch › Abonnements", icon: "🌟", sample: { name: "TestSubscriber", months: "6" } },
+      subgift: { title: "🎁 Twitch › Geschenk-Abos", icon: "🎁", sample: { name: "EhrenGifter", amount: "5", recipient: "die Community" } },
+      raid:    { title: "🚨 Twitch › Raids", icon: "🚨", sample: { name: "RaidStreamer", viewers: "85" } },
+      cheer:   { title: "💎 Twitch › Bits", icon: "💎", sample: { name: "BitsSpender", bits: "500" } }
+    };
+
+    function defaultObsAlertsState() {
+      return {
+        widget_token: "",
+        connected_clients: 0,
+        alerts: {
+          follow:  { enabled: true, layout: "image_top", image_url: "", image_size: 50, message_template: "{name} folgt rein !", duration: 5, text_delay: 0, sound_url: "", sound_volume: 50, enter_anim: "fadeIn", exit_anim: "fadeOut", text_anim: "tada", highlight_color: "#9146FF", text_color: "#FFFFFF", font_size: 34 },
+          sub:     { enabled: true, layout: "image_top", image_url: "", image_size: 50, message_template: "{name} hat abonniert! ({months} Mon.)", duration: 6, text_delay: 0, sound_url: "", sound_volume: 55, enter_anim: "bounceIn", exit_anim: "fadeOut", text_anim: "tada", highlight_color: "#4ADE80", text_color: "#FFFFFF", font_size: 34 },
+          subgift: { enabled: true, layout: "image_top", image_url: "", image_size: 50, message_template: "{name} verschenkt {amount} Abo(s)!", duration: 6, text_delay: 0, sound_url: "", sound_volume: 55, enter_anim: "zoomIn", exit_anim: "fadeOut", text_anim: "bounce", highlight_color: "#F472B6", text_color: "#FFFFFF", font_size: 34 },
+          raid:    { enabled: true, layout: "image_top", image_url: "", image_size: 55, message_template: "{name} raidet mit {viewers} Zuschauern!", duration: 7, text_delay: 0, sound_url: "", sound_volume: 60, enter_anim: "slideInDown", exit_anim: "fadeOut", text_anim: "tada", highlight_color: "#FB923C", text_color: "#FFFFFF", font_size: 34 },
+          cheer:   { enabled: true, layout: "image_top", image_url: "", image_size: 50, message_template: "{name} spendet {bits} Bits!", duration: 6, text_delay: 0, sound_url: "", sound_volume: 55, enter_anim: "bounceIn", exit_anim: "fadeOut", text_anim: "pulse", highlight_color: "#38BDF8", text_color: "#FFFFFF", font_size: 34 }
+        }
+      };
+    }
+
+    let obsAlertsState = defaultObsAlertsState();
+    let activeObsAlertType = "follow";
+    let obsPreviewAudio = null;
+
+    function resolveObsMediaUrl(rawUrl) {
+      const u = String(rawUrl || "").trim();
+      if (!u) return "";
+      if (/^https?:\/\//i.test(u)) return u;
+      if (u.startsWith("/")) return `${getApiBase()}${u}`;
+      return u;
+    }
+
+    function applyObsAlertsData(obs) {
+      const def = defaultObsAlertsState();
+      obsAlertsState = {
+        widget_token: String(obs?.widget_token || ""),
+        connected_clients: Number(obs?.connected_clients || 0),
+        alerts: {}
+      };
+      Object.keys(def.alerts).forEach(k => {
+        obsAlertsState.alerts[k] = Object.assign({}, def.alerts[k], (obs?.alerts && obs.alerts[k]) ? obs.alerts[k] : {});
+      });
+
+      const urlEl = document.getElementById('obsWidgetUrlInput');
+      if (urlEl) {
+        urlEl.value = obsAlertsState.widget_token
+          ? `${getApiBase()}/obs/alertbox/${encodeURIComponent(obsAlertsState.widget_token)}`
+          : "Bitte zuerst oben einen Server auswählen...";
+      }
+      const badge = document.getElementById('obsConnectedBadge');
+      if (badge) {
+        if (obsAlertsState.connected_clients > 0) {
+          badge.className = 'status-badge connected';
+          badge.textContent = `🟢 OBS verbunden (${obsAlertsState.connected_clients} Quelle${obsAlertsState.connected_clients > 1 ? 'n' : ''})`;
+        } else {
+          badge.className = 'status-badge disconnected';
+          badge.textContent = '⚫ OBS noch nicht verbunden';
+        }
+      }
+      selectObsAlertType(activeObsAlertType, false);
+    }
+
+    function selectObsAlertType(evType, syncPrev = true) {
+      if (syncPrev) syncObsFormToState();
+      if (!OBS_EVENT_META[evType]) evType = "follow";
+      activeObsAlertType = evType;
+
+      document.querySelectorAll('#obsEventTabs .obs-event-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.obsev === evType);
+      });
+      const titleEl = document.getElementById('obsCurrentEventTitle');
+      if (titleEl) titleEl.textContent = OBS_EVENT_META[evType].title;
+
+      const cur = obsAlertsState.alerts[evType] || defaultObsAlertsState().alerts[evType];
+      const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setC = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+      setC('obsAlertEnabled', cur.enabled !== false);
+      setV('obsAlertLayout', cur.layout || 'image_top');
+      setV('obsAlertImageUrl', cur.image_url || '');
+      setV('obsAlertImageSize', cur.image_size ?? 50);
+      setT('obsImageSizeVal', `${cur.image_size ?? 50}%`);
+      setV('obsAlertMessage', cur.message_template || '{name} folgt rein !');
+      setV('obsAlertDuration', cur.duration ?? 5);
+      setT('obsDurationVal', `${cur.duration ?? 5}s`);
+      setV('obsAlertDelay', cur.text_delay ?? 0);
+      setT('obsDelayVal', `${cur.text_delay ?? 0}s`);
+      setV('obsAlertSoundUrl', cur.sound_url || '');
+      setV('obsAlertVolume', cur.sound_volume ?? 50);
+      setT('obsVolumeVal', `${cur.sound_volume ?? 50}%`);
+      setV('obsAlertEnterAnim', cur.enter_anim || 'fadeIn');
+      setV('obsAlertExitAnim', cur.exit_anim || 'fadeOut');
+      setV('obsAlertTextAnim', cur.text_anim || 'tada');
+      setV('obsAlertHighlightColor', safeHexColor(cur.highlight_color, '#9146FF'));
+      setV('obsAlertTextColor', safeHexColor(cur.text_color, '#FFFFFF'));
+      setV('obsAlertFontSize', cur.font_size ?? 34);
+      setT('obsFontSizeVal', `${cur.font_size ?? 34}px`);
+
+      playObsLocalPreview(false);
+    }
+
+    function syncObsFormToState() {
+      const cur = obsAlertsState.alerts[activeObsAlertType];
+      if (!cur) return;
+      cur.enabled = Boolean(document.getElementById('obsAlertEnabled')?.checked);
+      cur.layout = document.getElementById('obsAlertLayout')?.value || 'image_top';
+      cur.image_url = (document.getElementById('obsAlertImageUrl')?.value || '').trim();
+      cur.image_size = parseInt(document.getElementById('obsAlertImageSize')?.value, 10) || 50;
+      cur.message_template = (document.getElementById('obsAlertMessage')?.value || '').trim() || '{name} folgt rein !';
+      cur.duration = parseInt(document.getElementById('obsAlertDuration')?.value, 10) || 5;
+      cur.text_delay = parseInt(document.getElementById('obsAlertDelay')?.value, 10) || 0;
+      cur.sound_url = (document.getElementById('obsAlertSoundUrl')?.value || '').trim();
+      cur.sound_volume = parseInt(document.getElementById('obsAlertVolume')?.value, 10) ?? 50;
+      cur.enter_anim = document.getElementById('obsAlertEnterAnim')?.value || 'fadeIn';
+      cur.exit_anim = document.getElementById('obsAlertExitAnim')?.value || 'fadeOut';
+      cur.text_anim = document.getElementById('obsAlertTextAnim')?.value || 'tada';
+      cur.highlight_color = safeHexColor(document.getElementById('obsAlertHighlightColor')?.value, '#9146FF');
+      cur.text_color = safeHexColor(document.getElementById('obsAlertTextColor')?.value, '#FFFFFF');
+      cur.font_size = parseInt(document.getElementById('obsAlertFontSize')?.value, 10) || 34;
+    }
+
+    function playObsLocalPreview(withAudio) {
+      const stage = document.getElementById('obsPreviewStage');
+      if (!stage) return;
+      const cur = obsAlertsState.alerts[activeObsAlertType] || defaultObsAlertsState().alerts.follow;
+      const meta = OBS_EVENT_META[activeObsAlertType] || OBS_EVENT_META.follow;
+      stage.innerHTML = "";
+
+      const card = document.createElement('div');
+      card.className = `obs-preview-card layout-${cur.layout || 'image_top'}`;
+      const animMap = {
+        fadeIn: 'obsFadeIn 0.55s ease forwards',
+        bounceIn: 'obsBounceIn 0.6s ease forwards',
+        zoomIn: 'obsZoomIn 0.5s ease forwards',
+        slideInDown: 'obsSlideDown 0.5s ease forwards',
+        slideInUp: 'obsSlideUp 0.5s ease forwards'
+      };
+      card.style.animation = animMap[cur.enter_anim] || animMap.fadeIn;
+
+      const maxPx = Math.round(Math.max(20, Math.min(100, Number(cur.image_size || 50))) * 2.4);
+      const resolvedImg = resolveObsMediaUrl(cur.image_url);
+      if (resolvedImg) {
+        const img = document.createElement('img');
+        img.src = resolvedImg;
+        img.alt = "Alert Media";
+        img.style.cssText = `max-height:${maxPx}px; max-width:${maxPx}px; border-radius:10px; object-fit:contain; filter:drop-shadow(0 6px 18px rgba(0,0,0,0.55));`;
+        card.appendChild(img);
+      } else {
+        const badge = document.createElement('div');
+        badge.style.cssText = `width:${Math.min(120, Math.max(64, maxPx))}px; height:${Math.min(120, Math.max(64, maxPx))}px; border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:44px; background:radial-gradient(circle at 30% 30%, rgba(145,70,255,0.9), rgba(88,101,242,0.85)); box-shadow:0 8px 24px rgba(145,70,255,0.45);`;
+        badge.textContent = meta.icon;
+        card.appendChild(badge);
+      }
+
+      const txt = document.createElement('div');
+      txt.className = 'obs-preview-txt';
+      const scaledFont = Math.max(15, Math.round(Number(cur.font_size || 34) * 0.72));
+      txt.style.cssText = `font-weight:800; font-size:${scaledFont}px; color:${safeHexColor(cur.text_color, '#FFFFFF')}; text-shadow:0 2px 10px rgba(0,0,0,0.9); line-height:1.25;`;
+      const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const tCls = (cur.text_anim && cur.text_anim !== 'none') ? `obs-tanim-${cur.text_anim}` : '';
+      const hl = (v) => `<span class="${tCls}" style="color:${safeHexColor(cur.highlight_color, '#9146FF')}; font-weight:900;">${esc(v)}</span>`;
+      const s = meta.sample || {};
+      let htmlTxt = esc(cur.message_template || '{name} folgt rein !');
+      htmlTxt = htmlTxt.replace(/\{name\}|\{user\}/gi, hl(s.name || 'TestFollower'));
+      htmlTxt = htmlTxt.replace(/\{months\}/gi, hl(s.months || '6'));
+      htmlTxt = htmlTxt.replace(/\{amount\}/gi, hl(s.amount || '5'));
+      htmlTxt = htmlTxt.replace(/\{viewers\}/gi, hl(s.viewers || '85'));
+      htmlTxt = htmlTxt.replace(/\{bits\}/gi, hl(s.bits || '500'));
+      htmlTxt = htmlTxt.replace(/\{recipient\}/gi, hl(s.recipient || 'Community'));
+      txt.innerHTML = htmlTxt;
+      card.appendChild(txt);
+      stage.appendChild(card);
+
+      if (withAudio) {
+        if (obsPreviewAudio) { try { obsPreviewAudio.pause(); } catch (_) {} }
+        const snd = resolveObsMediaUrl(cur.sound_url);
+        if (snd) {
+          try {
+            obsPreviewAudio = new Audio(snd);
+            obsPreviewAudio.volume = Math.max(0, Math.min(1, Number(cur.sound_volume ?? 50) / 100));
+            obsPreviewAudio.play().catch(() => {});
+          } catch (_) {}
+        }
+      }
+    }
+
+    function toggleObsUrlVisibility() {
+      const inp = document.getElementById('obsWidgetUrlInput');
+      const icon = document.getElementById('obsUrlEyeIcon');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (icon) icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+    }
+
+    async function copyObsWidgetUrl() {
+      const url = document.getElementById('obsWidgetUrlInput')?.value || "";
+      const st = document.getElementById('obsWidgetBarStatus');
+      if (!url || !url.startsWith('http')) return alert("Bitte wähle zuerst oben einen Server aus.");
+      try {
+        await navigator.clipboard.writeText(url);
+        if (st) { st.textContent = "✅ Widget-URL kopiert! Jetzt in OBS Studio → Quellen → + → Browser einfügen (800×600)."; st.style.color = "#4ade80"; }
+      } catch (_) {
+        alert("Widget-URL: " + url);
+      }
+    }
+
+    async function resetObsWidgetToken() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      if (!confirm("Möchtest du wirklich eine neue geheime Widget-URL erzeugen? Die alte URL in OBS funktioniert danach nicht mehr.")) return;
+      const st = document.getElementById('obsWidgetBarStatus');
+      try {
+        const resp = await apiFetch('/api/obs-alerts/reset-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Zurücksetzen"));
+        const data = await resp.json();
+        if (data.obs_alerts) applyObsAlertsData(data.obs_alerts);
+        if (st) { st.textContent = "✅ Neue geheime Widget-URL erstellt – bitte in OBS aktualisieren!"; st.style.color = "#4ade80"; }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function uploadObsMedia(kind, inputEl) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      if (!guildId) { inputEl.value = ""; return alert("Bitte wähle zuerst oben einen Server aus."); }
+      const stId = kind === 'image' ? 'obsImageUploadStatus' : 'obsSoundUploadStatus';
+      const st = document.getElementById(stId);
+      if (st) { st.textContent = `Lade „${file.name}“ hoch...`; st.style.color = "#aaa"; }
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await apiFetch(`/api/obs-alerts/upload?guild_id=${encodeURIComponent(guildId)}&kind=${encodeURIComponent(kind)}`, {
+          method: 'POST',
+          body: fd
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Upload fehlgeschlagen"));
+        const data = await resp.json();
+        const targetId = kind === 'image' ? 'obsAlertImageUrl' : 'obsAlertSoundUrl';
+        if (document.getElementById(targetId)) document.getElementById(targetId).value = data.url || "";
+        syncObsFormToState();
+        if (kind === 'image') playObsLocalPreview(false);
+        if (st) { st.textContent = `✅ „${data.filename || file.name}“ hochgeladen! Vergiss unten nicht zu speichern.`; st.style.color = "#4ade80"; }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      } finally {
+        inputEl.value = "";
+      }
+    }
+
+    async function saveObsAlertsSettings() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('obsSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      syncObsFormToState();
+      if (st) { st.textContent = "Speichere..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/obs-alerts/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, alerts: obsAlertsState.alerts })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Speichern fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.obs_alerts) applyObsAlertsData(data.obs_alerts);
+        if (st) { st.textContent = "✅ Alert-Box Einstellungen gespeichert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function sendObsTestAlert() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('obsWidgetBarStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus.");
+      syncObsFormToState();
+      playObsLocalPreview(true);
+      try {
+        // Erst aktuelle Einstellungen speichern, damit OBS sofort den neuesten Stand anzeigt
+        await apiFetch('/api/obs-alerts/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, alerts: obsAlertsState.alerts })
+        });
+        const resp = await apiFetch('/api/obs-alerts/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, alert_type: activeObsAlertType })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
+        const data = await resp.json();
+        if (st) {
+          if (data.sent_clients > 0) {
+            st.textContent = `🚀 Test-Alert live an ${data.sent_clients} verbundene OBS-Browser-Quelle(n) gesendet!`;
+            st.style.color = "#4ade80";
+          } else {
+            st.textContent = "ℹ️ Vorschau hier abgespielt – füge oben die Widget-URL in OBS als Browser-Quelle hinzu, dann erscheint der Test auch direkt in OBS!";
+            st.style.color = "#fbbf24";
+          }
+        }
       } catch (e) {
         if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
       }
@@ -8450,6 +9074,9 @@
           renderBadWords();
           if (data.config.twitch_chatbot) {
             applyTwitchChatbotData(data.config.twitch_chatbot);
+          }
+          if (data.config.obs_alerts) {
+            applyObsAlertsData(data.config.obs_alerts);
           }
           updateAllSidebarDots();
           loadLeaderboard();

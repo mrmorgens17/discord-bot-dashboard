@@ -9,6 +9,7 @@ import time
 import shutil
 import socket
 import hashlib
+import secrets
 import random
 import asyncio
 import ipaddress
@@ -33,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.22.0"
+BOT_VERSION = "2.23.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -497,8 +498,128 @@ def default_guild_config():
             "allow_google": True,
             "allow_weather": True,
         },
+        "obs_alerts": default_obs_alerts_config(),
         "twitch_chatbot": default_twitch_chatbot_config(),
     }
+
+
+def default_obs_alerts_config():
+    return {
+        "widget_token": "",
+        "alerts": {
+            "follow": {
+                "enabled": True,
+                "layout": "image_top",
+                "image_url": "",
+                "image_size": 50,
+                "message_template": "{name} folgt rein !",
+                "duration": 5,
+                "text_delay": 0,
+                "sound_url": "",
+                "sound_volume": 50,
+                "enter_anim": "fadeIn",
+                "exit_anim": "fadeOut",
+                "text_anim": "tada",
+                "highlight_color": "#9146FF",
+                "text_color": "#FFFFFF",
+                "font_size": 34,
+            },
+            "sub": {
+                "enabled": True,
+                "layout": "image_top",
+                "image_url": "",
+                "image_size": 50,
+                "message_template": "{name} hat abonniert! ({months} Mon.)",
+                "duration": 6,
+                "text_delay": 0,
+                "sound_url": "",
+                "sound_volume": 55,
+                "enter_anim": "bounceIn",
+                "exit_anim": "fadeOut",
+                "text_anim": "tada",
+                "highlight_color": "#4ADE80",
+                "text_color": "#FFFFFF",
+                "font_size": 34,
+            },
+            "subgift": {
+                "enabled": True,
+                "layout": "image_top",
+                "image_url": "",
+                "image_size": 50,
+                "message_template": "{name} verschenkt {amount} Abo(s)!",
+                "duration": 6,
+                "text_delay": 0,
+                "sound_url": "",
+                "sound_volume": 55,
+                "enter_anim": "zoomIn",
+                "exit_anim": "fadeOut",
+                "text_anim": "bounce",
+                "highlight_color": "#F472B6",
+                "text_color": "#FFFFFF",
+                "font_size": 34,
+            },
+            "raid": {
+                "enabled": True,
+                "layout": "image_top",
+                "image_url": "",
+                "image_size": 55,
+                "message_template": "{name} raidet mit {viewers} Zuschauern!",
+                "duration": 7,
+                "text_delay": 0,
+                "sound_url": "",
+                "sound_volume": 60,
+                "enter_anim": "slideInDown",
+                "exit_anim": "fadeOut",
+                "text_anim": "tada",
+                "highlight_color": "#FB923C",
+                "text_color": "#FFFFFF",
+                "font_size": 34,
+            },
+            "cheer": {
+                "enabled": True,
+                "layout": "image_top",
+                "image_url": "",
+                "image_size": 50,
+                "message_template": "{name} spendet {bits} Bits!",
+                "duration": 6,
+                "text_delay": 0,
+                "sound_url": "",
+                "sound_volume": 55,
+                "enter_anim": "bounceIn",
+                "exit_anim": "fadeOut",
+                "text_anim": "pulse",
+                "highlight_color": "#38BDF8",
+                "text_color": "#FFFFFF",
+                "font_size": 34,
+            },
+        },
+    }
+
+
+def get_guild_obs_alerts_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_obs_alerts_config()
+    raw = g_cfg.get("obs_alerts")
+    merged = {
+        "widget_token": "",
+        "alerts": {k: dict(v) for k, v in defaults["alerts"].items()},
+    }
+    if isinstance(raw, dict):
+        merged["widget_token"] = str(raw.get("widget_token") or "").strip()
+        raw_alerts = raw.get("alerts")
+        if isinstance(raw_alerts, dict):
+            for k, def_a in defaults["alerts"].items():
+                if isinstance(raw_alerts.get(k), dict):
+                    merged["alerts"][k].update(raw_alerts[k])
+    return merged
+
+
+async def ensure_guild_obs_widget_token(guild_id):
+    cfg = get_guild_obs_alerts_config(guild_id)
+    if not cfg.get("widget_token"):
+        cfg["widget_token"] = secrets.token_urlsafe(24)
+        await save_guild_section(guild_id, "obs_alerts", cfg)
+    return cfg
 
 
 def default_twitch_chatbot_config():
@@ -4068,7 +4189,7 @@ BOT_AI_SYSTEM_PROMPT = (
     "- Musik-Bot: /play <Link oder Suchbegriff> (YouTube & SoundCloud), /skip, /pause, /resume, /queue, /volume, /stop. Nutzer muss im Sprachkanal sein.\n"
     "- Ticketsystem: Im Dashboard unter 'Ticketsystem' Kanal, Titel, Text und bis zu 15 Support-/Team-Rollen wählen -> 'Ticket-Panel in Discord posten'. Supporter können Tickets mit 'Ticket übernehmen' claimen.\n"
     "- Social Alerts (11 Plattformen): Twitch (nur 1x pro Streamstart), YouTube, Bluesky, Reddit, Kick, Podcast, RSS, Spiel-Updates & Gratis-Spiele (0 € Aktionen von Epic/Steam, auch /freegames).\n"
-    "- Twitch Chatbot (eigene Seitenleiste mit 9 Unterseiten): 1-Klick 'Mit Twitch verbinden', Chat-Befehle-Tabelle (An/Aus-Schalter, Global-/User-Cooldown, Inline-Editor, $(user)/{user}), Module (Chat-Benachrichtigungen für Follow/Sub/Resub/Gift/Raid/Bits, Uptime, Shoutout, 8-Ball, Würfel, Lurk, Followage, Watchtime im Format 3d 4h 34min inkl. StreamElements-Import), Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
+    "- Twitch Chatbot (eigene Seitenleiste mit 9 Unterseiten): 1-Klick 'Mit Twitch verbinden', OBS Alert Box / Warnfeld (eigene OBS Browser-Quelle-URL für Follow-, Sub-, Gift-, Raid- & Bits-Alerts im Stream inkl. eigenem GIF/Bild, MP3-Sound, Layout, Animationen & Live-Vorschau), Chat-Befehle-Tabelle (An/Aus-Schalter, Global-/User-Cooldown, Inline-Editor, $(user)/{user}), Module (Chat-Benachrichtigungen für Follow/Sub/Resub/Gift/Raid/Bits, Uptime, Shoutout, 8-Ball, Würfel, Lurk, Followage, Watchtime im Format 3d 4h 34min inkl. StreamElements-Import), Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
     "- Community & Moderation: Willkommen/Abschied + Auto-Rolle, Reaktionsrollen (WICHTIG: Bot-Rolle muss in Discord-Einstellungen über den zu vergebenden Rollen stehen!), Auto-Mod, Honeypot-Spamschutz, Warnsystem (/warn, /warnings, /clearwarns), Server-Log / Moderations-Protokoll (loggt Banns, Kicks, Voice-Disconnects, gelöschte/bearbeitete Nachrichten & Timeouts in einen frei wählbaren Kanal), Level & Bestenliste (/rank, /leaderboard), Mitglied der Woche (/mitglied-der-woche), Vorschlagsbox (/vorschlag, /vorschlag-status), Einladungs-Tracker (/invites), Giveaways, Erinnerungen (/remind), AFK (/afk).\n"
     "- Kanäle: Server Stats / Statistikkanäle (# members-112 via Dashboard oder /serverstats-setup), Temporäre Sprachkanäle (Join-to-Create Temp-Voice).\n"
     "- Hilfsprogramme: Emojis von Discord/7TV/BetterTTV kopieren & hochladen (/steal, /7tv oder im Dashboard unter 'Emojis'), Kanal sperren/entsperren (/lock, /unlock oder Dashboard), Nachrichten löschen (/clear 1-100), Google-Suche (/google), Live-Wetter (/wetter), Automatische Spotify-Rolle (im Tab 'Hilfsprogramme', benötigt Presence Intent im Discord Developer Portal).\n"
@@ -4112,6 +4233,19 @@ BOT_AI_KB = [
             "🎭 **Reaktionsrollen & Rollen-Probleme lösen:**\n"
             "• Öffne **Reaktionsrollen**, wähle Kanal, Nachrichten-ID, Emoji & Rolle und speichere.\n"
             "• **Falls eine Rolle nicht vergeben wird:** Öffne in Discord deine *Servereinstellungen → Rollen* und **ziehe die Rolle des Bots über die Rolle**, die er vergeben soll! Discord erlaubt Bots nur Rollen unterhalb ihrer eigenen Position zu vergeben."
+        ),
+    },
+    {
+        "tab": "tc-obsalerts",
+        "tab_label": "OBS Alert Box (Warnfeld)",
+        "keywords": ["obs", "alert", "warnfeld", "stream alert", "browser-quelle", "browserquelle", "overlay", "gif", "sound", "folgt rein", "follow alert"],
+        "answer": (
+            "🎬 **OBS Alert Box (Warnfeld) für Follow-, Sub-, Gift-, Raid- & Bits-Alerts einrichten:**\n"
+            "1. Öffne links **Twitch Chatbot → OBS Alert Box (Warnfeld)**.\n"
+            "2. Wähle oben **Folgen** (oder Abo/Gift/Raid/Bits), lade dein eigenes **GIF/Bild** & **MP3-Sound** hoch und passe Text (`{name} folgt rein !`), Dauer & Animationen an.\n"
+            "3. Kopiere oben deine geheime **Widget-URL** und füge sie in **OBS Studio** über *Quellen → + → Browser* ein (z. B. 800×600).\n"
+            "4. Klicke auf **🧪 Test in OBS senden**, um den Alert sofort live im Stream-Vorschaufenster zu sehen!\n"
+            "*(Tipp: Verbinde unter Twitch Chatbot → Einstellungen deinen Twitch-Kanal, damit echte Follower automatisch ausgelöst werden.)*"
         ),
     },
     {
@@ -5179,10 +5313,10 @@ class TwitchChatbotWorker:
         return None, "konnte nicht abgerufen werden (bitte einmal neu mit Twitch verbinden)"
 
     async def _follower_alert_loop(self):
-        """Prüft alle 25 Sek. per Twitch Helix API auf neue Follower und postet Follow-Benachrichtigungen im Chat."""
+        """Prüft alle 15 Sek. per Twitch Helix API auf neue Follower für Twitch-Chat-Alerts & OBS Alert Box."""
         while not self.stop_event.is_set():
             try:
-                await asyncio.wait_for(self.stop_event.wait(), timeout=25)
+                await asyncio.wait_for(self.stop_event.wait(), timeout=15)
                 return
             except asyncio.TimeoutError:
                 pass
@@ -5191,10 +5325,10 @@ class TwitchChatbotWorker:
                 continue
 
             cfg = get_guild_twitch_chatbot_config(self.guild_id)
-            if not cfg.get("modules", {}).get("chat_alerts", True):
-                continue
-            ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
-            if not ca_cfg.get("follow_enabled", True):
+            chat_follow_on = bool(cfg.get("modules", {}).get("chat_alerts", True) and (cfg.get("module_configs") or {}).get("chat_alerts", {}).get("follow_enabled", True))
+            obs_cfg = get_guild_obs_alerts_config(self.guild_id)
+            obs_follow_on = bool((obs_cfg.get("alerts") or {}).get("follow", {}).get("enabled", True))
+            if not chat_follow_on and not obs_follow_on:
                 continue
 
             headers, ids = await self._get_helix_headers_and_ids([self.channel])
@@ -5231,17 +5365,21 @@ class TwitchChatbotWorker:
                         if len(self._seen_follower_ids) > 500:
                             self._seen_follower_ids = set(list(self._seen_follower_ids)[-250:])
 
+                        ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
                         tpl = ca_cfg.get("follow_msg") or "💜 Danke für deinen Follow, @{user}! Willkommen im Stream!"
                         for f in new_ones[:5]:
                             fname = str(f.get("user_name") or f.get("user_login") or "Jemand").strip()
-                            msg = tpl.replace("{user}", fname).replace("{channel}", self.channel)
-                            await self.send_chat(msg)
-                            self._log(f"💜 Follow-Alert gesendet für {fname}")
+                            if chat_follow_on:
+                                msg = tpl.replace("{user}", fname).replace("{channel}", self.channel)
+                                await self.send_chat(msg)
+                            if obs_follow_on:
+                                await push_obs_alert(self.guild_id, "follow", {"name": fname})
+                            self._log(f"💜 Follow-Alert ausgelöst für {fname}")
             except Exception:
                 pass
 
     async def _handle_usernotice(self, raw_line: str):
-        """Reagiert live auf Twitch IRC USERNOTICE-Events (Abo, Resub, Geschenk-Abo, Community-Gift, Raid)."""
+        """Reagiert live auf Twitch IRC USERNOTICE-Events (Abo, Resub, Geschenk-Abo, Community-Gift, Raid) für Chat & OBS."""
         tags = {}
         rest = raw_line
         if rest.startswith("@"):
@@ -5253,44 +5391,53 @@ class TwitchChatbotWorker:
             return
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
-        if not cfg.get("modules", {}).get("chat_alerts", True):
-            return
+        chat_alerts_on = bool(cfg.get("modules", {}).get("chat_alerts", True))
         ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
 
         user_disp = str(tags.get("display-name") or tags.get("login") or "Jemand").strip()
         user_low = str(tags.get("login") or user_disp).strip().lower()
         now = time.time()
 
-        if msg_id == "sub" and ca_cfg.get("sub_enabled", True):
-            tpl = ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!"
-            await self.send_chat(tpl.replace("{user}", user_disp).replace("{channel}", self.channel))
-            self._log(f"🌟 Sub-Alert gesendet für {user_disp}")
-        elif msg_id == "resub" and ca_cfg.get("resub_enabled", True):
+        if msg_id == "sub":
+            if chat_alerts_on and ca_cfg.get("sub_enabled", True):
+                tpl = ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!"
+                await self.send_chat(tpl.replace("{user}", user_disp).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "sub", {"name": user_disp, "months": "1"})
+            self._log(f"🌟 Sub-Alert ausgelöst für {user_disp}")
+        elif msg_id == "resub":
             months = str(tags.get("msg-param-cumulative-months") or tags.get("msg-param-months") or "1")
-            tpl = ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!"
-            await self.send_chat(tpl.replace("{user}", user_disp).replace("{months}", months).replace("{channel}", self.channel))
+            if chat_alerts_on and ca_cfg.get("resub_enabled", True):
+                tpl = ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!"
+                await self.send_chat(tpl.replace("{user}", user_disp).replace("{months}", months).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "sub", {"name": user_disp, "months": months})
             self._log(f"🔥 Resub-Alert ({months} Mon.) für {user_disp}")
-        elif msg_id == "submysterygift" and ca_cfg.get("community_gift_enabled", True):
+        elif msg_id == "submysterygift":
             amount = max(1, parse_int(tags.get("msg-param-mass-gift-count")) or 1)
             self._recent_mass_gifts[user_low] = (now + 12, amount)
-            tpl = ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!"
-            await self.send_chat(tpl.replace("{user}", user_disp).replace("{amount}", str(amount)).replace("{channel}", self.channel))
+            if chat_alerts_on and ca_cfg.get("community_gift_enabled", True):
+                tpl = ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!"
+                await self.send_chat(tpl.replace("{user}", user_disp).replace("{amount}", str(amount)).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "subgift", {"name": user_disp, "amount": str(amount), "recipient": "die Community"})
             self._log(f"🎁 Community-Gift-Alert ({amount}x) für {user_disp}")
-        elif msg_id in ("subgift", "anonsubgift") and ca_cfg.get("subgift_enabled", True):
+        elif msg_id in ("subgift", "anonsubgift"):
             mg = self._recent_mass_gifts.get(user_low)
             if mg and now < mg[0] and mg[1] > 0:
                 self._recent_mass_gifts[user_low] = (mg[0], mg[1] - 1)
                 return
             recipient = str(tags.get("msg-param-recipient-display-name") or tags.get("msg-param-recipient-user-name") or "jemanden").strip()
             gifter = "Ein anonymer Zuschauer" if msg_id == "anonsubgift" else user_disp
-            tpl = ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!"
-            await self.send_chat(tpl.replace("{user}", gifter).replace("{recipient}", recipient).replace("{channel}", self.channel))
+            if chat_alerts_on and ca_cfg.get("subgift_enabled", True):
+                tpl = ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!"
+                await self.send_chat(tpl.replace("{user}", gifter).replace("{recipient}", recipient).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "subgift", {"name": gifter, "amount": "1", "recipient": recipient})
             self._log(f"🎁 Gift-Sub-Alert: {gifter} → {recipient}")
-        elif msg_id == "raid" and ca_cfg.get("raid_enabled", True):
+        elif msg_id == "raid":
             raider = str(tags.get("msg-param-displayName") or user_disp).strip()
             viewers = str(tags.get("msg-param-viewerCount") or "1")
-            tpl = ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!"
-            await self.send_chat(tpl.replace("{user}", raider).replace("{viewers}", viewers).replace("{channel}", self.channel))
+            if chat_alerts_on and ca_cfg.get("raid_enabled", True):
+                tpl = ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!"
+                await self.send_chat(tpl.replace("{user}", raider).replace("{viewers}", viewers).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "raid", {"name": raider, "viewers": viewers})
             self._log(f"🚨 Raid-Alert: {raider} ({viewers} Zuschauer)")
 
     async def _render_twitch_template(self, template: str, display_name: str, touser: str, args_text: str) -> str:
@@ -5508,15 +5655,17 @@ class TwitchChatbotWorker:
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
         prefix = str(cfg.get("prefix") or "!")
 
-        # 0) Bits/Cheer Chat-Benachrichtigung
+        # 0) Bits/Cheer Chat-Benachrichtigung + OBS Alert Box
         cheer_bits = parse_int(tags.get("bits"))
-        if cheer_bits and cheer_bits > 0 and cfg.get("modules", {}).get("chat_alerts", True):
-            ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
-            min_bits = max(1, parse_int(ca_cfg.get("cheer_min_bits", 1)) or 1)
-            if ca_cfg.get("cheer_enabled", True) and cheer_bits >= min_bits:
-                c_tpl = ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!"
-                await self.send_chat(c_tpl.replace("{user}", display_name).replace("{bits}", str(cheer_bits)).replace("{channel}", self.channel))
-                self._log(f"💎 Bits-Alert ({cheer_bits} Bits) für {display_name}")
+        if cheer_bits and cheer_bits > 0:
+            if cfg.get("modules", {}).get("chat_alerts", True):
+                ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
+                min_bits = max(1, parse_int(ca_cfg.get("cheer_min_bits", 1)) or 1)
+                if ca_cfg.get("cheer_enabled", True) and cheer_bits >= min_bits:
+                    c_tpl = ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!"
+                    await self.send_chat(c_tpl.replace("{user}", display_name).replace("{bits}", str(cheer_bits)).replace("{channel}", self.channel))
+            await push_obs_alert(self.guild_id, "cheer", {"name": display_name, "bits": str(cheer_bits)})
+            self._log(f"💎 Bits-Alert ({cheer_bits} Bits) für {display_name}")
 
         # 1) Verbotene Wörter (Broadcaster & Mods ausgenommen)
         if user_level < 2:
@@ -7408,6 +7557,7 @@ async def handle_guild_data(request):
         "scheduled_messages": g_cfg.get("scheduled_messages", []),
         "afk_settings": g_cfg.get("afk_settings", {"enabled": True}),
         "utilities": get_guild_utilities_config(guild.id),
+        "obs_alerts": await _get_obs_alerts_for_client(guild.id),
         "twitch_chatbot": sanitize_twitch_chatbot_for_client(guild.id),
     }
 
@@ -9337,6 +9487,486 @@ async def _log_timeout_event(before: discord.Member, after: discord.Member):
     await _send_audit_log_embed(guild, embed)
 
 
+# --- OBS ALERT BOX (WARNFELD FÜR OBS BROWSER-QUELLE: FOLLOW, SUB, GIFT, RAID, BITS) ---
+OBS_MEDIA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "obs_media")
+obs_alert_ws_clients = {}  # guild_id (int) -> set of aiohttp.web.WebSocketResponse
+
+
+async def _get_obs_alerts_for_client(guild_id: int):
+    cfg = await ensure_guild_obs_widget_token(guild_id)
+    out = dict(cfg)
+    out["connected_clients"] = len(obs_alert_ws_clients.get(int(guild_id), set()))
+    return out
+
+
+def _find_guild_id_by_obs_token(token: str):
+    tok = str(token or "").strip()
+    if not tok:
+        return None
+    guilds_cfg = get_config().get("guilds", {})
+    if not isinstance(guilds_cfg, dict):
+        return None
+    for gid_str, g_cfg in guilds_cfg.items():
+        if not isinstance(g_cfg, dict):
+            continue
+        obs = g_cfg.get("obs_alerts")
+        if isinstance(obs, dict) and hmac.compare_digest(str(obs.get("widget_token") or ""), tok):
+            return parse_int(gid_str)
+    return None
+
+
+async def push_obs_alert(guild_id: int, alert_type: str, values: dict, is_test: bool = False):
+    gid = parse_int(guild_id)
+    if not gid:
+        return 0
+    obs_cfg = get_guild_obs_alerts_config(gid)
+    a_cfg = (obs_cfg.get("alerts") or {}).get(alert_type)
+    if not isinstance(a_cfg, dict):
+        return 0
+    if not is_test and not a_cfg.get("enabled", True):
+        return 0
+
+    clients = list(obs_alert_ws_clients.get(gid, set()))
+    if not clients:
+        return 0
+
+    payload = {
+        "type": "alert",
+        "alert_type": alert_type,
+        "values": values or {},
+        "config": a_cfg,
+        "is_test": bool(is_test),
+        "ts": int(time.time() * 1000),
+    }
+    sent = 0
+    dead = []
+    for ws in clients:
+        try:
+            if ws.closed:
+                dead.append(ws)
+                continue
+            await ws.send_json(payload)
+            sent += 1
+        except Exception:
+            dead.append(ws)
+    if dead:
+        ws_set = obs_alert_ws_clients.get(gid)
+        if ws_set:
+            for ws in dead:
+                ws_set.discard(ws)
+    return sent
+
+
+OBS_ALERTBOX_HTML = """<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morgens Bot – OBS Alert Box</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  #stage {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .alert-card {
+    display: flex; align-items: center; justify-content: center;
+    gap: 18px; text-align: center;
+    max-width: 92vw;
+    opacity: 0;
+  }
+  .alert-card.layout-image_top { flex-direction: column; }
+  .alert-card.layout-image_left { flex-direction: row; text-align: left; }
+  .alert-card.layout-text_overlay { position: relative; flex-direction: column; }
+  .alert-card.layout-text_overlay .alert-text {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    width: 92%; text-align: center;
+    background: rgba(0,0,0,0.55); padding: 8px 14px; border-radius: 10px;
+  }
+  .alert-media {
+    max-width: 100%; height: auto; object-fit: contain;
+    border-radius: 12px;
+    filter: drop-shadow(0 8px 24px rgba(0,0,0,0.55));
+  }
+  .alert-default-badge {
+    width: 130px; height: 130px; border-radius: 26px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 64px;
+    background: radial-gradient(circle at 30% 30%, rgba(145,70,255,0.9), rgba(88,101,242,0.85));
+    box-shadow: 0 12px 35px rgba(145,70,255,0.55);
+  }
+  .alert-text {
+    font-weight: 800; line-height: 1.25;
+    text-shadow: 0 3px 12px rgba(0,0,0,0.9), 0 1px 3px rgba(0,0,0,0.95);
+    opacity: 0; transition: opacity 0.3s ease;
+  }
+  .alert-text.shown { opacity: 1; }
+  .hl { font-weight: 900; display: inline-block; }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes zoomIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+  @keyframes zoomOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.6); } }
+  @keyframes slideInDown { from { opacity: 0; transform: translateY(-60px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideInUp { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideOutUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-60px); } }
+  @keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.3); }
+    50% { opacity: 1; transform: scale(1.08); }
+    70% { transform: scale(0.95); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes tada {
+    0%, 100% { transform: scale(1) rotate(0deg); }
+    15%, 25% { transform: scale(0.95) rotate(-3deg); }
+    35%, 55%, 75% { transform: scale(1.08) rotate(3deg); }
+    45%, 65% { transform: scale(1.08) rotate(-3deg); }
+  }
+  @keyframes bounceTxt {
+    0%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-10px); }
+    65% { transform: translateY(-4px); }
+  }
+  @keyframes pulseTxt {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  @keyframes wiggleTxt {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-4deg); }
+    75% { transform: rotate(4deg); }
+  }
+  .anim-tada { animation: tada 1.1s ease infinite; }
+  .anim-bounce { animation: bounceTxt 0.9s ease infinite; }
+  .anim-pulse { animation: pulseTxt 1.2s ease infinite; }
+  .anim-wiggle { animation: wiggleTxt 0.6s ease infinite; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+  const TOKEN = __TOKEN_JSON__;
+  const EMOJIS = { follow: "💜", sub: "🌟", subgift: "🎁", raid: "🚨", cheer: "💎" };
+  const queue = [];
+  let playing = false;
+
+  function esc(s) {
+    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  function renderTemplate(tpl, vals, hlColor, txtAnim) {
+    const cls = (txtAnim && txtAnim !== "none") ? `hl anim-${txtAnim}` : "hl";
+    const span = (v) => `<span class="${cls}" style="color:${esc(hlColor || '#9146FF')}">${esc(v)}</span>`;
+    let out = esc(tpl || "{name} folgt rein !");
+    out = out.replace(/\\{name\\}|\\{user\\}/gi, span(vals.name || "Zuschauer"));
+    out = out.replace(/\\{amount\\}/gi, span(vals.amount || "1"));
+    out = out.replace(/\\{months\\}/gi, span(vals.months || "1"));
+    out = out.replace(/\\{viewers\\}/gi, span(vals.viewers || "10"));
+    out = out.replace(/\\{bits\\}/gi, span(vals.bits || "100"));
+    out = out.replace(/\\{recipient\\}/gi, span(vals.recipient || "Community"));
+    return out;
+  }
+
+  async function processQueue() {
+    if (playing || !queue.length) return;
+    playing = true;
+    const item = queue.shift();
+    const cfg = item.config || {};
+    const vals = item.values || {};
+    const stage = document.getElementById("stage");
+    stage.innerHTML = "";
+
+    const card = document.createElement("div");
+    const layout = ["image_top","image_left","text_overlay"].includes(cfg.layout) ? cfg.layout : "image_top";
+    card.className = `alert-card layout-${layout}`;
+
+    const imgSize = Math.max(20, Math.min(100, Number(cfg.image_size || 50)));
+    const maxPx = Math.round(imgSize * 4.5);
+
+    if (cfg.image_url) {
+      const img = document.createElement("img");
+      img.className = "alert-media";
+      img.src = cfg.image_url;
+      img.style.maxHeight = maxPx + "px";
+      img.style.maxWidth = maxPx + "px";
+      card.appendChild(img);
+    } else {
+      const badge = document.createElement("div");
+      badge.className = "alert-default-badge";
+      badge.textContent = EMOJIS[item.alert_type] || "💜";
+      card.appendChild(badge);
+    }
+
+    const txt = document.createElement("div");
+    txt.className = "alert-text";
+    txt.style.color = cfg.text_color || "#FFFFFF";
+    txt.style.fontSize = Math.max(18, Math.min(72, Number(cfg.font_size || 34))) + "px";
+    txt.innerHTML = renderTemplate(cfg.message_template, vals, cfg.highlight_color, cfg.text_anim);
+    card.appendChild(txt);
+    stage.appendChild(card);
+
+    const enterAnim = cfg.enter_anim || "fadeIn";
+    const exitAnim = cfg.exit_anim || "fadeOut";
+    card.style.animation = `${enterAnim} 0.55s ease forwards`;
+
+    const delayMs = Math.max(0, Math.min(5, Number(cfg.text_delay || 0))) * 1000;
+    setTimeout(() => txt.classList.add("shown"), delayMs);
+
+    let audio = null;
+    if (cfg.sound_url) {
+      try {
+        audio = new Audio(cfg.sound_url);
+        audio.volume = Math.max(0, Math.min(1, Number(cfg.sound_volume ?? 50) / 100));
+        audio.play().catch(() => {});
+      } catch (_) {}
+    }
+
+    const durMs = Math.max(2, Math.min(20, Number(cfg.duration || 5))) * 1000;
+    await new Promise(r => setTimeout(r, durMs));
+
+    card.style.animation = `${exitAnim} 0.5s ease forwards`;
+    await new Promise(r => setTimeout(r, 550));
+    if (audio) { try { audio.pause(); } catch (_) {} }
+    stage.innerHTML = "";
+    playing = false;
+    setTimeout(processQueue, 250);
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/obs/alertbox/${encodeURIComponent(TOKEN)}/ws`);
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg && msg.type === "alert") {
+          queue.push(msg);
+          processQueue();
+        }
+      } catch (_) {}
+    };
+    ws.onclose = () => setTimeout(connectWs, 3000);
+    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+  }
+  connectWs();
+</script>
+</body>
+</html>"""
+
+
+async def handle_obs_alertbox_page(request):
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_token(token)
+    if not gid:
+        return web.Response(text="Ungültige oder abgelaufene OBS Widget-URL.", status=404, content_type="text/plain", charset="utf-8")
+    page = OBS_ALERTBOX_HTML.replace("__TOKEN_JSON__", json.dumps(token))
+    return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
+
+
+async def handle_obs_alertbox_ws(request):
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_token(token)
+    if not gid:
+        return web.Response(status=404, text="Invalid token")
+
+    ws = web.WebSocketResponse(heartbeat=25)
+    await ws.prepare(request)
+    obs_alert_ws_clients.setdefault(gid, set()).add(ws)
+    try:
+        await ws.send_json({"type": "hello", "connected": True})
+        async for msg in ws:
+            if msg.type == aiohttp.WSMsgType.TEXT and msg.data == "ping":
+                await ws.send_str("pong")
+            elif msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSE):
+                break
+    finally:
+        ws_set = obs_alert_ws_clients.get(gid)
+        if ws_set:
+            ws_set.discard(ws)
+    return ws
+
+
+async def handle_obs_media_serve(request):
+    gid = parse_int(request.match_info.get("guild_id"))
+    fname = str(request.match_info.get("filename") or "").strip()
+    if not gid or not re.fullmatch(r"[a-zA-Z0-9_-]{6,64}\.(gif|png|jpg|jpeg|webp|mp3|wav|ogg)", fname, re.IGNORECASE):
+        return web.Response(status=404, text="Not Found")
+    fpath = os.path.join(OBS_MEDIA_DIR, str(gid), fname)
+    if not os.path.isfile(fpath):
+        return web.Response(status=404, text="Not Found")
+    ext = fname.rsplit(".", 1)[-1].lower()
+    mime_map = {
+        "gif": "image/gif",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+        "mp3": "audio/mpeg",
+        "wav": "audio/wav",
+        "ogg": "audio/ogg",
+    }
+    try:
+        with open(fpath, "rb") as f:
+            raw = f.read()
+        return web.Response(body=raw, content_type=mime_map.get(ext, "application/octet-stream"), headers={"Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*"})
+    except Exception:
+        return web.Response(status=500, text="Read Error")
+
+
+async def handle_save_obs_alerts(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cur = await ensure_guild_obs_widget_token(guild.id)
+    defaults = default_obs_alerts_config()["alerts"]
+    in_alerts = data.get("alerts") if isinstance(data.get("alerts"), dict) else {}
+
+    valid_layouts = ("image_top", "image_left", "text_overlay")
+    valid_enter = ("fadeIn", "bounceIn", "zoomIn", "slideInDown", "slideInUp")
+    valid_exit = ("fadeOut", "zoomOut", "slideOutUp")
+    valid_txt = ("tada", "bounce", "pulse", "wiggle", "none")
+
+    cleaned = {}
+    for k, def_a in defaults.items():
+        src = in_alerts.get(k) if isinstance(in_alerts.get(k), dict) else cur["alerts"].get(k, def_a)
+        layout = str(src.get("layout") or def_a["layout"])
+        enter = str(src.get("enter_anim") or def_a["enter_anim"])
+        ex = str(src.get("exit_anim") or def_a["exit_anim"])
+        tanim = str(src.get("text_anim") or def_a["text_anim"])
+        cleaned[k] = {
+            "enabled": bool(src.get("enabled", True)),
+            "layout": layout if layout in valid_layouts else "image_top",
+            "image_url": str(src.get("image_url") or "").strip()[:500],
+            "image_size": max(20, min(100, parse_int(src.get("image_size", 50)) or 50)),
+            "message_template": str(src.get("message_template") or def_a["message_template"]).strip()[:200],
+            "duration": max(2, min(20, parse_int(src.get("duration", 5)) or 5)),
+            "text_delay": max(0, min(5, parse_int(src.get("text_delay", 0)) or 0)),
+            "sound_url": str(src.get("sound_url") or "").strip()[:500],
+            "sound_volume": max(0, min(100, parse_int(src.get("sound_volume", 50)) if parse_int(src.get("sound_volume", 50)) is not None else 50)),
+            "enter_anim": enter if enter in valid_enter else "fadeIn",
+            "exit_anim": ex if ex in valid_exit else "fadeOut",
+            "text_anim": tanim if tanim in valid_txt else "tada",
+            "highlight_color": str(src.get("highlight_color") or def_a["highlight_color"]).strip()[:16],
+            "text_color": str(src.get("text_color") or def_a["text_color"]).strip()[:16],
+            "font_size": max(18, min(64, parse_int(src.get("font_size", 34)) or 34)),
+        }
+
+    cur["alerts"] = cleaned
+    if not await save_guild_section(guild.id, "obs_alerts", cur):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    return json_response({"success": True, "obs_alerts": await _get_obs_alerts_for_client(guild.id)})
+
+
+async def handle_test_obs_alert(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    alert_type = str(data.get("alert_type") or "follow").strip().lower()
+    if alert_type not in ("follow", "sub", "subgift", "raid", "cheer"):
+        alert_type = "follow"
+    samples = {
+        "follow": {"name": "TestFollower"},
+        "sub": {"name": "TestSubscriber", "months": "6"},
+        "subgift": {"name": "EhrenGifter", "amount": "5", "recipient": "die Community"},
+        "raid": {"name": "RaidStreamer", "viewers": "85"},
+        "cheer": {"name": "BitsSpender", "bits": "500"},
+    }
+    sent = await push_obs_alert(guild.id, alert_type, samples[alert_type], is_test=True)
+    return json_response({"success": True, "sent_clients": sent})
+
+
+async def handle_reset_obs_token(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+    cur = get_guild_obs_alerts_config(guild.id)
+    cur["widget_token"] = secrets.token_urlsafe(24)
+    await save_guild_section(guild.id, "obs_alerts", cur)
+    return json_response({"success": True, "obs_alerts": await _get_obs_alerts_for_client(guild.id)})
+
+
+async def handle_upload_obs_media(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    guild_id_str = str(request.query.get("guild_id") or "").strip()
+    media_kind = str(request.query.get("kind") or "image").strip().lower()
+    if not guild_id_str or not parse_int(guild_id_str):
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+    auth_err = await verify_guild_access(request, guild_id_str)
+    if auth_err:
+        return auth_err
+
+    allowed_exts = ("gif", "png", "jpg", "jpeg", "webp") if media_kind == "image" else ("mp3", "wav", "ogg")
+    max_size = 5 * 1024 * 1024 if media_kind == "image" else 4 * 1024 * 1024
+
+    try:
+        reader = await request.multipart()
+        field = None
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.name == "file":
+                field = part
+                break
+        if field is None:
+            return json_response({"error": "Keine Datei empfangen."}, status=400)
+
+        orig_name = str(field.filename or "file").strip()
+        ext = orig_name.rsplit(".", 1)[-1].lower() if "." in orig_name else ""
+        if ext not in allowed_exts:
+            return json_response({"error": f"Nicht erlaubtes Dateiformat (.{ext}). Erlaubt: {', '.join(allowed_exts)}"}, status=400)
+
+        chunks = []
+        total = 0
+        while True:
+            chunk = await field.read_chunk(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_size:
+                return json_response({"error": f"Datei zu groß (maximal {max_size // (1024 * 1024)} MB)."}, status=400)
+            chunks.append(chunk)
+        raw_bytes = b"".join(chunks)
+        if not raw_bytes:
+            return json_response({"error": "Leere Datei."}, status=400)
+
+        gdir = os.path.join(OBS_MEDIA_DIR, str(parse_int(guild_id_str)))
+        os.makedirs(gdir, exist_ok=True)
+        fname = f"{media_kind}_{secrets.token_hex(8)}.{ext}"
+        fpath = os.path.join(gdir, fname)
+        with open(fpath, "wb") as f:
+            f.write(raw_bytes)
+
+        rel_url = f"/obs-media/{parse_int(guild_id_str)}/{fname}"
+        return json_response({"success": True, "url": rel_url, "filename": orig_name})
+    except Exception as e:
+        return json_response({"error": f"Upload fehlgeschlagen: {e}"}, status=500)
+
+
 async def handle_save_audit_log(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -9766,6 +10396,19 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/import-se", handle_twitch_chatbot_import_se)
     app.router.add_route("POST", "/api/twitch-chatbot/test-alert", handle_twitch_chatbot_test_alert)
     app.router.add_route("OPTIONS", "/api/twitch-chatbot/test-alert", handle_twitch_chatbot_test_alert)
+
+    # OBS Alert Box (Warnfeld für OBS Browser-Quelle)
+    app.router.add_route("GET", "/obs/alertbox/{token}", handle_obs_alertbox_page)
+    app.router.add_route("GET", "/obs/alertbox/{token}/ws", handle_obs_alertbox_ws)
+    app.router.add_route("GET", "/obs-media/{guild_id}/{filename}", handle_obs_media_serve)
+    app.router.add_route("POST", "/api/obs-alerts/save", handle_save_obs_alerts)
+    app.router.add_route("OPTIONS", "/api/obs-alerts/save", handle_save_obs_alerts)
+    app.router.add_route("POST", "/api/obs-alerts/test", handle_test_obs_alert)
+    app.router.add_route("OPTIONS", "/api/obs-alerts/test", handle_test_obs_alert)
+    app.router.add_route("POST", "/api/obs-alerts/reset-token", handle_reset_obs_token)
+    app.router.add_route("OPTIONS", "/api/obs-alerts/reset-token", handle_reset_obs_token)
+    app.router.add_route("POST", "/api/obs-alerts/upload", handle_upload_obs_media)
+    app.router.add_route("OPTIONS", "/api/obs-alerts/upload", handle_upload_obs_media)
 
     # Panel- & Interaktions-Routen
     app.router.add_route("POST", "/api/tickets/post-panel", handle_post_ticket_panel)
