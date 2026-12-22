@@ -33,14 +33,14 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.21.0"
+BOT_VERSION = "2.22.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
 AUTO_UPDATE_CHECK_MINUTES = 5
-# Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin, inkl. Emojis verwalten)
-BOT_INVITE_PERMISSIONS = 1410178739318
+# Gezielte Bot-Berechtigungen (Least Privilege statt Voll-Admin, inkl. Emojis & Audit-Log)
+BOT_INVITE_PERMISSIONS = 1410178739446
 DEFAULT_DASHBOARD_URL = "http://fi17.bot-hosting.cloud:25184/"
 SUPPORT_SERVER_URL = "https://discord.gg/M2EQRjjmaH"
 presence_step_index = 0
@@ -445,6 +445,18 @@ def default_guild_config():
             "log_channel_id": "",
             "auto_action": "none",
             "threshold": 3,
+        },
+        "audit_log": {
+            "enabled": False,
+            "channel_id": "",
+            "log_bans": True,
+            "log_kicks": True,
+            "log_voice_disconnect": True,
+            "log_all_voice_leaves": False,
+            "log_message_delete": True,
+            "log_message_edit": False,
+            "log_timeouts": True,
+            "ignore_bots": True,
         },
         "suggestions": {
             "enabled": False,
@@ -4057,7 +4069,7 @@ BOT_AI_SYSTEM_PROMPT = (
     "- Ticketsystem: Im Dashboard unter 'Ticketsystem' Kanal, Titel, Text und bis zu 15 Support-/Team-Rollen wählen -> 'Ticket-Panel in Discord posten'. Supporter können Tickets mit 'Ticket übernehmen' claimen.\n"
     "- Social Alerts (11 Plattformen): Twitch (nur 1x pro Streamstart), YouTube, Bluesky, Reddit, Kick, Podcast, RSS, Spiel-Updates & Gratis-Spiele (0 € Aktionen von Epic/Steam, auch /freegames).\n"
     "- Twitch Chatbot (eigene Seitenleiste mit 9 Unterseiten): 1-Klick 'Mit Twitch verbinden', Chat-Befehle-Tabelle (An/Aus-Schalter, Global-/User-Cooldown, Inline-Editor, $(user)/{user}), Module (Chat-Benachrichtigungen für Follow/Sub/Resub/Gift/Raid/Bits, Uptime, Shoutout, 8-Ball, Würfel, Lurk, Followage, Watchtime im Format 3d 4h 34min inkl. StreamElements-Import), Bibliothek, eigene Module, Timer, Zähler, Spamfilter, Wortfilter, Zitate.\n"
-    "- Community & Moderation: Willkommen/Abschied + Auto-Rolle, Reaktionsrollen (WICHTIG: Bot-Rolle muss in Discord-Einstellungen über den zu vergebenden Rollen stehen!), Auto-Mod, Honeypot-Spamschutz, Warnsystem (/warn, /warnings, /clearwarns), Level & Bestenliste (/rank, /leaderboard), Mitglied der Woche (/mitglied-der-woche), Vorschlagsbox (/vorschlag, /vorschlag-status), Einladungs-Tracker (/invites), Giveaways, Erinnerungen (/remind), AFK (/afk).\n"
+    "- Community & Moderation: Willkommen/Abschied + Auto-Rolle, Reaktionsrollen (WICHTIG: Bot-Rolle muss in Discord-Einstellungen über den zu vergebenden Rollen stehen!), Auto-Mod, Honeypot-Spamschutz, Warnsystem (/warn, /warnings, /clearwarns), Server-Log / Moderations-Protokoll (loggt Banns, Kicks, Voice-Disconnects, gelöschte/bearbeitete Nachrichten & Timeouts in einen frei wählbaren Kanal), Level & Bestenliste (/rank, /leaderboard), Mitglied der Woche (/mitglied-der-woche), Vorschlagsbox (/vorschlag, /vorschlag-status), Einladungs-Tracker (/invites), Giveaways, Erinnerungen (/remind), AFK (/afk).\n"
     "- Kanäle: Server Stats / Statistikkanäle (# members-112 via Dashboard oder /serverstats-setup), Temporäre Sprachkanäle (Join-to-Create Temp-Voice).\n"
     "- Hilfsprogramme: Emojis von Discord/7TV/BetterTTV kopieren & hochladen (/steal, /7tv oder im Dashboard unter 'Emojis'), Kanal sperren/entsperren (/lock, /unlock oder Dashboard), Nachrichten löschen (/clear 1-100), Google-Suche (/google), Live-Wetter (/wetter), Automatische Spotify-Rolle (im Tab 'Hilfsprogramme', benötigt Presence Intent im Discord Developer Portal).\n"
     "- Anpassung: 10 Sprachen, Zeitzone & Standard-Embed-Farbe unter 'Einstellungen'; Bot-Spitzname & Akzentfarbe unter 'Bot Personalizer'.\n"
@@ -4218,6 +4230,18 @@ BOT_AI_KB = [
             "🏆 **Level-System & Bestenliste:**\n"
             "• Aktiviere es unter **Ebenen (Level-System)**, lege XP pro Nachricht & automatische **Level-Rollen-Belohnungen** fest.\n"
             "• Befehle: `/rank` (eigenes Level), `/leaderboard` (Top 10) und `/mitglied-der-woche`."
+        ),
+    },
+    {
+        "tab": "auditlog",
+        "tab_label": "Server-Log (Protokoll)",
+        "keywords": ["log", "logs", "audit", "protokoll", "bann", "gebannt", "kick", "gekickt", "verbindung getrennt", "disconnect", "gelöscht", "nachricht gelöscht", "timeout"],
+        "answer": (
+            "📋 **Server-Log / Moderations-Protokoll einrichten:**\n"
+            "1. Öffne links **Server-Log (Protokoll)**.\n"
+            "2. Aktiviere den Schalter und wähle deinen gewünschten Log-Textkanal aus.\n"
+            "3. Wähle einzeln aus, was protokolliert werden soll: **Banns/Entbannungen**, **Kicks**, **Sprachverbindung getrennt (Voice-Disconnect)**, **Gelöschte & bearbeitete Nachrichten** sowie **Timeouts**.\n"
+            "*(Tipp: Gib dem Bot die Berechtigung „Audit-Log einsehen“, damit er auch genau anzeigt, welcher Moderator gekickt/gebannt/getrennt hat!)*"
         ),
     },
     {
@@ -7376,6 +7400,7 @@ async def handle_guild_data(request):
         "member_of_week": g_cfg.get("member_of_week", {}),
         "custom_commands": g_cfg.get("custom_commands", []),
         "warnings_config": g_cfg.get("warnings_config", {}),
+        "audit_log": get_guild_audit_log_config(guild.id),
         "suggestions": g_cfg.get("suggestions", {}),
         "invite_tracker": g_cfg.get("invite_tracker", {}),
         "temp_voice": g_cfg.get("temp_voice", {}),
@@ -8996,6 +9021,384 @@ async def handle_twitch_chatbot_test(request):
     return json_response({"success": True, "runtime": worker.get_status_dict()})
 
 
+# --- SERVER-LOG / MODERATIONS-PROTOKOLL (BANN, KICK, VOICE-DISCONNECT, GELÖSCHTE NACHRICHTEN) ---
+voice_disconnect_audit_seen = {}  # guild_id -> (entry_id, count)
+msg_delete_audit_seen = {}        # guild_id -> (entry_id, count)
+
+
+def get_guild_audit_log_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_guild_config()["audit_log"]
+    raw = g_cfg.get("audit_log")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    return merged
+
+
+async def _send_audit_log_embed(guild: discord.Guild, embed: discord.Embed):
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled"):
+        return False
+    cid = parse_int(cfg.get("channel_id"))
+    if not cid:
+        return False
+    ch = guild.get_channel(cid)
+    if not isinstance(ch, discord.TextChannel):
+        return False
+    if embed.timestamp is None:
+        embed.timestamp = datetime.now(timezone.utc)
+    try:
+        await ch.send(embed=embed)
+        return True
+    except (discord.Forbidden, discord.HTTPException):
+        return False
+
+
+async def _fetch_recent_audit_entry(guild: discord.Guild, action, target_id=None, max_age_sec: float = 12.0):
+    now_utc = datetime.now(timezone.utc)
+    try:
+        async for entry in guild.audit_logs(limit=6, action=action):
+            created = entry.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            age = (now_utc - created).total_seconds()
+            if age > max_age_sec:
+                continue
+            if target_id is not None:
+                ent_target = getattr(entry, "target", None)
+                if not ent_target or getattr(ent_target, "id", None) != target_id:
+                    continue
+            return entry
+    except (discord.Forbidden, discord.HTTPException):
+        return None
+    return None
+
+
+async def _log_ban_event(guild: discord.Guild, user, unbanned: bool = False):
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_bans", True):
+        return
+    if cfg.get("ignore_bots", True) and getattr(user, "bot", False):
+        return
+    await asyncio.sleep(0.9)
+    action = discord.AuditLogAction.unban if unbanned else discord.AuditLogAction.ban
+    entry = await _fetch_recent_audit_entry(guild, action, target_id=user.id, max_age_sec=15.0)
+    mod_str = entry.user.mention if entry and entry.user else "Unbekannt *(Audit-Log-Recht prüfen)*"
+    reason = (entry.reason if entry and entry.reason else "Kein Grund angegeben")[:400]
+
+    embed = discord.Embed(
+        title="✅ Nutzer entbannt" if unbanned else "🔨 Nutzer gebannt",
+        color=0x23A55A if unbanned else 0xED4245,
+    )
+    embed.add_field(name="👤 Nutzer", value=f"{user.mention} (`{user}` • ID `{user.id}`)", inline=False)
+    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
+    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    if getattr(user, "display_avatar", None):
+        embed.set_thumbnail(url=str(user.display_avatar.url))
+    embed.set_footer(text=f"Server-Log • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def _log_kick_if_detected(member: discord.Member):
+    guild = member.guild
+    if not guild:
+        return
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_kicks", True):
+        return
+    if cfg.get("ignore_bots", True) and member.bot:
+        return
+    await asyncio.sleep(1.0)
+    entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.kick, target_id=member.id, max_age_sec=12.0)
+    if not entry:
+        return
+    mod_str = entry.user.mention if entry.user else "Unbekannt"
+    reason = (entry.reason or "Kein Grund angegeben")[:400]
+
+    embed = discord.Embed(
+        title="👢 Nutzer gekickt",
+        color=0xF0B232,
+    )
+    embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}` • ID `{member.id}`)", inline=False)
+    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
+    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    if member.display_avatar:
+        embed.set_thumbnail(url=str(member.display_avatar.url))
+    embed.set_footer(text=f"Server-Log • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def _log_voice_disconnect_event(guild: discord.Guild, member: discord.Member, old_channel):
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled"):
+        return
+    if not cfg.get("log_voice_disconnect", True) and not cfg.get("log_all_voice_leaves", False):
+        return
+    if cfg.get("ignore_bots", True) and member.bot:
+        return
+
+    await asyncio.sleep(0.9)
+    mod_user = None
+    if cfg.get("log_voice_disconnect", True):
+        now_utc = datetime.now(timezone.utc)
+        try:
+            async for entry in guild.audit_logs(limit=4, action=discord.AuditLogAction.member_disconnect):
+                created = entry.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                cnt = int(getattr(entry.extra, "count", 1) or 1)
+                prev = voice_disconnect_audit_seen.get(guild.id)
+                is_new_or_inc = (prev is None) or (prev[0] != entry.id) or (cnt > prev[1])
+                if is_new_or_inc and (now_utc - created).total_seconds() <= 12.0:
+                    voice_disconnect_audit_seen[guild.id] = (entry.id, cnt)
+                    mod_user = entry.user
+                    break
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+
+    if mod_user:
+        embed = discord.Embed(
+            title="🔇 Verbindung getrennt (Voice-Disconnect)",
+            description=f"{member.mention} wurde von {mod_user.mention} aus **{old_channel.name}** getrennt!",
+            color=0xF97316,
+        )
+        embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
+        embed.add_field(name="🔊 Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
+        embed.add_field(name="🛡️ Getrennt von", value=mod_user.mention, inline=True)
+        if member.display_avatar:
+            embed.set_thumbnail(url=str(member.display_avatar.url))
+        embed.set_footer(text=f"Server-Log • {guild.name}")
+        await _send_audit_log_embed(guild, embed)
+    elif cfg.get("log_all_voice_leaves", False):
+        embed = discord.Embed(
+            title="📤 Sprachkanal verlassen",
+            description=f"{member.mention} hat den Sprachkanal **{old_channel.name}** verlassen.",
+            color=0x64748B,
+        )
+        embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
+        embed.add_field(name="🔊 Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
+        embed.set_footer(text=f"Server-Log • {guild.name}")
+        await _send_audit_log_embed(guild, embed)
+
+
+async def _log_message_delete_event(message: discord.Message):
+    guild = message.guild
+    if not guild:
+        return
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_message_delete", True):
+        return
+    if str(message.channel.id) == str(cfg.get("channel_id") or ""):
+        return
+    if cfg.get("ignore_bots", True) and message.author and message.author.bot:
+        return
+
+    await asyncio.sleep(0.8)
+    deleted_by = None
+    now_utc = datetime.now(timezone.utc)
+    try:
+        async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.message_delete):
+            created = entry.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if (now_utc - created).total_seconds() > 10.0:
+                continue
+            ent_target = getattr(entry, "target", None)
+            ent_ch = getattr(entry.extra, "channel", None)
+            cnt = int(getattr(entry.extra, "count", 1) or 1)
+            prev = msg_delete_audit_seen.get(guild.id)
+            is_fresh = (prev is None) or (prev[0] != entry.id) or (cnt > prev[1])
+            if (
+                is_fresh
+                and ent_target
+                and message.author
+                and ent_target.id == message.author.id
+                and (not ent_ch or ent_ch.id == message.channel.id)
+            ):
+                msg_delete_audit_seen[guild.id] = (entry.id, cnt)
+                deleted_by = entry.user
+                break
+    except (discord.Forbidden, discord.HTTPException):
+        pass
+
+    content = (message.content or "").strip()
+    if len(content) > 950:
+        content = content[:950] + "…"
+    att_names = [a.filename for a in (message.attachments or [])[:5]]
+
+    embed = discord.Embed(
+        title="🗑️ Nachricht gelöscht",
+        color=0xF87171,
+    )
+    author_val = f"{message.author.mention} (`{message.author}`)" if message.author else "Unbekannt"
+    embed.add_field(name="👤 Autor", value=author_val, inline=True)
+    embed.add_field(name="💬 Kanal", value=message.channel.mention, inline=True)
+    if deleted_by and message.author and deleted_by.id != message.author.id:
+        embed.add_field(name="🛡️ Gelöscht von", value=deleted_by.mention, inline=True)
+    embed.add_field(name="📄 Inhalt", value=content or "*(kein Text / nur Embed oder Anhang)*", inline=False)
+    if att_names:
+        embed.add_field(name="📎 Anhänge", value=", ".join(f"`{n}`" for n in att_names), inline=False)
+    if message.author and message.author.display_avatar:
+        embed.set_thumbnail(url=str(message.author.display_avatar.url))
+    embed.set_footer(text=f"Nachrichten-ID: {message.id} • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def _log_bulk_delete_event(guild: discord.Guild, channel, messages: list):
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_message_delete", True):
+        return
+    if str(channel.id) == str(cfg.get("channel_id") or ""):
+        return
+    await asyncio.sleep(0.8)
+    entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.message_bulk_delete, max_age_sec=12.0)
+    mod_str = entry.user.mention if entry and entry.user else "Unbekannt / `/clear`"
+
+    preview_lines = []
+    for m in messages[-8:]:
+        if cfg.get("ignore_bots", True) and m.author and m.author.bot:
+            continue
+        txt = (m.content or "").replace("\n", " ").strip()[:80]
+        if txt:
+            preview_lines.append(f"**{m.author.display_name}:** {txt}")
+
+    embed = discord.Embed(
+        title=f"🧹 {len(messages)} Nachrichten gelöscht (Massenlöschung)",
+        color=0xEF4444,
+    )
+    embed.add_field(name="💬 Kanal", value=channel.mention, inline=True)
+    embed.add_field(name="🛡️ Ausgelöst von", value=mod_str, inline=True)
+    if preview_lines:
+        embed.add_field(name="📄 Auszug (letzte Nachrichten)", value="\n".join(preview_lines)[:950], inline=False)
+    embed.set_footer(text=f"Server-Log • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def _log_message_edit_event(before: discord.Message, after: discord.Message):
+    guild = after.guild
+    if not guild:
+        return
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_message_edit", False):
+        return
+    if str(after.channel.id) == str(cfg.get("channel_id") or ""):
+        return
+    if cfg.get("ignore_bots", True) and after.author and after.author.bot:
+        return
+
+    old_txt = (before.content or "*(leer)*").strip()[:450]
+    new_txt = (after.content or "*(leer)*").strip()[:450]
+    embed = discord.Embed(
+        title="✏️ Nachricht bearbeitet",
+        description=f"[Zur Nachricht springen]({after.jump_url})",
+        color=0x38BDF8,
+    )
+    embed.add_field(name="👤 Autor", value=f"{after.author.mention} (`{after.author}`)", inline=True)
+    embed.add_field(name="💬 Kanal", value=after.channel.mention, inline=True)
+    embed.add_field(name="Vorher", value=old_txt, inline=False)
+    embed.add_field(name="Nachher", value=new_txt, inline=False)
+    embed.set_footer(text=f"Nachrichten-ID: {after.id} • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def _log_timeout_event(before: discord.Member, after: discord.Member):
+    guild = after.guild
+    if not guild:
+        return
+    cfg = get_guild_audit_log_config(guild.id)
+    if not cfg.get("enabled") or not cfg.get("log_timeouts", True):
+        return
+    if cfg.get("ignore_bots", True) and after.bot:
+        return
+
+    await asyncio.sleep(0.8)
+    entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.member_update, target_id=after.id, max_age_sec=12.0)
+    mod_str = entry.user.mention if entry and entry.user else "Unbekannt"
+    reason = (entry.reason or "Kein Grund angegeben")[:400] if entry else "Kein Grund angegeben"
+    until = getattr(after, "timed_out_until", None)
+
+    if until:
+        until_ts = int(until.timestamp())
+        embed = discord.Embed(
+            title="⏳ Nutzer im Timeout",
+            description=f"{after.mention} wurde bis <t:{until_ts}:F> (<t:{until_ts}:R>) stummgeschaltet.",
+            color=0xF59E0B,
+        )
+    else:
+        embed = discord.Embed(
+            title="🔊 Timeout aufgehoben",
+            description=f"Der Timeout von {after.mention} wurde aufgehoben.",
+            color=0x23A55A,
+        )
+    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
+    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    embed.set_footer(text=f"Server-Log • {guild.name}")
+    await _send_audit_log_embed(guild, embed)
+
+
+async def handle_save_audit_log(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    al_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": str(data.get("channel_id") or "").strip(),
+        "log_bans": bool(data.get("log_bans", True)),
+        "log_kicks": bool(data.get("log_kicks", True)),
+        "log_voice_disconnect": bool(data.get("log_voice_disconnect", True)),
+        "log_all_voice_leaves": bool(data.get("log_all_voice_leaves", False)),
+        "log_message_delete": bool(data.get("log_message_delete", True)),
+        "log_message_edit": bool(data.get("log_message_edit", False)),
+        "log_timeouts": bool(data.get("log_timeouts", True)),
+        "ignore_bots": bool(data.get("ignore_bots", True)),
+    }
+    if not await save_guild_section(guild.id, "audit_log", al_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    return json_response({"success": True, "audit_log": al_cfg})
+
+
+async def handle_test_audit_log(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid = parse_int(data.get("channel_id") or get_guild_audit_log_config(guild.id).get("channel_id"))
+    ch = guild.get_channel(cid) if cid else None
+    if not isinstance(ch, discord.TextChannel):
+        return json_response({"error": "Bitte wähle zuerst einen gültigen Log-Textkanal aus."}, status=400)
+
+    has_audit_perm = bool(guild.me and guild.me.guild_permissions.view_audit_log)
+    embed = discord.Embed(
+        title="📋 Server-Log Test erfolgreich!",
+        description=(
+            "Dieser Kanal empfängt ab jetzt automatisch Protokolle für **Banns, Kicks, Voice-Disconnects, gelöschte Nachrichten** und weitere aktivierte Ereignisse.\n\n"
+            + ("✅ Berechtigung **„Audit-Log einsehen“** ist aktiv (Moderatoren & Gründe werden erkannt)." if has_audit_perm else "⚠️ Hinweis: Bitte gib der Bot-Rolle noch die Berechtigung **„Audit-Log einsehen“**, damit auch angezeigt wird, *welcher Moderator* gekickt/gebannt/getrennt hat.")
+        ),
+        color=0x5865F2,
+        timestamp=datetime.now(timezone.utc),
+    )
+    embed.set_footer(text=f"Server-Log • {guild.name}")
+    try:
+        await ch.send(embed=embed)
+        return json_response({"success": True, "has_audit_perm": has_audit_perm})
+    except discord.Forbidden:
+        return json_response({"error": f"Der Bot darf in #{ch.name} keine Nachrichten oder Embeds senden!"}, status=403)
+    except Exception as e:
+        return json_response({"error": f"Fehler beim Senden: {e}"}, status=500)
+
+
 async def handle_save_utilities(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -9315,6 +9718,10 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/custom-commands/save", handle_save_custom_commands)
     app.router.add_route("POST", "/api/warnings/save", handle_save_warnings_config)
     app.router.add_route("OPTIONS", "/api/warnings/save", handle_save_warnings_config)
+    app.router.add_route("POST", "/api/audit-log/save", handle_save_audit_log)
+    app.router.add_route("OPTIONS", "/api/audit-log/save", handle_save_audit_log)
+    app.router.add_route("POST", "/api/audit-log/test", handle_test_audit_log)
+    app.router.add_route("OPTIONS", "/api/audit-log/test", handle_test_audit_log)
     app.router.add_route("POST", "/api/suggestions/save", handle_save_suggestions)
     app.router.add_route("OPTIONS", "/api/suggestions/save", handle_save_suggestions)
     app.router.add_route("POST", "/api/invites/save", handle_save_invites)
@@ -9515,6 +9922,10 @@ async def on_voice_state_update(member, before, after):
                     save_server_data()
                 except ValueError:
                     pass
+
+    # Server-Log: Sprachverbindung getrennt (Voice-Disconnect / Voice-Leave)
+    if before.channel and not after.channel:
+        asyncio.create_task(_log_voice_disconnect_event(guild, member, before.channel))
 
 
 # Rückwärtskompatibilität für bereits vor dem Update geöffnete Tickets mit custom_id="close_<channel_id>"
@@ -10000,9 +10411,55 @@ async def on_presence_update(before, after):
 
 
 @bot.event
+async def on_member_ban(guild, user):
+    asyncio.create_task(_log_ban_event(guild, user, unbanned=False))
+
+
+@bot.event
+async def on_member_unban(guild, user):
+    asyncio.create_task(_log_ban_event(guild, user, unbanned=True))
+
+
+@bot.event
+async def on_message_delete(message):
+    if not message or not message.guild:
+        return
+    asyncio.create_task(_log_message_delete_event(message))
+
+
+@bot.event
+async def on_bulk_message_delete(messages):
+    if not messages:
+        return
+    first = next((m for m in messages if m and m.guild), None)
+    if not first:
+        return
+    asyncio.create_task(_log_bulk_delete_event(first.guild, first.channel, list(messages)))
+
+
+@bot.event
+async def on_message_edit(before, after):
+    if not after or not after.guild:
+        return
+    if (before.content or "") == (after.content or ""):
+        return
+    asyncio.create_task(_log_message_edit_event(before, after))
+
+
+@bot.event
+async def on_member_update(before, after):
+    if not after or not after.guild:
+        return
+    if getattr(before, "timed_out_until", None) != getattr(after, "timed_out_until", None):
+        asyncio.create_task(_log_timeout_event(before, after))
+
+
+@bot.event
 async def on_member_remove(member):
     # Statistikkanäle ebenfalls aktualisieren
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
+    # Server-Log: Prüfen, ob das Mitglied gekickt wurde
+    asyncio.create_task(_log_kick_if_detected(member))
 
     g_cfg = get_guild_config(member.guild.id)
     gb_cfg = g_cfg.get("goodbye", {})
