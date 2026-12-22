@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.25.0"
+BOT_VERSION = "2.25.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -10086,6 +10086,83 @@ async def handle_upload_obs_media(request):
 # --- OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY FÜR OBS MIT 10 DESIGNS & 7TV/BTTV/FFZ/TWITCH EMOTES) ---
 obs_chatbox_ws_clients = {}  # guild_id (int) -> set of aiohttp.web.WebSocketResponse
 obs_multi_bridges = {}       # guild_id (int) -> MultiPlatformChatBridge
+twitch_badges_cache = {}     # guild_id (int) -> {"fetched_at": ts, "map": {set/ver: url}}
+
+
+async def fetch_twitch_badge_urls(guild_id: int) -> dict:
+    """Lädt echte Twitch Global- & Kanal-Badges (inkl. eigener Sub- & Bits-Badges) via Helix API (30 Min. Cache)."""
+    gid = parse_int(guild_id)
+    if not gid:
+        return {}
+    now = time.time()
+    cached = twitch_badges_cache.get(gid)
+    if cached and (now - cached.get("fetched_at", 0)) < 1800 and cached.get("map"):
+        return cached["map"]
+
+    tc_cfg = get_guild_twitch_chatbot_config(gid)
+    raw_tok = str(tc_cfg.get("oauth_token") or "").strip()
+    clean_tok = raw_tok[6:].strip() if raw_tok.lower().startswith("oauth:") else raw_tok
+    client_id = str(os.environ.get("TWITCH_CLIENT_ID") or get_config().get("twitch_client_id") or DEFAULT_TWITCH_CLIENT_ID).strip()
+    if not client_id or client_id.upper().startswith(("DEINE_", "YOUR_")):
+        client_id = DEFAULT_TWITCH_CLIENT_ID
+    if not clean_tok or not client_id:
+        return {}
+
+    headers = {"Authorization": f"Bearer {clean_tok}", "Client-Id": client_id}
+    badge_map = {}
+    channel_name = str(tc_cfg.get("channel") or "").strip().lower()
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://api.twitch.tv/helix/chat/badges/global",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status == 200:
+                    gdata = await resp.json()
+                    for bset in (gdata.get("data") or []):
+                        sid = str(bset.get("set_id") or "").lower()
+                        for ver in (bset.get("versions") or []):
+                            vid = str(ver.get("id") or "")
+                            img = str(ver.get("image_url_2x") or ver.get("image_url_1x") or "")
+                            if sid and vid and img:
+                                badge_map[f"{sid}/{vid}"] = img
+                                if sid not in badge_map:
+                                    badge_map[sid] = img
+
+            if channel_name:
+                bid = None
+                async with session.get(
+                    f"https://api.twitch.tv/helix/users?login={quote(channel_name)}",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as uresp:
+                    if uresp.status == 200:
+                        udata = await uresp.json()
+                        if udata.get("data"):
+                            bid = str(udata["data"][0].get("id") or "")
+                if bid:
+                    async with session.get(
+                        f"https://api.twitch.tv/helix/chat/badges?broadcaster_id={bid}",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as cresp:
+                        if cresp.status == 200:
+                            cdata = await cresp.json()
+                            for bset in (cdata.get("data") or []):
+                                sid = str(bset.get("set_id") or "").lower()
+                                for ver in (bset.get("versions") or []):
+                                    vid = str(ver.get("id") or "")
+                                    img = str(ver.get("image_url_2x") or ver.get("image_url_1x") or "")
+                                    if sid and vid and img:
+                                        badge_map[f"{sid}/{vid}"] = img
+                                        badge_map[sid] = img
+    except Exception:
+        pass
+
+    if badge_map:
+        twitch_badges_cache[gid] = {"fetched_at": now, "map": badge_map}
+    return badge_map
 KNOWN_TWITCH_CHATBOTS = {
     "nightbot", "streamelements", "moobot", "streamlabs", "fossabot",
     "wizebot", "soundalerts", "sery_bot", "commanderroot", "kofistreambot",
@@ -10597,8 +10674,15 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
   .chat-badges { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-right: 5px; }
   .chat-badge {
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 0.72em; width: 1.28em; height: 1.28em; border-radius: 4px;
-    line-height: 1; vertical-align: middle;
+    font-size: 0.72em; width: 1.12em; height: 1.12em; border-radius: 3px;
+    line-height: 1; vertical-align: middle; flex-shrink: 0;
+  }
+  .chat-badge-img {
+    width: 1.08em; height: 1.08em; border-radius: 2px;
+    vertical-align: middle; object-fit: contain; display: inline-block;
+  }
+  .chat-plat-svg {
+    width: 0.85em; height: 0.85em; display: block; fill: currentColor;
   }
   .b-broadcaster { background: #e91916; color: #fff; }
   .b-mod { background: #00ad03; color: #fff; }
@@ -10815,45 +10899,64 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
     }
   }
 
+  const OFFICIAL_TWITCH_BADGES = {
+    "broadcaster": "https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2",
+    "moderator":   "https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2",
+    "vip":         "https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2",
+    "subscriber":  "https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2",
+    "founder":     "https://static-cdn.jtvnw.net/badges/v1/511b78a9-ab37-472f-9569-457753bbe7d3/2",
+    "premium":     "https://static-cdn.jtvnw.net/badges/v1/bbbe0db0-a598-423e-86d0-f9fb98ca1933/2",
+    "turbo":       "https://static-cdn.jtvnw.net/badges/v1/bd444ec6-8f34-4bf9-91f4-af1e3428d80f/2",
+    "bits":        "https://static-cdn.jtvnw.net/badges/v1/09d93036-e7ce-431c-9a9e-7044297133f2/2",
+    "sub-gifter":  "https://static-cdn.jtvnw.net/badges/v1/f1d8486f-eb2e-4553-b44f-4d614617afc1/2"
+  };
+
+  const PLATFORM_SVGS = {
+    twitch:  '<svg class="chat-plat-svg" viewBox="0 0 24 24"><path d="M4.265 3 3 6.236v13.223h4.502V21l2.531 1.541h2.532l4.221-4.082h2.813L21 17.078V3H4.265zm15.047 13.095-2.813 2.721h-4.502l-2.391 2.312v-2.312H5.812V4.541h13.5v11.554zM15.656 8.31h1.688v4.623h-1.688V8.31zm-4.502 0h1.688v4.623h-1.688V8.31z"/></svg>',
+    kick:    '<svg class="chat-plat-svg" viewBox="0 0 24 24"><path d="M4 3h5v6.5L14.5 3H20l-6.5 8L20.5 21H15l-6-7.5V21H4V3z"/></svg>',
+    youtube: '<svg class="chat-plat-svg" viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+    tiktok:  '<svg class="chat-plat-svg" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z"/></svg>',
+    discord: '<svg class="chat-plat-svg" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3c-.2.4-.5.9-.6 1.3a18.3 18.3 0 0 0-5.5 0C9 3.9 8.8 3.4 8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9 -.2 13.5.2 18a19.9 19.9 0 0 0 6 3c.5-.6.9-1.3 1.3-2-.7-.3-1.4-.6-2-1 .2-.1.3-.3.5-.4 3.9 1.8 8.1 1.8 12 0 .2.1.3.3.5.4-.6.4-1.3.7-2 1 .4.7.8 1.4 1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.5-13.6zM8 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4c1.2 0 2.1 1.1 2.1 2.4s-.9 2.4-2.1 2.4zm8 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4c1.2 0 2.1 1.1 2.1 2.4s-.9 2.4-2.1 2.4z"/></svg>',
+    custom:  '<svg class="chat-plat-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>'
+  };
+
   function buildBadges(badgesStr, platform) {
     const span = document.createElement("span");
     span.className = "chat-badges";
     if (cfg.show_platform_icon) {
       const plat = String(platform || "twitch").toLowerCase();
-      const platIcons = {
-        twitch: ["b-plat-twitch", "T"],
-        kick: ["b-plat-kick", "K"],
-        youtube: ["b-plat-youtube", "▶"],
-        tiktok: ["b-plat-tiktok", "♪"],
-        discord: ["b-plat-discord", "D"],
-        instagram: ["b-plat-instagram", "◎"],
-        custom: ["b-plat-custom", "🌐"]
-      };
-      const [pCls, pTxt] = platIcons[plat] || platIcons.custom;
+      const clsMap = { twitch: "b-plat-twitch", kick: "b-plat-kick", youtube: "b-plat-youtube", tiktok: "b-plat-tiktok", discord: "b-plat-discord", instagram: "b-plat-instagram" };
       const p = document.createElement("span");
-      p.className = `chat-badge b-platform ${pCls}`;
-      p.textContent = pTxt;
+      p.className = `chat-badge b-platform ${clsMap[plat] || "b-plat-custom"}`;
+      p.innerHTML = PLATFORM_SVGS[plat] || PLATFORM_SVGS.custom;
       span.appendChild(p);
     }
     if (!cfg.show_badges) return span;
-    const raw = String(badgesStr || "").split(",").map(s => s.split("/")[0].toLowerCase()).filter(Boolean);
-    const defs = [
-      ["broadcaster", cfg.badge_broadcaster !== false, "b-broadcaster", "🎥"],
-      ["moderator", cfg.badge_mod !== false, "b-mod", "⚔"],
-      ["vip", cfg.badge_vip !== false, "b-vip", "💎"],
-      ["subscriber", cfg.badge_sub !== false, "b-sub", "★"],
-      ["founder", cfg.badge_sub !== false, "b-sub", "★"],
-      ["turbo", cfg.badge_turbo_prime !== false, "b-turbo", "⚡"],
-      ["premium", cfg.badge_turbo_prime !== false, "b-turbo", "👑"],
-      ["bits", cfg.badge_bits !== false, "b-bits", "💠"],
-      ["sub-gifter", cfg.badge_bits !== false, "b-sub", "🎁"]
-    ];
-    defs.forEach(([key, allow, cls, icon]) => {
-      if (allow && raw.includes(key)) {
-        const b = document.createElement("span");
-        b.className = `chat-badge ${cls}`;
-        b.textContent = icon;
-        span.appendChild(b);
+    const liveMap = cfg.twitch_badges || {};
+    const allowMap = {
+      broadcaster: cfg.badge_broadcaster !== false,
+      moderator:   cfg.badge_mod !== false,
+      vip:         cfg.badge_vip !== false,
+      subscriber:  cfg.badge_sub !== false,
+      founder:     cfg.badge_sub !== false,
+      turbo:       cfg.badge_turbo_prime !== false,
+      premium:     cfg.badge_turbo_prime !== false,
+      bits:        cfg.badge_bits !== false,
+      "sub-gifter":cfg.badge_bits !== false
+    };
+    const entries = String(badgesStr || "").split(",").map(s => s.trim()).filter(Boolean);
+    entries.forEach(pair => {
+      const [rawKey, rawVer] = pair.split("/");
+      const key = (rawKey || "").toLowerCase();
+      const ver = rawVer || "1";
+      if (!key || allowMap[key] === false) return;
+      const imgUrl = liveMap[`${key}/${ver}`] || liveMap[key] || OFFICIAL_TWITCH_BADGES[key];
+      if (imgUrl) {
+        const img = document.createElement("img");
+        img.className = "chat-badge-img";
+        img.src = imgUrl;
+        img.alt = key;
+        span.appendChild(img);
       }
     });
     return span;
@@ -11032,6 +11135,7 @@ async def handle_obs_chatbox_page(request):
     init_cfg = dict(cfg)
     init_cfg.pop("widget_token", None)
     init_cfg["channel"] = str(tc_cfg.get("channel") or "").strip().lower()
+    init_cfg["twitch_badges"] = await fetch_twitch_badge_urls(gid)
     page = (
         OBS_CHATBOX_HTML
         .replace("__TOKEN_JSON__", json.dumps(token))

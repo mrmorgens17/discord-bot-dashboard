@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.25.0">
+  <meta name="dashboard-version" content="2.25.1">
   <meta name="description" content="Kostenloser All-in-One Discord Bot von Mr_Morgens: Musik-Bot (YouTube & SoundCloud), 11 Social Alerts, Level-System, Tickets, Temporäre Sprachkanäle, Server Stats, Auto-Mod & Honeypot – 100 % ohne Paywall!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Discord Bot – 100 % Kostenloses All-in-One Dashboard">
@@ -1130,7 +1130,14 @@
     .cb-p-badges { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; margin-right: 5px; }
     .cb-p-badge {
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 0.72em; width: 1.25em; height: 1.25em; border-radius: 4px; line-height: 1;
+      font-size: 0.72em; width: 1.15em; height: 1.15em; border-radius: 3px; line-height: 1;
+    }
+    .cb-p-badge-img {
+      width: 1.08em; height: 1.08em; border-radius: 2px;
+      vertical-align: middle; object-fit: contain; display: inline-block;
+    }
+    .cb-plat-svg {
+      width: 0.85em; height: 0.85em; display: block; fill: currentColor;
     }
     .cb-b-broadcaster { background: #e91916; color: #fff; }
     .cb-b-mod { background: #00ad03; color: #fff; }
@@ -1639,7 +1646,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.25.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.25.1</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -4609,12 +4616,12 @@
             <div class="form-group">
               <label>Abzeichen (Badges)</label>
               <div style="display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 10px 12px; background: #12141c; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.84rem;">
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBroadcaster" checked onchange="renderObsChatPreview()"> 🎥 Streamer</label>
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeMod" checked onchange="renderObsChatPreview()"> ⚔️ Mod</label>
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeVip" checked onchange="renderObsChatPreview()"> 💎 VIP</label>
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeSub" checked onchange="renderObsChatPreview()"> ★ Abo</label>
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeTurbo" checked onchange="renderObsChatPreview()"> 👑 Prime/Turbo</label>
-                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBits" checked onchange="renderObsChatPreview()"> 💠 Bits</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBroadcaster" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2" alt="Broadcaster" style="width:16px;height:16px;"> Streamer</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeMod" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2" alt="Mod" style="width:16px;height:16px;"> Mod</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeVip" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2" alt="VIP" style="width:16px;height:16px;"> VIP</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeSub" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2" alt="Sub" style="width:16px;height:16px;"> Abo</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeTurbo" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/bbbe0db0-a598-423e-86d0-f9fb98ca1933/2" alt="Prime" style="width:16px;height:16px;"> Prime/Turbo</label>
+                <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#fff; cursor:pointer;"><input type="checkbox" id="cbBadgeBits" checked onchange="renderObsChatPreview()"> <img src="https://static-cdn.jtvnw.net/badges/v1/09d93036-e7ce-431c-9a9e-7044297133f2/2" alt="Bits" style="width:16px;height:16px;"> Bits</label>
               </div>
             </div>
 
@@ -7128,13 +7135,20 @@
         bits: Boolean(document.getElementById('cbBadgeBits')?.checked)
       };
       const showPlat = Boolean(document.getElementById('cbShowPlatform')?.checked);
-      const badgeDefs = {
-        broadcaster: ["cb-b-broadcaster", "🎥"],
-        mod: ["cb-b-mod", "⚔"],
-        vip: ["cb-b-vip", "💎"],
-        sub: ["cb-b-sub", "★"],
-        turbo: ["cb-b-turbo", "👑"],
-        bits: ["cb-b-bits", "💠"]
+      const badgeImgUrls = {
+        broadcaster: "https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2",
+        mod:         "https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/2",
+        vip:         "https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2",
+        sub:         "https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2",
+        turbo:       "https://static-cdn.jtvnw.net/badges/v1/bbbe0db0-a598-423e-86d0-f9fb98ca1933/2",
+        bits:        "https://static-cdn.jtvnw.net/badges/v1/09d93036-e7ce-431c-9a9e-7044297133f2/2"
+      };
+      const platSvgs = {
+        twitch:  '<svg class="cb-plat-svg" viewBox="0 0 24 24"><path d="M4.265 3 3 6.236v13.223h4.502V21l2.531 1.541h2.532l4.221-4.082h2.813L21 17.078V3H4.265zm15.047 13.095-2.813 2.721h-4.502l-2.391 2.312v-2.312H5.812V4.541h13.5v11.554zM15.656 8.31h1.688v4.623h-1.688V8.31zm-4.502 0h1.688v4.623h-1.688V8.31z"/></svg>',
+        kick:    '<svg class="cb-plat-svg" viewBox="0 0 24 24"><path d="M4 3h5v6.5L14.5 3H20l-6.5 8L20.5 21H15l-6-7.5V21H4V3z"/></svg>',
+        youtube: '<svg class="cb-plat-svg" viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+        tiktok:  '<svg class="cb-plat-svg" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z"/></svg>',
+        discord: '<svg class="cb-plat-svg" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3c-.2.4-.5.9-.6 1.3a18.3 18.3 0 0 0-5.5 0C9 3.9 8.8 3.4 8.6 3a19.7 19.7 0 0 0-4.9 1.4C.6 9 -.2 13.5.2 18a19.9 19.9 0 0 0 6 3c.5-.6.9-1.3 1.3-2-.7-.3-1.4-.6-2-1 .2-.1.3-.3.5-.4 3.9 1.8 8.1 1.8 12 0 .2.1.3.3.5.4-.6.4-1.3.7-2 1 .4.7.8 1.4 1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.5-13.6zM8 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4c1.2 0 2.1 1.1 2.1 2.4s-.9 2.4-2.1 2.4zm8 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4c1.2 0 2.1 1.1 2.1 2.4s-.9 2.4-2.1 2.4z"/></svg>'
       };
 
       stage.innerHTML = "";
@@ -7149,25 +7163,19 @@
         const bWrap = document.createElement('span');
         bWrap.className = 'cb-p-badges';
         if (showPlat) {
-          const pMap = {
-            twitch:  ["cb-b-plat-twitch", "T"],
-            kick:    ["cb-b-plat-kick", "K"],
-            youtube: ["cb-b-plat-youtube", "▶"],
-            tiktok:  ["cb-b-plat-tiktok", "♪"],
-            discord: ["cb-b-plat-discord", "D"]
-          };
-          const [pCls, pTxt] = pMap[m.platform || "twitch"] || pMap.twitch;
+          const pKey = m.platform || "twitch";
           const pb = document.createElement('span');
-          pb.className = `cb-p-badge cb-b-platform ${pCls}`;
-          pb.textContent = pTxt;
+          pb.className = `cb-p-badge cb-b-platform cb-b-plat-${pKey}`;
+          pb.innerHTML = platSvgs[pKey] || platSvgs.twitch;
           bWrap.appendChild(pb);
         }
         m.badges.forEach(bk => {
-          if (allow[bk] && badgeDefs[bk]) {
-            const b = document.createElement('span');
-            b.className = `cb-p-badge ${badgeDefs[bk][0]}`;
-            b.textContent = badgeDefs[bk][1];
-            bWrap.appendChild(b);
+          if (allow[bk] && badgeImgUrls[bk]) {
+            const img = document.createElement('img');
+            img.className = 'cb-p-badge-img';
+            img.src = badgeImgUrls[bk];
+            img.alt = bk;
+            bWrap.appendChild(img);
           }
         });
         if (bWrap.childNodes.length) head.appendChild(bWrap);
