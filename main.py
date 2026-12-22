@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.26.0"
+BOT_VERSION = "2.26.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -10056,11 +10056,13 @@ async def handle_save_obs_alerts(request):
             "enabled": bool(src.get("enabled", True)),
             "layout": layout if layout in valid_layouts else "image_top",
             "image_url": str(src.get("image_url") or "").strip()[:500],
+            "image_name": str(src.get("image_name") or "").strip()[:120],
             "image_size": max(20, min(100, parse_int(src.get("image_size", 50)) or 50)),
             "message_template": str(src.get("message_template") or def_a["message_template"]).strip()[:200],
             "duration": max(2, min(20, parse_int(src.get("duration", 5)) or 5)),
             "text_delay": max(0, min(5, parse_int(src.get("text_delay", 0)) or 0)),
             "sound_url": str(src.get("sound_url") or "").strip()[:500],
+            "sound_name": str(src.get("sound_name") or "").strip()[:120],
             "sound_volume": max(0, min(100, parse_int(src.get("sound_volume", 50)) if parse_int(src.get("sound_volume", 50)) is not None else 50)),
             "enter_anim": enter if enter in valid_enter else "fadeIn",
             "exit_anim": ex if ex in valid_exit else "fadeOut",
@@ -10098,6 +10100,23 @@ async def handle_test_obs_alert(request):
     }
     sent = await push_obs_alert(guild.id, alert_type, samples[alert_type], is_test=True)
     return json_response({"success": True, "sent_clients": sent})
+
+
+async def handle_obs_live_status(request):
+    """Liefert den aktuellen Live-Verbindungsstatus der OBS Alert Box & Chat-Box + gespeicherte Konfiguration."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    guild_id_str = str(request.match_info.get("guild_id") or "").strip()
+    gid = parse_int(guild_id_str)
+    if not gid:
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+    auth_err = await verify_guild_access(request, str(gid))
+    if auth_err:
+        return auth_err
+    return json_response({
+        "obs_alerts": await _get_obs_alerts_for_client(gid),
+        "obs_chatbox": await _get_obs_chatbox_for_client(gid),
+    })
 
 
 async def handle_reset_obs_token(request):
@@ -12005,6 +12024,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/obs-alerts/reset-token", handle_reset_obs_token)
     app.router.add_route("POST", "/api/obs-alerts/upload", handle_upload_obs_media)
     app.router.add_route("OPTIONS", "/api/obs-alerts/upload", handle_upload_obs_media)
+    app.router.add_route("GET", "/api/guild/{guild_id}/obs-status", handle_obs_live_status)
+    app.router.add_route("OPTIONS", "/api/guild/{guild_id}/obs-status", handle_obs_live_status)
 
     # OBS Chat-Box (Multi-Plattform Live Chat Overlay mit 10 Designs)
     app.router.add_route("GET", "/obs/chatbox/{token}", handle_obs_chatbox_page)
