@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.26.2">
+  <meta name="dashboard-version" content="2.27.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.26.2</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.27.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -1710,8 +1710,67 @@
             </div>
 
             <div class="form-group">
-              <label>Embed-Rahmenfarbe</label>
+              <label>Embed-Rahmenfarbe (linke Leiste)</label>
               <input type="color" id="msgColor" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updateMessagePreview()">
+              <small style="color: var(--text-muted);">
+                ℹ️ <strong>Hinweis zum Hintergrund:</strong> Discord legt die Karten-Hintergrundfarbe fest (je nach Dark/Light-Theme) – Bots können die linke Farbleiste, Logos &amp; einen großen Banner setzen. Tipp: Nutze den Banner unten für eigene Hintergrund-Grafiken!
+              </small>
+            </div>
+
+            <div style="background: rgba(88,101,242,0.07); border: 1px solid rgba(88,101,242,0.22); border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+              <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 10px;">🖼️ Bilder, Logo &amp; Banner (URL oder direkter PC-Upload)</div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>👤 Bild oben links (Author-Icon) &amp; optionaler Kopf-Name</label>
+                <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; margin-bottom: 6px;">
+                  <input type="text" id="msgAuthorName" placeholder="Optional: Name oben links" oninput="updateMessagePreview()">
+                  <div style="display: flex; gap: 6px;">
+                    <input type="text" id="msgAuthorIconUrl" placeholder="Bild-URL oder hochladen..." style="flex: 1; min-width: 0;" oninput="updateMessagePreview()">
+                    <label class="btn" style="background: #232736; color: #fff; padding: 8px 11px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Bild vom PC hochladen">
+                      <i class="fa-solid fa-upload"></i>
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'msgAuthorIconUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                    </label>
+                    <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('msgAuthorIconUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>🖼️ Logo oben rechts (Thumbnail – wie im Screenshot)</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="msgThumbnailUrl" placeholder="Logo-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateMessagePreview()">
+                  <label class="btn" style="background: #232736; color: #fff; padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Logo vom PC hochladen">
+                    <i class="fa-solid fa-upload"></i> Hochladen
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'msgThumbnailUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                  </label>
+                  <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('msgThumbnailUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>🏞️ Großer Banner unten (Embed-Bild)</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="msgBannerUrl" placeholder="Banner-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateMessagePreview()">
+                  <label class="btn" style="background: #232736; color: #fff; padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Banner vom PC hochladen">
+                    <i class="fa-solid fa-upload"></i> Hochladen
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'msgBannerUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                  </label>
+                  <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('msgBannerUrl', 'msgMediaUploadStatus', updateMessagePreview)">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 4px;">
+                <label>📝 Footer-Text unten (Optional)</label>
+                <input type="text" id="msgFooterText" placeholder="z. B. Powered by Morgens-Bot" oninput="updateMessagePreview()">
+              </div>
+
+              <div id="msgMediaUploadStatus" style="font-size: 0.82rem; margin-top: 6px;"></div>
             </div>
 
             <button class="btn btn-primary" style="width: 100%; margin-top: 10px;" onclick="sendMessageViaBot()">
@@ -1727,16 +1786,27 @@
             <div class="discord-chat-container">
               <div class="chat-message">
                 <div class="bot-avatar"><i class="fa-solid fa-robot" style="color: white;"></i></div>
-                <div class="message-content">
+                <div class="message-content" style="flex: 1; min-width: 0;">
                   <div class="user-info">
                     <strong>Morgens-Bot</strong>
                     <span class="bot-tag">BOT</span>
                     <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
                   </div>
 
-                  <div class="discord-embed" id="previewMsgEmbed">
-                    <div class="embed-title" id="previewMsgTitle" style="display:none;"></div>
-                    <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewMsgBody">Hallo zusammen! Dies ist eine offizielle Ankündigung.</div>
+                  <div class="discord-embed" id="previewMsgEmbed" style="max-width: 520px;">
+                    <div style="display: flex; gap: 14px; align-items: flex-start; justify-content: space-between;">
+                      <div style="flex: 1; min-width: 0;">
+                        <div id="previewMsgAuthor" style="display: none; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.84rem; font-weight: 700; color: #fff;">
+                          <img id="previewMsgAuthorIcon" src="" alt="" style="display: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover;">
+                          <span id="previewMsgAuthorName"></span>
+                        </div>
+                        <div class="embed-title" id="previewMsgTitle" style="display:none;"></div>
+                        <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap; word-break: break-word;" id="previewMsgBody">Hallo zusammen! Dies ist eine offizielle Ankündigung.</div>
+                      </div>
+                      <img id="previewMsgThumb" src="" alt="" style="display: none; width: 80px; height: 80px; border-radius: 6px; object-fit: cover; flex-shrink: 0;">
+                    </div>
+                    <img id="previewMsgBanner" src="" alt="" style="display: none; width: 100%; max-height: 260px; object-fit: cover; border-radius: 6px; margin-top: 12px;">
+                    <div id="previewMsgFooter" style="display: none; font-size: 0.76rem; color: var(--text-muted); margin-top: 10px;"></div>
                   </div>
                 </div>
               </div>
@@ -2073,8 +2143,75 @@
             </div>
 
             <div class="form-group">
-              <label>Panel-Farbe</label>
+              <label>Panel-Farbe (linke Leiste)</label>
               <input type="color" id="ticketPanelColor" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updateTicketPreview()">
+              <small style="color: var(--text-muted);">
+                ℹ️ Discord erlaubt bei Embeds technisch nur die linke Farbleiste sowie Bilder/Banner – die Karten-Hintergrundfarbe bestimmt Discord selbst.
+              </small>
+            </div>
+
+            <div style="background: rgba(88,101,242,0.07); border: 1px solid rgba(88,101,242,0.22); border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+              <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 10px;">🖼️ Panel-Bilder, Logo &amp; Banner (URL oder PC-Upload)</div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>👤 Bild oben links (Author-Icon) &amp; optionaler Name</label>
+                <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px;">
+                  <input type="text" id="ticketAuthorName" placeholder="Optional: Name oben links" oninput="updateTicketPreview()">
+                  <div style="display: flex; gap: 6px;">
+                    <input type="text" id="ticketAuthorIconUrl" placeholder="Bild-URL oder hochladen..." style="flex: 1; min-width: 0;" oninput="updateTicketPreview()">
+                    <label class="btn" style="background: #232736; color: #fff; padding: 8px 11px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Bild vom PC hochladen">
+                      <i class="fa-solid fa-upload"></i>
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'ticketAuthorIconUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                    </label>
+                    <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('ticketAuthorIconUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>🖼️ Logo oben rechts (Thumbnail – wie im Screenshot)</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="ticketThumbnailUrl" placeholder="Logo-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateTicketPreview()">
+                  <label class="btn" style="background: #232736; color: #fff; padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Logo vom PC hochladen">
+                    <i class="fa-solid fa-upload"></i> Hochladen
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'ticketThumbnailUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                  </label>
+                  <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('ticketThumbnailUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label>🏞️ Großer Banner unten (wie der MITRA026-Banner)</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="ticketBannerUrl" placeholder="Banner-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateTicketPreview()">
+                  <label class="btn" style="background: #232736; color: #fff; padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Banner vom PC hochladen">
+                    <i class="fa-solid fa-upload"></i> Hochladen
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'ticketBannerUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                  </label>
+                  <button type="button" class="btn" style="background: #232736; color: #f87171; padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('ticketBannerUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label>📝 Panel-Footer unten (Optional)</label>
+                <input type="text" id="ticketFooterText" placeholder="z. B. Support-Team • Antwortzeit ca. 10 Min." oninput="updateTicketPreview()">
+              </div>
+
+              <div class="toggle-row" style="margin: 0; padding: 8px 10px;">
+                <div>
+                  <strong style="font-size: 0.86rem;">Bilder auch im neu geöffneten Ticket anzeigen</strong>
+                  <div style="font-size: 0.78rem; color: var(--text-muted);">Zeigt dein Logo/Banner zusätzlich in der Begrüßung im Ticket-Kanal an.</div>
+                </div>
+                <input type="checkbox" id="ticketShowMediaInOpen">
+              </div>
+
+              <div id="ticketMediaUploadStatus" style="font-size: 0.82rem; margin-top: 6px;"></div>
             </div>
 
             <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
@@ -2181,9 +2318,20 @@
                     <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
                   </div>
 
-                  <div class="discord-embed" id="previewTicketEmbed">
-                    <div class="embed-title" id="previewTicketTitle">🎫 Support-Ticket eröffnen</div>
-                    <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewTicketDesc">Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen.</div>
+                  <div class="discord-embed" id="previewTicketEmbed" style="max-width: 520px;">
+                    <div style="display: flex; gap: 14px; align-items: flex-start; justify-content: space-between;">
+                      <div style="flex: 1; min-width: 0;">
+                        <div id="previewTicketAuthor" style="display: none; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.84rem; font-weight: 700; color: #fff;">
+                          <img id="previewTicketAuthorIcon" src="" alt="" style="display: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover;">
+                          <span id="previewTicketAuthorName"></span>
+                        </div>
+                        <div class="embed-title" id="previewTicketTitle">🎫 Support-Ticket eröffnen</div>
+                        <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap; word-break: break-word;" id="previewTicketDesc">Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen.</div>
+                      </div>
+                      <img id="previewTicketThumb" src="" alt="" style="display: none; width: 80px; height: 80px; border-radius: 6px; object-fit: cover; flex-shrink: 0;">
+                    </div>
+                    <img id="previewTicketBanner" src="" alt="" style="display: none; width: 100%; max-height: 260px; object-fit: cover; border-radius: 6px; margin-top: 12px;">
+                    <div id="previewTicketFooter" style="display: none; font-size: 0.76rem; color: var(--text-muted); margin-top: 10px;"></div>
                   </div>
                   <div id="previewTicketButtons" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;"></div>
                 </div>
@@ -8171,6 +8319,12 @@
       document.getElementById('ticketPanelTitle').value = "🎫 Support-Ticket eröffnen";
       document.getElementById('ticketPanelDesc').value = "Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen.";
       document.getElementById('ticketPanelColor').value = "#5865F2";
+      if (document.getElementById('ticketAuthorName')) document.getElementById('ticketAuthorName').value = "";
+      if (document.getElementById('ticketAuthorIconUrl')) document.getElementById('ticketAuthorIconUrl').value = "";
+      if (document.getElementById('ticketThumbnailUrl')) document.getElementById('ticketThumbnailUrl').value = "";
+      if (document.getElementById('ticketBannerUrl')) document.getElementById('ticketBannerUrl').value = "";
+      if (document.getElementById('ticketFooterText')) document.getElementById('ticketFooterText').value = "";
+      if (document.getElementById('ticketShowMediaInOpen')) document.getElementById('ticketShowMediaInOpen').checked = false;
       document.getElementById('ticketOpenMsg').value = "Willkommen {user}! Ein Supporter wird sich gleich um dein Anliegen kümmern. Beschreibe bitte kurz dein Problem.";
       document.getElementById('ticketEmbedColor').value = "#23a55a";
       currentTicketSupportRoles = [];
@@ -10176,6 +10330,12 @@
             if (t.panel_color) {
               document.getElementById('ticketPanelColor').value = t.panel_color;
             }
+            if (document.getElementById('ticketAuthorName')) document.getElementById('ticketAuthorName').value = t.panel_author_name || "";
+            if (document.getElementById('ticketAuthorIconUrl')) document.getElementById('ticketAuthorIconUrl').value = t.panel_author_icon_url || "";
+            if (document.getElementById('ticketThumbnailUrl')) document.getElementById('ticketThumbnailUrl').value = t.panel_thumbnail_url || "";
+            if (document.getElementById('ticketBannerUrl')) document.getElementById('ticketBannerUrl').value = t.panel_banner_url || "";
+            if (document.getElementById('ticketFooterText')) document.getElementById('ticketFooterText').value = t.panel_footer || "";
+            if (document.getElementById('ticketShowMediaInOpen')) document.getElementById('ticketShowMediaInOpen').checked = Boolean(t.show_media_in_open_ticket);
             if (t.open_message) {
               document.getElementById('ticketOpenMsg').value = t.open_message;
             }
@@ -10277,6 +10437,103 @@
       }
     }
 
+    // --- BILDER FÜR EMBEDS & TICKETS HOCHLADEN ---
+    async function uploadEmbedImageFile(fileInputEl, targetUrlInputId, statusElId, previewFn) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const file = fileInputEl?.files?.[0];
+      if (!file) return;
+      if (!guildId) {
+        fileInputEl.value = "";
+        return alert("Bitte wähle zuerst oben einen Server aus.");
+      }
+      const st = statusElId ? document.getElementById(statusElId) : null;
+      if (st) { st.textContent = `Lade „${file.name}“ hoch...`; st.style.color = "#aaa"; }
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await apiFetch(`/api/obs-alerts/upload?guild_id=${encodeURIComponent(guildId)}&kind=image`, {
+          method: 'POST',
+          body: fd
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Upload fehlgeschlagen"));
+        const data = await resp.json();
+        const targetEl = document.getElementById(targetUrlInputId);
+        if (targetEl) targetEl.value = data.url || "";
+        if (typeof previewFn === 'function') previewFn();
+        if (st) { st.textContent = `✅ „${data.filename || file.name}“ hochgeladen!`; st.style.color = "#4ade80"; }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      } finally {
+        fileInputEl.value = "";
+      }
+    }
+
+    function clearEmbedImageField(targetUrlInputId, statusElId, previewFn) {
+      const el = document.getElementById(targetUrlInputId);
+      if (el) el.value = "";
+      const st = statusElId ? document.getElementById(statusElId) : null;
+      if (st) st.textContent = "";
+      if (typeof previewFn === 'function') previewFn();
+    }
+
+    function applyEmbedMediaPreview(prefix, { authorName, authorIconUrl, thumbnailUrl, bannerUrl, footerText }) {
+      const aWrap = document.getElementById(`${prefix}Author`);
+      const aIcon = document.getElementById(`${prefix}AuthorIcon`);
+      const aName = document.getElementById(`${prefix}AuthorName`);
+      const resolvedAuthorIcon = resolveObsMediaUrl(authorIconUrl);
+      if (aWrap) {
+        if (authorName || resolvedAuthorIcon) {
+          aWrap.style.display = 'flex';
+          if (aName) aName.textContent = authorName || "";
+          if (aIcon) {
+            if (resolvedAuthorIcon) {
+              aIcon.src = resolvedAuthorIcon;
+              aIcon.style.display = 'block';
+            } else {
+              aIcon.style.display = 'none';
+              aIcon.removeAttribute('src');
+            }
+          }
+        } else {
+          aWrap.style.display = 'none';
+        }
+      }
+
+      const thumbEl = document.getElementById(`${prefix}Thumb`);
+      const resolvedThumb = resolveObsMediaUrl(thumbnailUrl);
+      if (thumbEl) {
+        if (resolvedThumb) {
+          thumbEl.src = resolvedThumb;
+          thumbEl.style.display = 'block';
+        } else {
+          thumbEl.style.display = 'none';
+          thumbEl.removeAttribute('src');
+        }
+      }
+
+      const bannerEl = document.getElementById(`${prefix}Banner`);
+      const resolvedBanner = resolveObsMediaUrl(bannerUrl);
+      if (bannerEl) {
+        if (resolvedBanner) {
+          bannerEl.src = resolvedBanner;
+          bannerEl.style.display = 'block';
+        } else {
+          bannerEl.style.display = 'none';
+          bannerEl.removeAttribute('src');
+        }
+      }
+
+      const footerEl = document.getElementById(`${prefix}Footer`);
+      if (footerEl) {
+        if (footerText) {
+          footerEl.textContent = footerText;
+          footerEl.style.display = 'block';
+        } else {
+          footerEl.style.display = 'none';
+        }
+      }
+    }
+
     // --- SICHERE PREVIEWS ---
     function updateMessagePreview() {
       const color = document.getElementById('msgColor')?.value || "#5865F2";
@@ -10298,6 +10555,14 @@
 
       const bodyEl = document.getElementById('previewMsgBody');
       if (bodyEl) bodyEl.innerText = body || "...";
+
+      applyEmbedMediaPreview('previewMsg', {
+        authorName: document.getElementById('msgAuthorName')?.value.trim() || "",
+        authorIconUrl: document.getElementById('msgAuthorIconUrl')?.value.trim() || "",
+        thumbnailUrl: document.getElementById('msgThumbnailUrl')?.value.trim() || "",
+        bannerUrl: document.getElementById('msgBannerUrl')?.value.trim() || "",
+        footerText: document.getElementById('msgFooterText')?.value.trim() || ""
+      });
     }
 
     function updatePollPreview() {
@@ -10371,6 +10636,14 @@
 
       const descEl = document.getElementById('previewTicketDesc');
       if (descEl) descEl.innerText = desc;
+
+      applyEmbedMediaPreview('previewTicket', {
+        authorName: document.getElementById('ticketAuthorName')?.value.trim() || "",
+        authorIconUrl: document.getElementById('ticketAuthorIconUrl')?.value.trim() || "",
+        thumbnailUrl: document.getElementById('ticketThumbnailUrl')?.value.trim() || "",
+        bannerUrl: document.getElementById('ticketBannerUrl')?.value.trim() || "",
+        footerText: document.getElementById('ticketFooterText')?.value.trim() || ""
+      });
 
       const btnWrap = document.getElementById('previewTicketButtons');
       if (btnWrap) {
@@ -10582,10 +10855,17 @@
       const title = document.getElementById('msgTitle').value.trim();
       const body = document.getElementById('msgBody').value.trim();
       const colorInt = parseInt(document.getElementById('msgColor').value.replace("#", ""), 16);
+      const authorName = document.getElementById('msgAuthorName')?.value.trim() || "";
+      const authorIconUrl = document.getElementById('msgAuthorIconUrl')?.value.trim() || "";
+      const thumbnailUrl = document.getElementById('msgThumbnailUrl')?.value.trim() || "";
+      const bannerUrl = document.getElementById('msgBannerUrl')?.value.trim() || "";
+      const footerText = document.getElementById('msgFooterText')?.value.trim() || "";
 
       if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
       if (!channelId) return alert("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus!");
-      if (!body) return alert("Bitte gib einen Nachrichtentext ein!");
+      if (!body && !title && !thumbnailUrl && !bannerUrl && !authorIconUrl) {
+        return alert("Bitte gib einen Nachrichtentext oder mindestens ein Bild ein!");
+      }
 
       try {
         const resp = await apiFetch('/api/send-message', {
@@ -10596,7 +10876,12 @@
             channel_id: channelId,
             title: title,
             body: body,
-            color: colorInt
+            color: colorInt,
+            author_name: authorName,
+            author_icon_url: authorIconUrl,
+            thumbnail_url: thumbnailUrl,
+            banner_url: bannerUrl,
+            footer_text: footerText
           })
         });
 
@@ -10952,6 +11237,12 @@
         panel_title: document.getElementById('ticketPanelTitle').value.trim(),
         panel_desc: document.getElementById('ticketPanelDesc').value.trim(),
         panel_color: document.getElementById('ticketPanelColor').value,
+        panel_author_name: document.getElementById('ticketAuthorName')?.value.trim() || "",
+        panel_author_icon_url: document.getElementById('ticketAuthorIconUrl')?.value.trim() || "",
+        panel_thumbnail_url: document.getElementById('ticketThumbnailUrl')?.value.trim() || "",
+        panel_banner_url: document.getElementById('ticketBannerUrl')?.value.trim() || "",
+        panel_footer: document.getElementById('ticketFooterText')?.value.trim() || "",
+        show_media_in_open_ticket: Boolean(document.getElementById('ticketShowMediaInOpen')?.checked),
         open_message: document.getElementById('ticketOpenMsg').value,
         embed_color: document.getElementById('ticketEmbedColor').value,
         support_role_ids: currentTicketSupportRoles.slice(),
@@ -11007,6 +11298,12 @@
             title: title,
             desc: desc,
             color: color,
+            panel_author_name: document.getElementById('ticketAuthorName')?.value.trim() || "",
+            panel_author_icon_url: document.getElementById('ticketAuthorIconUrl')?.value.trim() || "",
+            panel_thumbnail_url: document.getElementById('ticketThumbnailUrl')?.value.trim() || "",
+            panel_banner_url: document.getElementById('ticketBannerUrl')?.value.trim() || "",
+            panel_footer: document.getElementById('ticketFooterText')?.value.trim() || "",
+            show_media_in_open_ticket: Boolean(document.getElementById('ticketShowMediaInOpen')?.checked),
             open_message: openMessage,
             embed_color: embedColor,
             support_role_ids: currentTicketSupportRoles.slice(),
@@ -11263,6 +11560,12 @@
           panel_title: document.getElementById('ticketPanelTitle')?.value.trim() || "",
           panel_desc: document.getElementById('ticketPanelDesc')?.value || "",
           panel_color: document.getElementById('ticketPanelColor')?.value || "#5865F2",
+          panel_author_name: document.getElementById('ticketAuthorName')?.value.trim() || "",
+          panel_author_icon_url: document.getElementById('ticketAuthorIconUrl')?.value.trim() || "",
+          panel_thumbnail_url: document.getElementById('ticketThumbnailUrl')?.value.trim() || "",
+          panel_banner_url: document.getElementById('ticketBannerUrl')?.value.trim() || "",
+          panel_footer: document.getElementById('ticketFooterText')?.value.trim() || "",
+          show_media_in_open_ticket: Boolean(document.getElementById('ticketShowMediaInOpen')?.checked),
           open_message: document.getElementById('ticketOpenMsg')?.value || "",
           embed_color: document.getElementById('ticketEmbedColor')?.value || "#23a55a"
         },

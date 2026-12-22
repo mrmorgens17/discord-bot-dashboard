@@ -34,7 +34,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.26.2"
+BOT_VERSION = "2.27.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -2139,12 +2139,28 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
         role_pings = " ".join(r.mention for r in support_roles) if (ping_roles and support_roles) else ""
         content_str = f"{member.mention} {role_pings}".strip()
 
-        await channel.send(
-            content=content_str,
-            embed=embed,
-            view=PersistentTicketCloseView(),
-            allowed_mentions=discord.AllowedMentions(users=True, roles=ping_roles, everyone=False),
-        )
+        open_files = []
+        if bool(t_cfg.get("show_media_in_open_ticket", False)):
+            open_files = _apply_embed_media(
+                embed,
+                guild.id,
+                author_name=str(t_cfg.get("panel_author_name") or ""),
+                author_icon_url=str(t_cfg.get("panel_author_icon_url") or ""),
+                thumbnail_url=str(t_cfg.get("panel_thumbnail_url") or ""),
+                banner_url=str(t_cfg.get("panel_banner_url") or ""),
+                footer_text=str(t_cfg.get("panel_footer") or ""),
+            )
+
+        send_kwargs = {
+            "content": content_str,
+            "embed": embed,
+            "view": PersistentTicketCloseView(),
+            "allowed_mentions": discord.AllowedMentions(users=True, roles=ping_roles, everyone=False),
+        }
+        if open_files:
+            send_kwargs["files"] = open_files
+
+        await channel.send(**send_kwargs)
         await interaction.followup.send(f"✅ Dein Ticket (**{btn_label}**) wurde erstellt: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
         await interaction.followup.send("❌ Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
@@ -7860,6 +7876,72 @@ async def handle_guild_leaderboard(request):
     return json_response({"week": week_key, "leaderboard": leaderboard, "weekly_top": weekly_top})
 
 
+def _sanitize_embed_image_url(raw_url, guild_id: int) -> str:
+    url = str(raw_url or "").strip()[:600]
+    if not url:
+        return ""
+    if re.match(r"^https?://", url, re.IGNORECASE):
+        return url
+    gid = parse_int(guild_id)
+    if gid:
+        m = re.fullmatch(
+            r"/obs-media/(\d+)/([a-zA-Z0-9_-]{6,64}\.(?:gif|png|jpg|jpeg|webp))",
+            url,
+            re.IGNORECASE,
+        )
+        if m and int(m.group(1)) == gid:
+            return f"/obs-media/{gid}/{m.group(2)}"
+    return ""
+
+
+def _apply_embed_media(
+    embed: discord.Embed,
+    guild_id: int,
+    author_name: str = "",
+    author_icon_url: str = "",
+    thumbnail_url: str = "",
+    banner_url: str = "",
+    footer_text: str = "",
+) -> list:
+    """Fügt Author-Icon (oben links), Thumbnail-Logo (oben rechts), Banner (unten) & Footer hinzu.
+    Lokale /obs-media/-Uploads werden direkt als discord.File angehängt (100 % zuverlässig in Discord)."""
+    files = []
+    gid = parse_int(guild_id)
+
+    def _resolve(raw_url: str, slot: str) -> str:
+        clean = _sanitize_embed_image_url(raw_url, gid)
+        if not clean:
+            return ""
+        if clean.startswith("/obs-media/"):
+            fname = clean.rsplit("/", 1)[-1]
+            fpath = os.path.join(OBS_MEDIA_DIR, str(gid), fname)
+            if os.path.isfile(fpath):
+                attach_name = f"{slot}_{fname}"
+                files.append(discord.File(fpath, filename=attach_name))
+                return f"attachment://{attach_name}"
+            return ""
+        return clean
+
+    a_name = str(author_name or "").strip()[:256]
+    a_icon = _resolve(author_icon_url, "author")
+    if a_name or a_icon:
+        embed.set_author(name=a_name or "\u200b", icon_url=a_icon or None)
+
+    thumb = _resolve(thumbnail_url, "thumb")
+    if thumb:
+        embed.set_thumbnail(url=thumb)
+
+    banner = _resolve(banner_url, "banner")
+    if banner:
+        embed.set_image(url=banner)
+
+    f_text = str(footer_text or "").strip()[:2048]
+    if f_text:
+        embed.set_footer(text=f_text)
+
+    return files
+
+
 async def handle_send_message(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -7880,9 +7962,14 @@ async def handle_send_message(request):
     body = str(data.get("body", "") or "").strip()
     content = str(data.get("content", "") or "").strip()
     color = parse_color(data.get("color", 0x5865F2))
+    author_name = str(data.get("author_name", "") or "").strip()
+    author_icon_url = str(data.get("author_icon_url", "") or "").strip()
+    thumbnail_url = str(data.get("thumbnail_url", "") or "").strip()
+    banner_url = str(data.get("banner_url", "") or "").strip()
+    footer_text = str(data.get("footer_text", "") or "").strip()
 
-    if not title and not body and not content:
-        return json_response({"error": "Nachrichtentext darf nicht leer sein."}, status=400)
+    if not any([title, body, content, author_name, author_icon_url, thumbnail_url, banner_url]):
+        return json_response({"error": "Nachrichtentext oder Bild darf nicht komplett leer sein."}, status=400)
 
     try:
         channel = await fetch_guild_text_channel(guild, channel_id)
@@ -7893,11 +7980,25 @@ async def handle_send_message(request):
         if title:
             embed.title = title
 
-        await channel.send(
-            content=content or None,
-            embed=embed,
-            allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
+        attached_files = _apply_embed_media(
+            embed,
+            guild.id,
+            author_name=author_name,
+            author_icon_url=author_icon_url,
+            thumbnail_url=thumbnail_url,
+            banner_url=banner_url,
+            footer_text=footer_text,
         )
+
+        send_kwargs = {
+            "content": content or None,
+            "embed": embed,
+            "allowed_mentions": discord.AllowedMentions(everyone=True, roles=True, users=True),
+        }
+        if attached_files:
+            send_kwargs["files"] = attached_files
+
+        await channel.send(**send_kwargs)
         return json_response({"success": True})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
@@ -8237,6 +8338,23 @@ async def handle_save_tickets(request):
             or "Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen."
         ),
         "panel_color": color_to_hex(data.get("panel_color", existing.get("panel_color", "#5865F2")), default="#5865F2"),
+        "panel_author_name": str(data.get("panel_author_name", existing.get("panel_author_name", "")) or "").strip()[:256],
+        "panel_author_icon_url": _sanitize_embed_image_url(
+            data.get("panel_author_icon_url", existing.get("panel_author_icon_url", "")),
+            guild.id,
+        ),
+        "panel_thumbnail_url": _sanitize_embed_image_url(
+            data.get("panel_thumbnail_url", existing.get("panel_thumbnail_url", "")),
+            guild.id,
+        ),
+        "panel_banner_url": _sanitize_embed_image_url(
+            data.get("panel_banner_url", existing.get("panel_banner_url", "")),
+            guild.id,
+        ),
+        "panel_footer": str(data.get("panel_footer", existing.get("panel_footer", "")) or "").strip()[:2048],
+        "show_media_in_open_ticket": bool(
+            data.get("show_media_in_open_ticket", existing.get("show_media_in_open_ticket", False))
+        ),
         "open_message": str(
             data.get(
                 "open_message",
@@ -9011,6 +9129,23 @@ async def handle_post_ticket_panel(request):
         "panel_title": title,
         "panel_desc": desc,
         "panel_color": color_to_hex(data.get("color", existing.get("panel_color", "#5865F2")), default="#5865F2"),
+        "panel_author_name": str(data.get("panel_author_name", existing.get("panel_author_name", "")) or "").strip()[:256],
+        "panel_author_icon_url": _sanitize_embed_image_url(
+            data.get("panel_author_icon_url", existing.get("panel_author_icon_url", "")),
+            guild.id,
+        ),
+        "panel_thumbnail_url": _sanitize_embed_image_url(
+            data.get("panel_thumbnail_url", existing.get("panel_thumbnail_url", "")),
+            guild.id,
+        ),
+        "panel_banner_url": _sanitize_embed_image_url(
+            data.get("panel_banner_url", existing.get("panel_banner_url", "")),
+            guild.id,
+        ),
+        "panel_footer": str(data.get("panel_footer", existing.get("panel_footer", "")) or "").strip()[:2048],
+        "show_media_in_open_ticket": bool(
+            data.get("show_media_in_open_ticket", existing.get("show_media_in_open_ticket", False))
+        ),
         "open_message": str(
             data.get(
                 "open_message",
@@ -9029,7 +9164,22 @@ async def handle_post_ticket_panel(request):
 
     try:
         embed = discord.Embed(title=title, description=desc, color=color)
-        await channel.send(embed=embed, view=build_ticket_panel_view(tickets_cfg["panel_buttons"]))
+        attached_files = _apply_embed_media(
+            embed,
+            guild.id,
+            author_name=tickets_cfg["panel_author_name"],
+            author_icon_url=tickets_cfg["panel_author_icon_url"],
+            thumbnail_url=tickets_cfg["panel_thumbnail_url"],
+            banner_url=tickets_cfg["panel_banner_url"],
+            footer_text=tickets_cfg["panel_footer"],
+        )
+        send_kwargs = {
+            "embed": embed,
+            "view": build_ticket_panel_view(tickets_cfg["panel_buttons"]),
+        }
+        if attached_files:
+            send_kwargs["files"] = attached_files
+        await channel.send(**send_kwargs)
         return json_response({"success": True})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
