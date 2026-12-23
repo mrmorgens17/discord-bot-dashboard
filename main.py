@@ -44,7 +44,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.36.0"
+BOT_VERSION = "2.36.2"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -3918,6 +3918,26 @@ async def perform_github_update_check(trigger_restart=True):
 
         try:
             async with aiohttp.ClientSession() as session:
+                # 0) Neuesten Commit-SHA holen -> umgeht den 5-Minuten-CDN-Cache von raw.githubusercontent.com sofort!
+                resolved_ref = branch
+                try:
+                    async with session.get(
+                        f"https://api.github.com/repos/{repo}/commits/{branch}",
+                        headers={
+                            "User-Agent": "MorgensDiscordBot-AutoUpdater/1.0",
+                            "Accept": "application/vnd.github.sha",
+                            "Cache-Control": "no-cache",
+                        },
+                        timeout=aiohttp.ClientTimeout(total=8),
+                    ) as sha_resp:
+                        if sha_resp.status == 200:
+                            sha_txt = (await sha_resp.text()).strip()
+                            if re.fullmatch(r"[0-9a-fA-F]{40}", sha_txt):
+                                resolved_ref = sha_txt
+                except Exception:
+                    pass
+                base_raw_url = f"https://raw.githubusercontent.com/{repo}/{resolved_ref}"
+
                 # 1) main.py von GitHub abrufen
                 async with session.get(
                     f"{base_raw_url}/main.py?t={cache_bust}",
@@ -5554,7 +5574,7 @@ BOT_AI_KB = [
         ),
     },
     {
-        "tab": "giveaway",
+        "tab": "giveaways",
         "tab_label": "Giveaways & Erinnerungen",
         "keywords": ["giveaway", "gewinnspiel", "erinnerung", "remind", "afk", "vorschlag", "suggestion", "umfrage", "poll"],
         "answer": (
@@ -10479,6 +10499,59 @@ async def handle_import_backup(request):
             g_cur["prefix"] = backup["prefix"].strip()[:5]
         if isinstance(backup.get("default_embed_color"), str):
             g_cur["default_embed_color"] = color_to_hex(backup["default_embed_color"], default="#5865F2")
+
+        if isinstance(backup.get("analytics"), dict):
+            g_cur["analytics"] = {"enabled": bool(backup["analytics"].get("enabled", False))}
+            imported_sections.append("Statistiken")
+
+        if isinstance(backup.get("applications"), dict):
+            ap = backup["applications"]
+            qs = [str(q).strip()[:120] for q in (ap.get("questions") or []) if str(q).strip()][:5]
+            g_cur["applications"] = {
+                "enabled": bool(ap.get("enabled", False)),
+                "panel_channel_id": _valid_ch(ap.get("panel_channel_id")),
+                "review_channel_id": _valid_ch(ap.get("review_channel_id")),
+                "accept_role_id": _valid_role(ap.get("accept_role_id")),
+                "title": str(ap.get("title") or "📝 Team-Bewerbung")[:120],
+                "desc": str(ap.get("desc") or "")[:1800],
+                "button_label": str(ap.get("button_label") or "Jetzt bewerben")[:75],
+                "color": color_to_hex(ap.get("color", "#5865F2"), default="#5865F2"),
+                "questions": qs or list(default_guild_config()["applications"]["questions"]),
+            }
+            imported_sections.append("Team-Bewerbungen")
+
+        if isinstance(backup.get("economy"), dict):
+            ec = backup["economy"]
+            shop_cleaned = []
+            for idx, it in enumerate((ec.get("shop_items") or [])[:15]):
+                if isinstance(it, dict) and str(it.get("name") or "").strip():
+                    vr = _valid_role(it.get("role_id"))
+                    if vr:
+                        shop_cleaned.append({
+                            "id": str(it.get("id") or f"item_{idx + 1}")[:40],
+                            "name": str(it.get("name")).strip()[:60],
+                            "price": max(1, min(10_000_000, parse_int(it.get("price")) or 100)),
+                            "role_id": vr,
+                        })
+            g_cur["economy"] = {
+                "enabled": bool(ec.get("enabled", False)),
+                "currency_name": str(ec.get("currency_name") or "Coins").strip()[:24] or "Coins",
+                "currency_emoji": str(ec.get("currency_emoji") or "🪙").strip()[:16] or "🪙",
+                "daily_amount": max(1, min(100_000, parse_int(ec.get("daily_amount")) or 150)),
+                "msg_coins": max(0, min(500, parse_int(ec.get("msg_coins")) if ec.get("msg_coins") is not None else 5)),
+                "shop_items": shop_cleaned,
+            }
+            imported_sections.append("Coins & Shop")
+
+        if isinstance(backup.get("birthdays"), dict):
+            bd = backup["birthdays"]
+            g_cur["birthdays"] = {
+                "enabled": bool(bd.get("enabled", False)),
+                "channel_id": _valid_ch(bd.get("channel_id")),
+                "role_id": _valid_role(bd.get("role_id")),
+                "message": str(bd.get("message") or default_guild_config()["birthdays"]["message"])[:1000],
+            }
+            imported_sections.append("Geburtstage")
 
         if not imported_sections:
             return json_response({"error": "Die Datei enthält keine erkennbaren Morgens-Bot Backup-Einstellungen."}, status=400)
@@ -15630,6 +15703,22 @@ async def on_interaction(interaction: discord.Interaction):
             await open_ticket_for_interaction(interaction, button_cfg=matched_btn)
 
 
+async def delete_after_delay(msg, delay: float = 10.0):
+    """Löscht eine temporäre Bot-Warnmeldung sauber nach X Sekunden."""
+    try:
+        await asyncio.sleep(max(0.5, float(delay)))
+        await msg.delete()
+    except Exception:
+        pass
+
+
+def _prune_cooldown_dict(cd_map: dict, now_ts: float, max_age: float = 300.0, max_size: int = 5000):
+    if len(cd_map) > max_size:
+        cutoff = now_ts - max_age
+        for k in [key for key, ts in list(cd_map.items()) if ts < cutoff]:
+            cd_map.pop(k, None)
+
+
 # Auto-Moderation, Honeypot, XP/Level-System & Wöchentliche Aktivität pro Server
 @bot.event
 async def on_message(message):
@@ -15844,6 +15933,7 @@ async def on_message(message):
             now_ts = time.time()
             if now_ts - xp_cooldowns.get(cd_key, 0) >= 60:
                 xp_cooldowns[cd_key] = now_ts
+                _prune_cooldown_dict(xp_cooldowns, now_ts)
                 base_xp = parse_int(levels_cfg.get("xp_per_message", 15)) or 15
                 gained = max(5, base_xp) + random.randint(0, 5)
                 levels_map = gdata.setdefault("levels", {})
@@ -15895,6 +15985,7 @@ async def on_message(message):
         now_eco_ts = time.time()
         if now_eco_ts - economy_msg_cooldowns.get(eco_key, 0) >= 60:
             economy_msg_cooldowns[eco_key] = now_eco_ts
+            _prune_cooldown_dict(economy_msg_cooldowns, now_eco_ts)
             gdata_eco = get_guild_runtime_data(message.guild.id)
             bals = gdata_eco.setdefault("economy_balances", {})
             uid_eco = str(message.author.id)

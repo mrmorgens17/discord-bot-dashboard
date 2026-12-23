@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.36.0">
+  <meta name="dashboard-version" content="2.36.2">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -1859,7 +1859,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.36.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.36.2</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -7352,7 +7352,12 @@
       setUi("Suche nach Updates...", "#a5b4fc", true);
 
       try {
+        // 0) Falls eingeloggt, Owner-Status sicherheitshalber aktualisieren
+        if (!isCurrentUserBotOwner() && sessionStorage.getItem("discord_token")) {
+          await loadBotInfo();
+        }
         // 1) Wenn Bot-Betreiber angemeldet ist: GitHub-Update direkt auf dem Bot-Server anstoßen (wie /update)
+        let ownerCheckMessage = "";
         if (isCurrentUserBotOwner()) {
           const prevBootId = initialBotBootId;
           const resp = await apiFetch('/api/bot/check-update', {
@@ -7362,6 +7367,7 @@
           });
           if (resp.ok) {
             const data = await resp.json();
+            if (data.message) ownerCheckMessage = String(data.message);
             if (data.updated) {
               if (data.restarting) {
                 setUi("Update installiert – Bot startet neu...", "#4ade80", true);
@@ -7392,6 +7398,8 @@
                 return;
               }
             }
+          } else {
+            ownerCheckMessage = await extractApiError(resp, `HTTP ${resp.status}`);
           }
         }
 
@@ -7435,7 +7443,11 @@
 
         if (!foundUpdate) {
           const verTag = botVerNow || localDashVer;
-          setUi(`✅ Aktuell${verTag ? ` (v${verTag})` : ''}`, "#4ade80", false);
+          if (ownerCheckMessage && /fehler|abgebrochen|deaktiviert|http/i.test(ownerCheckMessage)) {
+            setUi(`⚠️ ${ownerCheckMessage.slice(0, 70)}`, "#f87171", false);
+          } else {
+            setUi(`✅ Aktuell${verTag ? ` (v${verTag})` : ''}`, "#4ade80", false);
+          }
         }
         resetBtnLater(4500);
       } catch (err) {
@@ -9462,7 +9474,8 @@
       if (modEl) modEl.textContent = `${activeDots} / ${totalDots}`;
 
       const tcDotActive = document.getElementById('dot-twitch-chatbot')?.classList.contains('active');
-      const obsConnTxt = document.getElementById('obsLiveStatusText')?.textContent || "";
+      const alertClients = Number(obsAlertsState?.connected_clients || 0);
+      const chatClients = Number(obsChatState?.connected_clients || 0);
       const stEl = document.getElementById('ovKpiStreamStatus');
       const subEl = document.getElementById('ovKpiObsSub');
       if (stEl) {
@@ -9470,7 +9483,11 @@
         stEl.style.color = tcDotActive ? "#c4b5fd" : "var(--text-muted)";
       }
       if (subEl) {
-        subEl.textContent = obsConnTxt ? obsConnTxt.slice(0, 60) : "OBS Alert & Chat-Box bereit";
+        if (alertClients > 0 || chatClients > 0) {
+          subEl.textContent = `🟢 OBS live: ${alertClients} Alert-Quelle(n) • ${chatClients} Chat-Quelle(n)`;
+        } else {
+          subEl.textContent = "OBS Alert- & Chat-Box bereit (aktuell 0 Quellen verbunden)";
+        }
       }
       if (guildId) {
         loadGuildSecurityAudit();
@@ -11757,7 +11774,7 @@
             cbSt.style.color = "#4ade80";
             setTimeout(() => { cbSt.textContent = ""; }, 5000);
           }
-          switchTab('obs-chatbox');
+          switchTab('tc-obs-chatbox');
         } else {
           if (st) {
             st.textContent = "✅ Erfolgreich mit Twitch verbunden! Dein Chatbot ist jetzt aktiv.";
@@ -11981,7 +11998,7 @@
           }
           if (pendingDirectYtToken) {
             setTimeout(() => {
-              switchTab('obs-chatbox');
+              switchTab('tc-obs-chatbox');
               completeYouTubeOAuthConnection(pendingDirectYtToken.token, pendingDirectYtToken.guildId);
             }, 1200);
           }
@@ -13753,10 +13770,26 @@
           block_caps: Boolean(document.getElementById('automodBlockCaps')?.checked)
         },
         security: collectSecurityPayload(),
+        analytics: { enabled: Boolean(document.getElementById('analyticsEnabled')?.checked) },
+        applications: collectApplicationsPayload(),
+        economy: {
+          enabled: Boolean(document.getElementById('ecoEnabled')?.checked),
+          currency_name: (document.getElementById('ecoCurrencyName')?.value || "Coins").trim(),
+          currency_emoji: (document.getElementById('ecoCurrencyEmoji')?.value || "🪙").trim(),
+          daily_amount: parseInt(document.getElementById('ecoDailyAmount')?.value || "150", 10) || 150,
+          msg_coins: parseInt(document.getElementById('ecoMsgCoins')?.value || "5", 10),
+          shop_items: currentEconomyShopItems.slice()
+        },
+        birthdays: {
+          enabled: Boolean(document.getElementById('bdayEnabled')?.checked),
+          channel_id: document.getElementById('bdayChannelSelect')?.value || "",
+          role_id: document.getElementById('bdayRoleSelect')?.value || "",
+          message: (document.getElementById('bdayMessageInput')?.value || "").trim()
+        },
         custom_commands: currentCustomCommands.slice(),
         prefix: document.getElementById('serverPrefixInput')?.value.trim() || "!",
         language: document.getElementById('serverLanguageSelect')?.value || "de",
-        default_embed_color: document.getElementById('defaultEmbedColor')?.value || "#5865F2",
+        default_embed_color: document.getElementById('defaultEmbedColorInput')?.value || "#5865F2",
         reaction_roles: currentConfig.reaction_roles || [],
         blocked_words: currentConfig.blocked_words || []
       };
