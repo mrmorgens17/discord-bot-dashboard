@@ -22,6 +22,10 @@ import ipaddress
 import xml.etree.ElementTree as ET
 from collections import deque
 from datetime import datetime, timedelta, timezone
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None
 from urllib.parse import urlparse, quote, urljoin
 import aiohttp
 import discord
@@ -40,7 +44,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.35.0"
+BOT_VERSION = "2.36.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -185,6 +189,7 @@ social_alerts_state = {}
 # Persistente Server-Laufzeitdaten (XP/Level, Wöchentliche Aktivität, Starboard, etc.)
 server_data_cache = {}
 xp_cooldowns = {}
+economy_msg_cooldowns = {}
 LINK_PATTERN = re.compile(r"(https?://\S+|www\.\S+|discord\.gg/\S+)", re.IGNORECASE)
 
 # OAuth-Token-Cache: sha256(token) -> {"expires_at": float, "manageable_guilds": set[str]}
@@ -804,6 +809,36 @@ def default_guild_config():
         },
         "analytics": {
             "enabled": False,
+        },
+        "applications": {
+            "enabled": False,
+            "panel_channel_id": "",
+            "review_channel_id": "",
+            "accept_role_id": "",
+            "title": "📝 Team-Bewerbung",
+            "desc": "Du möchtest Teil unseres Teams werden? Klicke unten auf den Button und beantworte kurz unsere Fragen!",
+            "button_label": "Jetzt bewerben",
+            "color": "#5865F2",
+            "questions": [
+                "Wie heißt du und wie alt bist du?",
+                "Für welche Rolle möchtest du dich bewerben?",
+                "Warum passt du gut in unser Team?",
+                "Wie viel Zeit hast du pro Woche?",
+            ],
+        },
+        "economy": {
+            "enabled": False,
+            "currency_name": "Coins",
+            "currency_emoji": "🪙",
+            "daily_amount": 150,
+            "msg_coins": 5,
+            "shop_items": [],
+        },
+        "birthdays": {
+            "enabled": False,
+            "channel_id": "",
+            "role_id": "",
+            "message": "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉",
         },
         "join_leave_log": {
             "enabled": False,
@@ -1701,6 +1736,10 @@ def get_guild_runtime_data(guild_id):
     gdata.setdefault("scheduled_last_sent", {})
     gdata.setdefault("twitch_watchtime", {})
     gdata.setdefault("analytics", {"daily_messages": {}, "daily_joins": {}, "daily_leaves": {}, "top_channels": {}})
+    gdata.setdefault("economy_balances", {})
+    gdata.setdefault("economy_daily", {})
+    gdata.setdefault("birthdays", {})
+    gdata.setdefault("birthday_role_expiries", {})
     return gdata
 
 
@@ -8981,6 +9020,11 @@ async def handle_guild_data(request):
         "custom_commands": g_cfg.get("custom_commands", []),
         "warnings_config": g_cfg.get("warnings_config", {}),
         "audit_log": get_guild_audit_log_config(guild.id),
+        "security": get_guild_security_config(guild.id),
+        "analytics": g_cfg.get("analytics", {"enabled": False}),
+        "applications": get_guild_applications_config(guild.id),
+        "economy": get_guild_economy_config(guild.id),
+        "birthdays": get_guild_birthdays_config(guild.id),
         "join_leave_log": get_guild_join_leave_config(guild.id),
         "suggestions": g_cfg.get("suggestions", {}),
         "invite_tracker": g_cfg.get("invite_tracker", {}),
@@ -10401,6 +10445,903 @@ async def handle_import_backup(request):
 
     asyncio.create_task(_log_dashboard_change(request, guild, "Backup-Import", f"Wiederhergestellt: {', '.join(imported_sections)}"))
     return json_response({"success": True, "imported": imported_sections})
+
+
+# --- v2.36.0: TEAM-BEWERBUNGEN, COINS & SHOP, GEBURTSTAGE & LIVE SECURITY-AUDIT ---
+def _get_guild_now(guild_id):
+    tz_name = str(get_guild_config(guild_id).get("timezone") or "Europe/Berlin")
+    if ZoneInfo is not None:
+        try:
+            return datetime.now(ZoneInfo(tz_name))
+        except Exception:
+            try:
+                return datetime.now(ZoneInfo("Europe/Berlin"))
+            except Exception:
+                pass
+    return datetime.now(timezone.utc)
+
+
+def get_guild_applications_config(guild_id):
+    defaults = default_guild_config()["applications"]
+    raw = get_guild_config(guild_id).get("applications")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    qs = merged.get("questions")
+    if not isinstance(qs, list) or not qs:
+        qs = list(defaults["questions"])
+    merged["questions"] = [str(q).strip()[:120] for q in qs if str(q).strip()][:5]
+    if not merged["questions"]:
+        merged["questions"] = list(defaults["questions"])
+    return merged
+
+
+def get_guild_economy_config(guild_id):
+    defaults = default_guild_config()["economy"]
+    raw = get_guild_config(guild_id).get("economy")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    items = merged.get("shop_items")
+    cleaned_items = []
+    if isinstance(items, list):
+        for idx, it in enumerate(items[:15]):
+            if not isinstance(it, dict):
+                continue
+            name = str(it.get("name") or "").strip()[:60]
+            price = max(1, min(10_000_000, parse_int(it.get("price")) or 100))
+            role_id = str(it.get("role_id") or "").strip()
+            if name and role_id:
+                cleaned_items.append(
+                    {
+                        "id": str(it.get("id") or f"item_{idx + 1}")[:40],
+                        "name": name,
+                        "price": price,
+                        "role_id": role_id,
+                    }
+                )
+    merged["shop_items"] = cleaned_items
+    merged["daily_amount"] = max(1, min(100_000, parse_int(merged.get("daily_amount")) or 150))
+    merged["msg_coins"] = max(0, min(500, parse_int(merged.get("msg_coins")) if merged.get("msg_coins") is not None else 5))
+    merged["currency_name"] = str(merged.get("currency_name") or "Coins").strip()[:24] or "Coins"
+    merged["currency_emoji"] = str(merged.get("currency_emoji") or "🪙").strip()[:16] or "🪙"
+    return merged
+
+
+def get_guild_birthdays_config(guild_id):
+    defaults = default_guild_config()["birthdays"]
+    raw = get_guild_config(guild_id).get("birthdays")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    merged["message"] = str(merged.get("message") or defaults["message"]).strip()[:1000]
+    return merged
+
+
+class PersistentApplicationPanelView(discord.ui.View):
+    def __init__(self, button_label: str = "Jetzt bewerben"):
+        super().__init__(timeout=None)
+        lbl = str(button_label or "Jetzt bewerben").strip()[:75] or "Jetzt bewerben"
+        self.add_item(
+            discord.ui.Button(
+                label=lbl,
+                emoji="📝",
+                style=discord.ButtonStyle.primary,
+                custom_id="persistent_app_open",
+            )
+        )
+
+
+class PersistentApplicationReviewView(discord.ui.View):
+    def __init__(self, applicant_id: int, disabled: bool = False):
+        super().__init__(timeout=None)
+        self.add_item(
+            discord.ui.Button(
+                label="Annehmen",
+                emoji="✅",
+                style=discord.ButtonStyle.success,
+                custom_id=f"app_accept:{applicant_id}",
+                disabled=disabled,
+            )
+        )
+        self.add_item(
+            discord.ui.Button(
+                label="Ablehnen",
+                emoji="❌",
+                style=discord.ButtonStyle.danger,
+                custom_id=f"app_deny:{applicant_id}",
+                disabled=disabled,
+            )
+        )
+
+
+class ApplicationSubmitModal(discord.ui.Modal):
+    def __init__(self, guild_id: int, title: str, questions: list):
+        super().__init__(title=(str(title or "Team-Bewerbung").strip()[:45] or "Team-Bewerbung"))
+        self.guild_id = guild_id
+        self.question_list = list(questions[:5])
+        self.answer_inputs = []
+        for idx, q in enumerate(self.question_list):
+            q_label = str(q or f"Frage {idx + 1}").strip()
+            short_lbl = q_label[:45] if len(q_label) <= 45 else (q_label[:42] + "...")
+            ti = discord.ui.TextInput(
+                label=short_lbl,
+                placeholder=q_label[:100] if len(q_label) > 45 else "Deine Antwort...",
+                style=discord.TextStyle.paragraph if idx >= 2 else discord.TextStyle.short,
+                required=True,
+                max_length=600,
+            )
+            self.answer_inputs.append((q_label, ti))
+            self.add_item(ti)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        guild = interaction.guild
+        if not guild:
+            return
+        app_cfg = get_guild_applications_config(guild.id)
+        review_cid = parse_int(app_cfg.get("review_channel_id"))
+        review_ch = await fetch_guild_text_channel(guild, review_cid) if review_cid else None
+        if not review_ch:
+            await interaction.response.send_message(
+                "❌ Der interne Team-Prüfkanal ist aktuell nicht eingerichtet. Bitte kontaktiere einen Admin.",
+                ephemeral=True,
+            )
+            return
+
+        emb = discord.Embed(
+            title="📥 Neue Team-Bewerbung eingegangen",
+            description=f"**Bewerber:** {interaction.user.mention} (`{interaction.user}` | ID: `{interaction.user.id}`)",
+            color=parse_color(app_cfg.get("color", "#5865F2"), default=0x5865F2),
+            timestamp=datetime.now(timezone.utc),
+        )
+        if interaction.user.display_avatar:
+            emb.set_thumbnail(url=str(interaction.user.display_avatar.url))
+        for q_text, ti in self.answer_inputs:
+            ans = str(ti.value or "-").strip()[:950] or "-"
+            emb.add_field(name=f"❓ {q_text[:240]}", value=ans, inline=False)
+        emb.set_footer(text=f"Status: Offen • Bewerber-ID: {interaction.user.id}")
+
+        try:
+            await review_ch.send(embed=emb, view=PersistentApplicationReviewView(interaction.user.id))
+            await interaction.response.send_message(
+                "✅ Deine Bewerbung wurde erfolgreich an das Team übermittelt! Du erhältst eine Nachricht, sobald sie geprüft wurde.",
+                ephemeral=True,
+            )
+        except Exception as e:
+            print(f"⚠️ Bewerbung konnte nicht in #{review_ch.name} gesendet werden: {e}")
+            await interaction.response.send_message(
+                "❌ Fehler beim Absenden deiner Bewerbung (Bot-Berechtigungen prüfen).",
+                ephemeral=True,
+            )
+
+
+async def handle_application_open_interaction(interaction: discord.Interaction):
+    if not interaction.guild:
+        return
+    app_cfg = get_guild_applications_config(interaction.guild.id)
+    if not app_cfg.get("enabled"):
+        await interaction.response.send_message(
+            "ℹ️ Das Bewerbungs-System ist auf diesem Server aktuell pausiert.",
+            ephemeral=True,
+        )
+        return
+    modal = ApplicationSubmitModal(
+        interaction.guild.id,
+        app_cfg.get("title") or "Team-Bewerbung",
+        app_cfg.get("questions") or [],
+    )
+    await interaction.response.send_modal(modal)
+
+
+async def handle_application_decision_interaction(interaction: discord.Interaction, decision: str, target_uid_raw: str):
+    if not interaction.guild:
+        return
+    perms = getattr(interaction.user, "guild_permissions", None)
+    if not (perms and (perms.administrator or perms.manage_guild or perms.manage_roles)):
+        await interaction.response.send_message(
+            "❌ Nur Administratoren oder Team-Leitung (Rollen/Server verwalten) dürfen Bewerbungen entscheiden.",
+            ephemeral=True,
+        )
+        return
+
+    target_uid = parse_int(target_uid_raw)
+    app_cfg = get_guild_applications_config(interaction.guild.id)
+    accepted = decision == "accept"
+    member = interaction.guild.get_member(target_uid) if target_uid else None
+    role_note = ""
+
+    if accepted and member:
+        accept_rid = parse_int(app_cfg.get("accept_role_id"))
+        if accept_rid:
+            role = interaction.guild.get_role(accept_rid)
+            if role:
+                try:
+                    await member.add_roles(role, reason=f"Bewerbung angenommen von {interaction.user}")
+                    role_note = f"\n🏷️ Rolle **{role.name}** automatisch vergeben."
+                except discord.Forbidden:
+                    role_note = f"\n⚠️ Konnte Rolle **{role.name}** nicht vergeben (Bot-Rolle muss höher sein)."
+                except Exception:
+                    pass
+
+    dm_note = ""
+    if member:
+        try:
+            dm_emb = discord.Embed(
+                title="✅ Bewerbung angenommen!" if accepted else "❌ Bewerbung abgelehnt",
+                description=(
+                    f"Herzlichen Glückwunsch! Deine Bewerbung auf **{interaction.guild.name}** wurde von {interaction.user.mention} **angenommen**! 🎉"
+                    if accepted
+                    else f"Vielen Dank für dein Interesse an **{interaction.guild.name}**. Leider wurde deine Bewerbung diesmal **abgelehnt**."
+                ),
+                color=0x23A55A if accepted else 0xED4245,
+            )
+            await member.send(embed=dm_emb)
+            dm_note = " (Bewerber per DM informiert)"
+        except Exception:
+            dm_note = " (DM beim Bewerber deaktiviert)"
+
+    try:
+        orig_emb = interaction.message.embeds[0] if (interaction.message and interaction.message.embeds) else None
+        if orig_emb:
+            updated_emb = orig_emb.copy()
+            updated_emb.color = discord.Color(0x23A55A if accepted else 0xED4245)
+            status_txt = f"✅ Angenommen von {interaction.user.mention}" if accepted else f"❌ Abgelehnt von {interaction.user.mention}"
+            updated_emb.add_field(name="📌 Entscheidung", value=f"{status_txt}{role_note}", inline=False)
+            updated_emb.set_footer(text=f"Bearbeitet von {interaction.user.display_name}")
+            await interaction.response.edit_message(
+                embed=updated_emb,
+                view=PersistentApplicationReviewView(target_uid or 0, disabled=True),
+            )
+        else:
+            await interaction.response.send_message(
+                f"{'✅ Angenommen' if accepted else '❌ Abgelehnt'}{dm_note}{role_note}",
+                ephemeral=True,
+            )
+    except Exception:
+        if not interaction.response.is_done():
+            await interaction.response.send_message(
+                f"{'✅ Angenommen' if accepted else '❌ Abgelehnt'}{dm_note}{role_note}",
+                ephemeral=True,
+            )
+
+
+async def handle_save_applications(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    for field in ("panel_channel_id", "review_channel_id"):
+        cid_str = str(data.get(field) or "").strip()
+        if cid_str:
+            cid = parse_int(cid_str)
+            if not cid or not guild.get_channel(cid):
+                return json_response({"error": f"Kanal in '{field}' gehört nicht zu diesem Server."}, status=400)
+
+    accept_rid_str = str(data.get("accept_role_id") or "").strip()
+    if accept_rid_str:
+        rid = parse_int(accept_rid_str)
+        if not rid or not guild.get_role(rid):
+            return json_response({"error": "Die ausgewählte Belohnungs-Rolle gehört nicht zu diesem Server."}, status=400)
+
+    raw_qs = data.get("questions")
+    questions = []
+    if isinstance(raw_qs, list):
+        for q in raw_qs:
+            q_s = str(q or "").strip()[:120]
+            if q_s:
+                questions.append(q_s)
+            if len(questions) >= 5:
+                break
+    if not questions:
+        questions = list(default_guild_config()["applications"]["questions"])
+
+    app_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "panel_channel_id": str(data.get("panel_channel_id") or "").strip(),
+        "review_channel_id": str(data.get("review_channel_id") or "").strip(),
+        "accept_role_id": accept_rid_str,
+        "title": str(data.get("title") or "📝 Team-Bewerbung").strip()[:120] or "📝 Team-Bewerbung",
+        "desc": str(data.get("desc") or "").strip()[:1800],
+        "button_label": str(data.get("button_label") or "Jetzt bewerben").strip()[:75] or "Jetzt bewerben",
+        "color": color_to_hex(data.get("color", "#5865F2"), default="#5865F2"),
+        "questions": questions,
+    }
+    if not await save_guild_section(guild.id, "applications", app_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    asyncio.create_task(
+        _log_dashboard_change(
+            request,
+            guild,
+            "Team-Bewerbungen",
+            f"Status: {'Aktiv' if app_cfg['enabled'] else 'Aus'} ({len(questions)} Fragen)",
+        )
+    )
+    return json_response({"success": True, "applications": app_cfg})
+
+
+async def handle_post_application_panel(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    app_cfg = get_guild_applications_config(guild.id)
+    panel_cid = parse_int(data.get("panel_channel_id") or app_cfg.get("panel_channel_id"))
+    review_cid = parse_int(data.get("review_channel_id") or app_cfg.get("review_channel_id"))
+    if not panel_cid:
+        return json_response({"error": "Bitte wähle zuerst einen Bewerbungs-Panel-Kanal aus."}, status=400)
+    if not review_cid:
+        return json_response({"error": "Bitte wähle zuerst einen Team-Prüfkanal für eingehende Bewerbungen aus."}, status=400)
+
+    panel_ch = await fetch_guild_text_channel(guild, panel_cid)
+    if not panel_ch:
+        return json_response({"error": "Bewerbungs-Panel-Kanal nicht gefunden."}, status=404)
+
+    app_cfg["enabled"] = True
+    app_cfg["panel_channel_id"] = str(panel_cid)
+    app_cfg["review_channel_id"] = str(review_cid)
+    if data.get("accept_role_id") is not None:
+        app_cfg["accept_role_id"] = str(data.get("accept_role_id") or "").strip()
+    if data.get("title"):
+        app_cfg["title"] = str(data.get("title")).strip()[:120]
+    if data.get("desc") is not None:
+        app_cfg["desc"] = str(data.get("desc") or "").strip()[:1800]
+    if data.get("button_label"):
+        app_cfg["button_label"] = str(data.get("button_label")).strip()[:75]
+    if data.get("color"):
+        app_cfg["color"] = color_to_hex(data.get("color"), default="#5865F2")
+    if isinstance(data.get("questions"), list):
+        qs = [str(q or "").strip()[:120] for q in data["questions"] if str(q or "").strip()][:5]
+        if qs:
+            app_cfg["questions"] = qs
+
+    if not await save_guild_section(guild.id, "applications", app_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+
+    try:
+        emb = discord.Embed(
+            title=app_cfg["title"],
+            description=app_cfg["desc"] or "Klicke unten auf den Button, um dich zu bewerben!",
+            color=parse_color(app_cfg["color"], default=0x5865F2),
+        )
+        emb.set_footer(text=f"{guild.name} • Team-Bewerbung")
+        await panel_ch.send(embed=emb, view=PersistentApplicationPanelView(app_cfg["button_label"]))
+        asyncio.create_task(_log_dashboard_change(request, guild, "Bewerbungs-Panel", f"Panel in #{panel_ch.name} gepostet."))
+        return json_response({"success": True})
+    except discord.Forbidden:
+        return json_response({"error": f"Dem Bot fehlen Berechtigungen in #{panel_ch.name}."}, status=403)
+    except Exception as e:
+        return safe_internal_error("post_application_panel", e)
+
+
+async def handle_save_economy(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    raw_items = data.get("shop_items")
+    cleaned_items = []
+    if isinstance(raw_items, list):
+        for idx, it in enumerate(raw_items[:15]):
+            if not isinstance(it, dict):
+                continue
+            name = str(it.get("name") or "").strip()[:60]
+            price = max(1, min(10_000_000, parse_int(it.get("price")) or 100))
+            rid = parse_int(it.get("role_id"))
+            if not name:
+                continue
+            if not rid or not guild.get_role(rid):
+                return json_response({"error": f"Shop-Rolle für '{name}' gehört nicht zu diesem Server."}, status=400)
+            cleaned_items.append(
+                {
+                    "id": str(it.get("id") or f"item_{idx + 1}")[:40],
+                    "name": name,
+                    "price": price,
+                    "role_id": str(rid),
+                }
+            )
+
+    eco_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "currency_name": str(data.get("currency_name") or "Coins").strip()[:24] or "Coins",
+        "currency_emoji": str(data.get("currency_emoji") or "🪙").strip()[:16] or "🪙",
+        "daily_amount": max(1, min(100_000, parse_int(data.get("daily_amount")) or 150)),
+        "msg_coins": max(0, min(500, parse_int(data.get("msg_coins")) if data.get("msg_coins") is not None else 5)),
+        "shop_items": cleaned_items,
+    }
+    if not await save_guild_section(guild.id, "economy", eco_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    asyncio.create_task(
+        _log_dashboard_change(
+            request,
+            guild,
+            "Coins & Rollen-Shop",
+            f"Status: {'Aktiv' if eco_cfg['enabled'] else 'Aus'} ({len(cleaned_items)} Shop-Artikel)",
+        )
+    )
+    return json_response({"success": True, "economy": eco_cfg})
+
+
+async def handle_save_birthdays(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    ch_str = str(data.get("channel_id") or "").strip()
+    if ch_str:
+        cid = parse_int(ch_str)
+        if not cid or not guild.get_channel(cid):
+            return json_response({"error": "Der ausgewählte Geburtstags-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    role_str = str(data.get("role_id") or "").strip()
+    if role_str:
+        rid = parse_int(role_str)
+        if not rid or not guild.get_role(rid):
+            return json_response({"error": "Die ausgewählte Geburtstags-Rolle gehört nicht zu diesem Server."}, status=400)
+
+    bday_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": ch_str,
+        "role_id": role_str,
+        "message": str(data.get("message") or default_guild_config()["birthdays"]["message"]).strip()[:1000],
+    }
+    if not await save_guild_section(guild.id, "birthdays", bday_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    asyncio.create_task(
+        _log_dashboard_change(
+            request,
+            guild,
+            "Geburtstags-Bot",
+            f"Status: {'Aktiv' if bday_cfg['enabled'] else 'Aus'}",
+        )
+    )
+    return json_response({"success": True, "birthdays": bday_cfg})
+
+
+async def handle_guild_security_audit(request):
+    """Berechnet einen Live-Sicherheits-Score (0-100 %) inkl. konkreter Empfehlungen."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    guild_id_int = parse_int(request.match_info.get("guild_id"))
+    if not guild_id_int:
+        return json_response({"error": "Ungültige Server-ID."}, status=400)
+    auth_err = await verify_guild_access(request, str(guild_id_int))
+    if auth_err:
+        return auth_err
+    guild = bot.get_guild(guild_id_int)
+    if not guild:
+        return json_response({"error": "Server nicht gefunden."}, status=404)
+
+    g_cfg = get_guild_config(guild.id)
+    sec = get_guild_security_config(guild.id)
+    audit_cfg = get_guild_audit_log_config(guild.id)
+    am_cfg = g_cfg.get("automod_settings") if isinstance(g_cfg.get("automod_settings"), dict) else {}
+    hp_cfg = g_cfg.get("honeypot") if isinstance(g_cfg.get("honeypot"), dict) else {}
+    warn_cfg = g_cfg.get("warnings_config") if isinstance(g_cfg.get("warnings_config"), dict) else {}
+
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "http").lower()
+    is_https = proto == "https" or bool(request.headers.get("CF-Connecting-IP"))
+
+    checks = []
+
+    def add_check(cid, label, status, pts, max_pts, tip, tab="security"):
+        checks.append(
+            {
+                "id": cid,
+                "label": label,
+                "status": status,
+                "points": pts,
+                "max_points": max_pts,
+                "tip": tip,
+                "tab": tab,
+            }
+        )
+
+    add_check(
+        "https",
+        "HTTPS-Verschlüsselung & Cloudflare-Schutz",
+        "ok" if is_https else "warn",
+        10 if is_https else 4,
+        10,
+        "Dashboard & API laufen sicher über HTTPS." if is_https else "Nutze HTTPS (z. B. https://bot.mrmorgens.de/).",
+        "security",
+    )
+    add_check(
+        "antinuke",
+        "Anti-Nuke Notbremse",
+        "ok" if sec.get("antinuke_enabled") else "fail",
+        15 if sec.get("antinuke_enabled") else 0,
+        15,
+        "Schützt vor gehackten Admin-Accounts & Massen-Löschungen." if sec.get("antinuke_enabled") else "Aktiviere Anti-Nuke unter Server-Sicherheit für maximale Notfall-Absicherung.",
+        "security",
+    )
+    add_check(
+        "antiraid",
+        "Anti-Raid Beitrittsschutz",
+        "ok" if sec.get("antiraid_enabled") else "warn",
+        12 if sec.get("antiraid_enabled") else 0,
+        12,
+        "Blockiert verdächtige Massen-Joins automatisch." if sec.get("antiraid_enabled") else "Aktiviere Anti-Raid, um Bot-Wellen sofort abzuwehren.",
+        "security",
+    )
+    add_check(
+        "antiscam",
+        "Anti-Scam & Phishing-Filter",
+        "ok" if sec.get("antiscam_enabled") else "warn",
+        12 if sec.get("antiscam_enabled") else 0,
+        12,
+        "Entfernt Nitro-/Steam-Scam-Links automatisch." if sec.get("antiscam_enabled") else "Aktiviere den Anti-Scam-Filter gegen Fake-Nitro-Links.",
+        "security",
+    )
+    add_check(
+        "alt",
+        "Alt-Account-Schutz",
+        "ok" if sec.get("alt_enabled") else "warn",
+        8 if sec.get("alt_enabled") else 0,
+        8,
+        f"Prüft neue Accounts (< {sec.get('alt_min_days', 7)} Tage)." if sec.get("alt_enabled") else "Optional: Neu erstellte Wegwerf-Accounts automatisch markieren.",
+        "security",
+    )
+    verify_ok = bool(sec.get("verify_enabled") and sec.get("verify_role_id"))
+    add_check(
+        "verify",
+        "Klick-Verifizierung für neue Mitglieder",
+        "ok" if verify_ok else "warn",
+        10 if verify_ok else 0,
+        10,
+        "Neue Mitglieder verifizieren sich per Button." if verify_ok else "Richte eine Klick-Verifizierung ein, um Bot-Accounts auszusperren.",
+        "security",
+    )
+    audit_ok = bool(audit_cfg.get("enabled") and audit_cfg.get("channel_id"))
+    add_check(
+        "auditlog",
+        "Server-Protokoll (Audit-Log)",
+        "ok" if audit_ok else "warn",
+        10 if audit_ok else 0,
+        10,
+        "Banns, Kicks, Timeouts & Dashboard-Änderungen werden protokolliert." if audit_ok else "Aktiviere das Server-Log, um jede Admin-Aktion nachvollziehen zu können.",
+        "auditlog",
+    )
+    automod_ok = bool(g_cfg.get("blocked_words") or am_cfg.get("block_links") or am_cfg.get("block_caps"))
+    add_check(
+        "automod",
+        "Auto-Moderation (Wort-/Link-Filter)",
+        "ok" if automod_ok else "warn",
+        8 if automod_ok else 0,
+        8,
+        "Chat-Filter ist aktiv." if automod_ok else "Füge unter Moderator Wort-, Link- oder Caps-Regeln hinzu.",
+        "automod",
+    )
+    extra_mod_ok = bool(hp_cfg.get("enabled") or warn_cfg.get("log_channel_id") or (warn_cfg.get("auto_action") not in (None, "", "none")))
+    add_check(
+        "honeypot_warn",
+        "Honeypot-Falle oder Warnsystem",
+        "ok" if extra_mod_ok else "warn",
+        5 if extra_mod_ok else 0,
+        5,
+        "Zusätzliche Spam-/Moderations-Abwehr aktiv." if extra_mod_ok else "Richte optional Honeypot-Spamschutz oder Auto-Verwarnungen ein.",
+        "honeypot",
+    )
+
+    me = guild.me
+    me_perms = me.guild_permissions if me else None
+    missing_perms = []
+    if me_perms:
+        for perm_key, perm_label in (
+            ("view_audit_log", "Audit-Log anzeigen"),
+            ("kick_members", "Mitglieder kicken"),
+            ("manage_roles", "Rollen verwalten"),
+            ("moderate_members", "Mitglieder in Timeout setzen"),
+        ):
+            if not getattr(me_perms, perm_key, False):
+                missing_perms.append(perm_label)
+    if not me_perms:
+        add_check("bot_perms", "Bot-Berechtigungen", "warn", 5, 10, "Bot-Berechtigungen konnten nicht geprüft werden.", "security")
+    elif not missing_perms:
+        add_check("bot_perms", "Bot-Berechtigungen vollständig", "ok", 10, 10, "Der Bot besitzt alle wichtigen Schutz-Rechte (Audit-Log, Rollen, Timeout, Kick).", "security")
+    else:
+        add_check(
+            "bot_perms",
+            "Bot-Berechtigungen prüfen",
+            "fail" if len(missing_perms) >= 2 else "warn",
+            max(2, 10 - len(missing_perms) * 3),
+            10,
+            "Fehlende Rechte: " + ", ".join(missing_perms),
+            "security",
+        )
+
+    total_pts = sum(c["points"] for c in checks)
+    max_total = sum(c["max_points"] for c in checks) or 100
+    score = max(0, min(100, int(round((total_pts / max_total) * 100))))
+    grade = "Sehr gut" if score >= 80 else ("Gut" if score >= 55 else "Ausbaufähig")
+
+    return json_response(
+        {
+            "score": score,
+            "grade": grade,
+            "checks": checks,
+            "members": guild.member_count or len(guild.members),
+            "boosts": guild.premium_subscription_count or 0,
+        }
+    )
+
+
+@bot.tree.command(name="coins", description="Zeigt dein aktuelles Coin-Guthaben auf diesem Server an")
+@app_commands.describe(mitglied="Optional: Guthaben eines anderen Mitglieds anzeigen")
+async def slash_coins(interaction: discord.Interaction, mitglied: discord.Member = None):
+    if not interaction.guild:
+        return
+    eco = get_guild_economy_config(interaction.guild.id)
+    if not eco.get("enabled"):
+        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        return
+    target = mitglied or interaction.user
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    bal = int(gdata.setdefault("economy_balances", {}).get(str(target.id), 0) or 0)
+    emb = discord.Embed(
+        title=f"{eco['currency_emoji']} {eco['currency_name']}-Kontostand",
+        description=f"{target.mention} besitzt aktuell **{bal:,} {eco['currency_emoji']} {eco['currency_name']}**.".replace(",", "."),
+        color=get_guild_embed_color(interaction.guild.id),
+    )
+    emb.set_footer(text="Tipp: Mit /daily tägliche Belohnung abholen & mit /shop Rollen kaufen!")
+    await interaction.response.send_message(embed=emb)
+
+
+@bot.tree.command(name="daily", description="Holt deine tägliche Coin-Belohnung auf diesem Server ab")
+async def slash_daily(interaction: discord.Interaction):
+    if not interaction.guild:
+        return
+    eco = get_guild_economy_config(interaction.guild.id)
+    if not eco.get("enabled"):
+        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        return
+    today_key = _get_guild_now(interaction.guild.id).strftime("%Y-%m-%d")
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    daily_map = gdata.setdefault("economy_daily", {})
+    uid = str(interaction.user.id)
+    if daily_map.get(uid) == today_key:
+        await interaction.response.send_message(
+            f"⏳ Du hast deine tägliche Belohnung heute bereits abgeholt! Komm morgen wieder vorbei.",
+            ephemeral=True,
+        )
+        return
+    amount = int(eco.get("daily_amount") or 150)
+    bals = gdata.setdefault("economy_balances", {})
+    new_bal = int(bals.get(uid, 0) or 0) + amount
+    bals[uid] = new_bal
+    daily_map[uid] = today_key
+    save_server_data()
+    await interaction.response.send_message(
+        f"🎁 **Daily abgeholt!** Du hast **+{amount:,} {eco['currency_emoji']} {eco['currency_name']}** erhalten! Neuer Kontostand: **{new_bal:,}**.".replace(",", ".")
+    )
+
+
+@bot.tree.command(name="shop", description="Zeigt den Rollen-Shop dieses Servers an")
+async def slash_shop(interaction: discord.Interaction):
+    if not interaction.guild:
+        return
+    eco = get_guild_economy_config(interaction.guild.id)
+    if not eco.get("enabled"):
+        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        return
+    items = eco.get("shop_items") or []
+    if not items:
+        await interaction.response.send_message("🛒 Der Rollen-Shop ist aktuell noch leer. Admins können Artikel im Dashboard anlegen.", ephemeral=True)
+        return
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    bal = int(gdata.setdefault("economy_balances", {}).get(str(interaction.user.id), 0) or 0)
+    lines = []
+    for idx, it in enumerate(items, start=1):
+        role = interaction.guild.get_role(parse_int(it.get("role_id")))
+        role_txt = role.mention if role else "(Rolle gelöscht)"
+        lines.append(f"**{idx}. {it['name']}** — `{it['price']:,}` {eco['currency_emoji']} {eco['currency_name']} → {role_txt}".replace(",", "."))
+    emb = discord.Embed(
+        title=f"🛒 {interaction.guild.name} – Rollen-Shop",
+        description="\n".join(lines),
+        color=get_guild_embed_color(interaction.guild.id),
+    )
+    emb.set_footer(text=f"Dein Guthaben: {bal} {eco['currency_name']} • Kaufen mit: /buy <Nummer oder Name>")
+    await interaction.response.send_message(embed=emb)
+
+
+@bot.tree.command(name="buy", description="Kauft eine Rolle aus dem Server-Shop")
+@app_commands.describe(artikel="Nummer (z. B. 1) oder Name des Artikels aus /shop")
+async def slash_buy(interaction: discord.Interaction, artikel: str):
+    if not interaction.guild:
+        return
+    eco = get_guild_economy_config(interaction.guild.id)
+    if not eco.get("enabled"):
+        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        return
+    items = eco.get("shop_items") or []
+    q = artikel.strip().lower()
+    chosen = None
+    if q.isdigit():
+        idx = int(q) - 1
+        if 0 <= idx < len(items):
+            chosen = items[idx]
+    if not chosen:
+        for it in items:
+            if it["name"].lower() == q or q in it["name"].lower():
+                chosen = it
+                break
+    if not chosen:
+        await interaction.response.send_message("❌ Artikel nicht gefunden. Nutze `/shop`, um alle Artikel zu sehen.", ephemeral=True)
+        return
+
+    role = interaction.guild.get_role(parse_int(chosen.get("role_id")))
+    if not role:
+        await interaction.response.send_message("❌ Die zugehörige Rolle existiert auf diesem Server nicht mehr.", ephemeral=True)
+        return
+    if isinstance(interaction.user, discord.Member) and role in interaction.user.roles:
+        await interaction.response.send_message(f"ℹ️ Du besitzt die Rolle **{role.name}** bereits!", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    bals = gdata.setdefault("economy_balances", {})
+    uid = str(interaction.user.id)
+    bal = int(bals.get(uid, 0) or 0)
+    price = int(chosen["price"])
+    if bal < price:
+        await interaction.response.send_message(
+            f"❌ Nicht genug {eco['currency_name']}! Du brauchst **{price}** {eco['currency_emoji']}, hast aber nur **{bal}** {eco['currency_emoji']}.",
+            ephemeral=True,
+        )
+        return
+
+    try:
+        await interaction.user.add_roles(role, reason=f"Im Rollen-Shop gekauft: {chosen['name']}")
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            "❌ Ich kann dir diese Rolle nicht zuweisen (meine Bot-Rolle muss in den Server-Einstellungen über der Shop-Rolle stehen).",
+            ephemeral=True,
+        )
+        return
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Fehler beim Zuweisen der Rolle: {e}", ephemeral=True)
+        return
+
+    bals[uid] = bal - price
+    save_server_data()
+    await interaction.response.send_message(
+        f"🎉 **Gekauft!** Du hast **{chosen['name']}** ({role.mention}) für **{price} {eco['currency_emoji']} {eco['currency_name']}** erworben! Restguthaben: **{bals[uid]}**."
+    )
+
+
+@bot.tree.command(name="geburtstag", description="Trägt deinen Geburtstag ein, damit dir der Bot automatisch gratuliert")
+@app_commands.describe(tag="Tag (1–31)", monat="Monat (1–12)")
+async def slash_birthday_set(interaction: discord.Interaction, tag: int, monat: int):
+    if not interaction.guild:
+        return
+    bday_cfg = get_guild_birthdays_config(interaction.guild.id)
+    if not bday_cfg.get("enabled"):
+        await interaction.response.send_message("ℹ️ Der Geburtstags-Bot ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        return
+    try:
+        datetime(2024, monat, tag)  # 2024 = Schaltjahr, erlaubt 29.02.
+    except ValueError:
+        await interaction.response.send_message("❌ Ungültiges Datum! Bitte gib einen gültigen Tag (1–31) und Monat (1–12) an.", ephemeral=True)
+        return
+
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    bdays = gdata.setdefault("birthdays", {})
+    bdays[str(interaction.user.id)] = {"day": tag, "month": monat, "last_wished_year": 0}
+    save_server_data()
+    await interaction.response.send_message(
+        f"🎂 Gespeichert! Dein Geburtstag (**{tag:02d}.{monat:02d}.**) ist auf diesem Server eingetragen.",
+        ephemeral=True,
+    )
+
+
+@bot.tree.command(name="geburtstag-entfernen", description="Entfernt deinen gespeicherten Geburtstag auf diesem Server")
+async def slash_birthday_remove(interaction: discord.Interaction):
+    if not interaction.guild:
+        return
+    gdata = get_guild_runtime_data(interaction.guild.id)
+    removed = gdata.setdefault("birthdays", {}).pop(str(interaction.user.id), None)
+    if removed:
+        save_server_data()
+        await interaction.response.send_message("🗑️ Dein Geburtstag wurde von diesem Server entfernt.", ephemeral=True)
+    else:
+        await interaction.response.send_message("ℹ️ Auf diesem Server war kein Geburtstag für dich gespeichert.", ephemeral=True)
+
+
+@tasks.loop(minutes=30)
+async def check_birthdays_loop():
+    now_ts = time.time()
+    dirty = False
+    for guild in list(bot.guilds):
+        try:
+            gdata = get_guild_runtime_data(guild.id)
+            bday_cfg = get_guild_birthdays_config(guild.id)
+            role_id = parse_int(bday_cfg.get("role_id"))
+            bday_role = guild.get_role(role_id) if role_id else None
+
+            # 1) Abgelaufene 24h-Geburtstagsrollen entfernen
+            expiries = gdata.setdefault("birthday_role_expiries", {})
+            for uid_str, exp_ts in list(expiries.items()):
+                if now_ts >= float(exp_ts or 0):
+                    member = guild.get_member(parse_int(uid_str))
+                    if member and bday_role and bday_role in member.roles:
+                        try:
+                            await member.remove_roles(bday_role, reason="Geburtstags-Rolle (24h) abgelaufen")
+                        except Exception:
+                            pass
+                    expiries.pop(uid_str, None)
+                    dirty = True
+
+            # 2) Heutige Geburtstage gratulieren (nur wenn Modul aktiviert)
+            if not bday_cfg.get("enabled"):
+                continue
+            ch_id = parse_int(bday_cfg.get("channel_id"))
+            ch = guild.get_channel(ch_id) if ch_id else None
+            if not ch:
+                continue
+
+            local_now = _get_guild_now(guild.id)
+            t_day, t_month, t_year = local_now.day, local_now.month, local_now.year
+            is_leap = (t_year % 4 == 0 and (t_year % 100 != 0 or t_year % 400 == 0))
+
+            bdays = gdata.setdefault("birthdays", {})
+            for uid_str, info in list(bdays.items()):
+                if not isinstance(info, dict):
+                    continue
+                b_day = int(info.get("day", 0) or 0)
+                b_month = int(info.get("month", 0) or 0)
+                last_yr = int(info.get("last_wished_year", 0) or 0)
+                if last_yr >= t_year:
+                    continue
+                matches_today = (b_day == t_day and b_month == t_month) or (
+                    not is_leap and b_month == 2 and b_day == 29 and t_month == 2 and t_day == 28
+                )
+                if not matches_today:
+                    continue
+                member = guild.get_member(parse_int(uid_str))
+                if not member:
+                    continue
+                msg_text = str(bday_cfg.get("message") or default_guild_config()["birthdays"]["message"]).replace("{user}", member.mention)
+                try:
+                    emb = discord.Embed(
+                        title="🎂 Alles Gute zum Geburtstag!",
+                        description=msg_text,
+                        color=get_guild_embed_color(guild.id),
+                    )
+                    if member.display_avatar:
+                        emb.set_thumbnail(url=str(member.display_avatar.url))
+                    await ch.send(content=member.mention, embed=emb)
+                    info["last_wished_year"] = t_year
+                    dirty = True
+                    if bday_role and bday_role not in member.roles:
+                        try:
+                            await member.add_roles(bday_role, reason="Automatische 24h Geburtstags-Rolle")
+                            expiries[uid_str] = now_ts + 86400
+                        except Exception:
+                            pass
+                except Exception as b_err:
+                    print(f"⚠️ Geburtstags-Nachricht fehlgeschlagen auf '{guild.name}': {b_err}")
+        except Exception as g_err:
+            print(f"⚠️ check_birthdays_loop Fehler auf '{guild.name}': {g_err}")
+    if dirty:
+        save_server_data()
 
 
 async def handle_save_stat_channels(request):
@@ -14285,8 +15226,18 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}/warnings", handle_guild_warnings)
     app.router.add_route("GET", "/api/guild/{guild_id}/analytics", handle_guild_analytics)
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}/analytics", handle_guild_analytics)
+    app.router.add_route("GET", "/api/guild/{guild_id}/security-audit", handle_guild_security_audit)
+    app.router.add_route("OPTIONS", "/api/guild/{guild_id}/security-audit", handle_guild_security_audit)
     app.router.add_route("POST", "/api/analytics/save", handle_save_analytics)
     app.router.add_route("OPTIONS", "/api/analytics/save", handle_save_analytics)
+    app.router.add_route("POST", "/api/applications/save", handle_save_applications)
+    app.router.add_route("OPTIONS", "/api/applications/save", handle_save_applications)
+    app.router.add_route("POST", "/api/applications/post-panel", handle_post_application_panel)
+    app.router.add_route("OPTIONS", "/api/applications/post-panel", handle_post_application_panel)
+    app.router.add_route("POST", "/api/economy/save", handle_save_economy)
+    app.router.add_route("OPTIONS", "/api/economy/save", handle_save_economy)
+    app.router.add_route("POST", "/api/birthdays/save", handle_save_birthdays)
+    app.router.add_route("OPTIONS", "/api/birthdays/save", handle_save_birthdays)
     app.router.add_route("POST", "/api/backup/import", handle_import_backup)
     app.router.add_route("OPTIONS", "/api/backup/import", handle_import_backup)
     app.router.add_route("POST", "/api/send-message", handle_send_message)
@@ -14471,6 +15422,8 @@ async def on_ready():
         process_persistent_timers.start()
     if not rotate_bot_presence.is_running():
         rotate_bot_presence.start()
+    if not check_birthdays_loop.is_running():
+        check_birthdays_loop.start()
 
     for g in list(bot.guilds):
         await sync_guild_invites_cache(g)
@@ -14606,6 +15559,12 @@ async def on_interaction(interaction: discord.Interaction):
             await close_ticket_channel(interaction)
         elif custom_id == "persistent_server_verify":
             await handle_verify_button_interaction(interaction)
+        elif custom_id == "persistent_app_open":
+            await handle_application_open_interaction(interaction)
+        elif isinstance(custom_id, str) and custom_id.startswith("app_accept:"):
+            await handle_application_decision_interaction(interaction, "accept", custom_id.split(":", 1)[1].strip())
+        elif isinstance(custom_id, str) and custom_id.startswith("app_deny:"):
+            await handle_application_decision_interaction(interaction, "deny", custom_id.split(":", 1)[1].strip())
         elif isinstance(custom_id, str) and custom_id.startswith("tv_ctrl:"):
             await handle_temp_voice_control_interaction(interaction, custom_id.split(":", 1)[1].strip())
         elif isinstance(custom_id, str) and custom_id.startswith("persistent_ticket_cat:"):
@@ -14880,6 +15839,19 @@ async def on_message(message):
                                     await message.author.add_roles(role, reason=f"Level {new_level} Belohnung")
                                 except Exception:
                                     pass
+
+    # 3b) Optional: Server-Coins pro Nachricht (60s Cooldown)
+    eco_cfg = get_guild_economy_config(message.guild.id)
+    if eco_cfg.get("enabled") and int(eco_cfg.get("msg_coins") or 0) > 0:
+        eco_key = (message.guild.id, message.author.id)
+        now_eco_ts = time.time()
+        if now_eco_ts - economy_msg_cooldowns.get(eco_key, 0) >= 60:
+            economy_msg_cooldowns[eco_key] = now_eco_ts
+            gdata_eco = get_guild_runtime_data(message.guild.id)
+            bals = gdata_eco.setdefault("economy_balances", {})
+            uid_eco = str(message.author.id)
+            bals[uid_eco] = int(bals.get(uid_eco, 0) or 0) + int(eco_cfg["msg_coins"])
+            data_dirty = True
 
     if data_dirty:
         save_server_data()

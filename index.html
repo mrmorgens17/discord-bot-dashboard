@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.35.0">
+  <meta name="dashboard-version" content="2.36.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -41,6 +41,156 @@
       --text-muted: #949ba4;
       --chat-bg: #313338;
       --chat-embed-bg: #2b2d31;
+      --sidebar-bg: #12141c;
+    }
+
+    body[data-theme="twitch"] {
+      --bg-dark: #0e0b16;
+      --bg-card: #181326;
+      --bg-card-hover: #221b36;
+      --border-color: #352854;
+      --primary: #9146FF;
+      --primary-hover: #772ce8;
+      --sidebar-bg: #120e1d;
+    }
+
+    body[data-theme="amoled"] {
+      --bg-dark: #000000;
+      --bg-card: #0b0d12;
+      --bg-card-hover: #141720;
+      --border-color: #1f2433;
+      --primary: #5865F2;
+      --primary-hover: #4752c4;
+      --sidebar-bg: #050608;
+    }
+
+    body[data-theme="ocean"] {
+      --bg-dark: #07131d;
+      --bg-card: #0d1e2e;
+      --bg-card-hover: #13293f;
+      --border-color: #1e3b56;
+      --primary: #0ea5e9;
+      --primary-hover: #0284c7;
+      --sidebar-bg: #091724;
+    }
+
+    .sidebar-search-wrap {
+      padding: 10px 12px 6px 12px;
+      border-bottom: 1px solid var(--border-color);
+      position: relative;
+    }
+    .sidebar-search-wrap input {
+      width: 100%;
+      padding: 8px 30px 8px 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-size: 0.84rem;
+      outline: none;
+    }
+    .sidebar-search-wrap input:focus {
+      border-color: var(--primary);
+    }
+    .sidebar-search-icon {
+      position: absolute;
+      left: 22px;
+      top: 50%;
+      transform: translateY(-35%);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      pointer-events: none;
+    }
+    .sidebar-search-clear {
+      position: absolute;
+      right: 18px;
+      top: 50%;
+      transform: translateY(-35%);
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: none;
+      font-size: 0.85rem;
+      padding: 2px 4px;
+    }
+    .overview-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .overview-kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .overview-kpi-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+    .overview-kpi-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .overview-quick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .overview-quick-card {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 14px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .overview-quick-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+      background: var(--bg-card-hover);
+    }
+    .sec-audit-bar-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+      margin: 10px 0 14px 0;
+    }
+    .sec-audit-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+    .sec-check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .sec-check-row:hover {
+      border-color: var(--primary);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; }
@@ -55,7 +205,7 @@
 
     .sidebar {
       width: 285px;
-      background: #12141c;
+      background: var(--sidebar-bg, #12141c);
       border-right: 1px solid var(--border-color);
       display: flex;
       flex-direction: column;
@@ -1188,10 +1338,18 @@
     <div class="sidebar-header">
       <i class="fa-solid fa-robot"></i> Bot Dashboard
     </div>
+    <div class="sidebar-search-wrap">
+      <i class="fa-solid fa-magnifying-glass sidebar-search-icon"></i>
+      <input type="text" id="sidebarSearchInput" placeholder="Module suchen... (Strg+K)" oninput="filterSidebarModules(this.value)" autocomplete="off">
+      <button type="button" class="sidebar-search-clear" id="sidebarSearchClearBtn" onclick="clearSidebarSearch()" title="Suche leeren">✕</button>
+    </div>
     <ul class="nav-tabs">
       <!-- TOP MENÜ -->
       <li class="nav-item active" id="btn-tab-discord" onclick="switchTab('discord')">
         <i class="fa-solid fa-table-cells-large"></i> <span data-i18n="nav_dashboard">Dashboard</span>
+      </li>
+      <li class="nav-item" id="btn-tab-overview" onclick="switchTab('overview'); refreshOverviewDashboard();">
+        <i class="fa-solid fa-gauge-high" style="color: #38bdf8;"></i> <span>Server-Übersicht</span>
       </li>
       <li class="nav-item" id="btn-tab-leaderboard" onclick="switchTab('leaderboard'); loadLeaderboard();">
         <i class="fa-solid fa-trophy"></i> <span data-i18n="nav_leaderboard">Bestenliste</span>
@@ -1252,6 +1410,16 @@
             <i class="fa-solid fa-award platform-icon"></i>
             <span class="social-nav-label" data-i18n="nav_mow">Mitglied der Woche</span>
           </li>
+          <li class="social-nav-item" id="btn-tab-economy" onclick="switchTab('economy')">
+            <span class="status-dot" id="dot-economy"></span>
+            <i class="fa-solid fa-coins platform-icon" style="color: #fbbf24;"></i>
+            <span class="social-nav-label">Coins &amp; Rollen-Shop</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-birthdays" onclick="switchTab('birthdays')">
+            <span class="status-dot" id="dot-birthdays"></span>
+            <i class="fa-solid fa-cake-candles platform-icon" style="color: #f472b6;"></i>
+            <span class="social-nav-label">Geburtstage</span>
+          </li>
         </ul>
       </li>
 
@@ -1266,6 +1434,11 @@
             <span class="status-dot" id="dot-tickets"></span>
             <i class="fa-solid fa-ticket-simple platform-icon"></i>
             <span class="social-nav-label" data-i18n="nav_tickets">Ticketing</span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-applications" onclick="switchTab('applications')">
+            <span class="status-dot" id="dot-applications"></span>
+            <i class="fa-solid fa-file-signature platform-icon" style="color: #a78bfa;"></i>
+            <span class="social-nav-label">Team-Bewerbungen</span>
           </li>
           <li class="social-nav-item" id="btn-tab-customcommands" onclick="switchTab('customcommands')">
             <span class="status-dot" id="dot-customcommands"></span>
@@ -1288,7 +1461,7 @@
             <i class="fa-solid fa-clipboard-list platform-icon"></i>
             <span class="social-nav-label">Server-Log &amp; Join/Leave</span>
           </li>
-          <li class="social-nav-item" id="btn-tab-security" onclick="switchTab('security')">
+          <li class="social-nav-item" id="btn-tab-security" onclick="switchTab('security'); loadGuildSecurityAudit();">
             <span class="status-dot" id="dot-security"></span>
             <i class="fa-solid fa-lock platform-icon" style="color: #4ade80;"></i>
             <span class="social-nav-label">Server-Sicherheit</span>
@@ -1514,7 +1687,13 @@
         </a>
       </div>
 
-      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <select id="dashboardThemeSelect" onchange="applyDashboardTheme(this.value)" title="Dashboard-Farbschema wählen" style="padding: 7px 10px; font-size: 0.82rem; border-radius: 8px; min-width: 135px; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border-color);">
+          <option value="midnight">🌑 Midnight Dark</option>
+          <option value="twitch">🟣 Twitch Purple</option>
+          <option value="amoled">🖤 AMOLED Schwarz</option>
+          <option value="ocean">🌊 Ocean Blue</option>
+        </select>
         <button id="manualUpdateCheckBtn" class="btn" style="background: rgba(88, 101, 242, 0.16); color: #a5b4fc; border: 1px solid rgba(88, 101, 242, 0.45);" onclick="manualCheckForUpdates()" title="Prüft sofort auf neue Bot- & Dashboard-Updates">
           <i class="fa-solid fa-arrows-rotate" id="manualUpdateCheckIcon"></i> <span id="manualUpdateCheckLabel">Nach Update suchen</span>
         </button>
@@ -1526,6 +1705,9 @@
           <i class="fa-solid fa-file-import"></i> Backup importieren
           <input type="file" accept=".json,application/json" style="display: none;" onchange="importServerBackupFile(this)">
         </label>
+        <button id="topbarLogoutBtn" class="btn btn-danger" style="display: none; padding: 8px 12px; font-size: 0.84rem;" onclick="logoutDiscord()" title="Sicher von Discord abmelden und Sitzung leeren">
+          <i class="fa-solid fa-right-from-bracket"></i> Abmelden
+        </button>
       </div>
     </header>
 
@@ -1677,7 +1859,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.35.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.36.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -3524,8 +3706,276 @@
         </div>
       </div>
 
+      <!-- SERVER-ÜBERSICHT TAB (LIVE STATUS-KACHELN & SCHNELLZUGRIFF) -->
+      <div id="tab-overview" class="tab-pane" style="display: none;">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-gauge-high" style="color: #38bdf8;"></i> ⚡ Server-Übersicht – <span id="overviewGuildName">Bitte Server auswählen</span></span>
+            <button type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="refreshOverviewDashboard()">
+              <i class="fa-solid fa-rotate"></i> Aktualisieren
+            </button>
+          </div>
+          <div class="overview-kpi-grid">
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label"><i class="fa-solid fa-users"></i> Mitglieder</div>
+              <div class="overview-kpi-value" id="ovKpiMembers">—</div>
+              <small style="color: var(--text-muted);" id="ovKpiBoosts">Server-Boosts: —</small>
+            </div>
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label"><i class="fa-solid fa-cubes"></i> Aktive Module</div>
+              <div class="overview-kpi-value" id="ovKpiActiveModules" style="color: #4ade80;">—</div>
+              <small style="color: var(--text-muted);">Individuell pro Server konfigurierbar</small>
+            </div>
+            <div class="overview-kpi-card" style="cursor: pointer;" onclick="switchTab('security'); loadGuildSecurityAudit();">
+              <div class="overview-kpi-label"><i class="fa-solid fa-shield-halved"></i> Sicherheits-Score</div>
+              <div class="overview-kpi-value" id="ovKpiSecurityScore" style="color: #fbbf24;">—</div>
+              <small style="color: var(--text-muted);" id="ovKpiSecurityGrade">Klicken für Live-Check →</small>
+            </div>
+            <div class="overview-kpi-card" style="cursor: pointer;" onclick="switchTab('tc-obsalerts'); refreshObsLiveStatus();">
+              <div class="overview-kpi-label"><i class="fa-solid fa-broadcast-tower"></i> OBS &amp; Twitch Status</div>
+              <div class="overview-kpi-value" id="ovKpiStreamStatus" style="font-size: 1.05rem; margin-top: 4px;">—</div>
+              <small style="color: var(--text-muted);" id="ovKpiObsSub">Alerts &amp; Chat-Box</small>
+            </div>
+          </div>
+
+          <div style="font-weight: 700; font-size: 0.92rem; margin-bottom: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">
+            Schnellzugriff auf wichtige Module
+          </div>
+          <div class="overview-quick-grid">
+            <div class="overview-quick-card" onclick="switchTab('security'); loadGuildSecurityAudit();">
+              <i class="fa-solid fa-shield-halved" style="font-size: 1.4rem; color: #4ade80;"></i>
+              <div><strong>Server-Sicherheit</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Anti-Nuke, Lockdown, Score</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('tickets')">
+              <i class="fa-solid fa-ticket-simple" style="font-size: 1.4rem; color: #5865F2;"></i>
+              <div><strong>Ticketsystem</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Kategorien, Rollen &amp; Transkripte</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('applications')">
+              <i class="fa-solid fa-file-signature" style="font-size: 1.4rem; color: #a78bfa;"></i>
+              <div><strong>Team-Bewerbungen</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Modal-Fragen &amp; 1-Klick-Annahme</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('economy')">
+              <i class="fa-solid fa-coins" style="font-size: 1.4rem; color: #fbbf24;"></i>
+              <div><strong>Coins &amp; Rollen-Shop</strong><div style="font-size: 0.78rem; color: var(--text-muted);">/daily, /coins, /shop &amp; /buy</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('birthdays')">
+              <i class="fa-solid fa-cake-candles" style="font-size: 1.4rem; color: #f472b6;"></i>
+              <div><strong>Geburtstags-Bot</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Automatische Glückwünsche &amp; Rolle</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('analytics'); loadGuildAnalytics();">
+              <i class="fa-solid fa-chart-column" style="font-size: 1.4rem; color: #60a5fa;"></i>
+              <div><strong>Server-Statistiken</strong><div style="font-size: 0.78rem; color: var(--text-muted);">14-Tage-Verlauf &amp; Top-Kanäle</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('tc-obsalerts'); refreshObsLiveStatus();">
+              <i class="fa-solid fa-bell" style="font-size: 1.4rem; color: #9146FF;"></i>
+              <div><strong>OBS Alert Box</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Follow-, Sub- &amp; Raid-Alerts</div></div>
+            </div>
+            <div class="overview-quick-card" onclick="switchTab('tc-obs-chatbox'); refreshObsLiveStatus();">
+              <i class="fa-solid fa-comments" style="font-size: 1.4rem; color: #38bdf8;"></i>
+              <div><strong>OBS Multi-Chat-Box</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Twitch, Kick, YouTube, TikTok &amp; Discord</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TEAM-BEWERBUNGEN TAB (OPT-IN PRO SERVER) -->
+      <div id="tab-applications" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-file-signature" style="color: #a78bfa;"></i> 📝 Team-Bewerbungs-System</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Optional pro Server</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Poste ein Bewerbungs-Panel mit <strong>„📝 Jetzt bewerben“</strong>-Button in deinen Server. Nutzer füllen ein offizielles Discord-Formular (bis zu 5 eigene Fragen) aus → die Antworten landen im Team-Prüfkanal mit <strong>✅ Annehmen</strong>- (vergibt optional direkt die Team-Rolle + DM!) &amp; <strong>❌ Ablehnen</strong>-Buttons.
+          </p>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>📝 Bewerbungs-System aktivieren</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Wenn deaktiviert, öffnet der Button kein Formular mehr.</div>
+            </div>
+            <input type="checkbox" id="appEnabled">
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Panel-Kanal (wo der „Jetzt bewerben“-Button steht)</label>
+              <select id="appPanelChannelSelect"><option value="">-- Wähle einen Textkanal --</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Team-Prüfkanal (wo fertige Bewerbungen landen)</label>
+              <select id="appReviewChannelSelect"><option value="">-- Wähle einen Textkanal --</option></select>
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Automatische Rolle bei Annahme (optional)</label>
+              <select id="appAcceptRoleSelect"><option value="">-- Keine automatische Rolle --</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Panel-Farbe</label>
+              <input type="color" id="appColorInput" value="#5865F2" style="height: 40px;">
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Panel-Überschrift</label>
+              <input type="text" id="appTitleInput" value="📝 Team-Bewerbung" maxlength="120">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Button-Beschriftung</label>
+              <input type="text" id="appButtonLabelInput" value="Jetzt bewerben" maxlength="75">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Panel-Beschreibung</label>
+            <textarea id="appDescInput" rows="3" maxlength="1800">Du möchtest Teil unseres Teams werden? Klicke unten auf den Button und beantworte kurz unsere Fragen!</textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Bewerbungs-Fragen (1 bis 5 Fragen – pro Zeile eine Frage)</label>
+            <textarea id="appQuestionsInput" rows="5" placeholder="Wie heißt du und wie alt bist du?&#10;Für welche Rolle möchtest du dich bewerben?&#10;Warum passt du gut in unser Team?"></textarea>
+            <small style="color: var(--text-muted);">Discord erlaubt maximal 5 Fragen pro Formular. Jede nicht-leere Zeile wird eine Frage.</small>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px;">
+            <button type="button" class="btn btn-primary" onclick="saveApplicationsSettings()">💾 Einstellungen speichern</button>
+            <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="postApplicationPanel()">📝 Bewerbungs-Panel in Discord posten</button>
+            <span id="appSaveStatus" style="font-size: 0.88rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- COINS & ROLLEN-SHOP TAB (OPT-IN PRO SERVER) -->
+      <div id="tab-economy" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-coins" style="color: #fbbf24;"></i> 🪙 Server-Coins &amp; Rollen-Shop</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Optional pro Server</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Aktive Mitglieder verdienen automatisch Coins beim Schreiben &amp; über <code>/daily</code> und können sich dafür im <code>/shop</code> echte Server-Rollen kaufen (<code>/coins</code>, <code>/daily</code>, <code>/shop</code>, <code>/buy</code>).
+          </p>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>🪙 Coins &amp; Rollen-Shop aktivieren</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Nur wenn aktiv werden Coins vergeben und Shop-Befehle freigeschaltet.</div>
+            </div>
+            <input type="checkbox" id="ecoEnabled">
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Währungsname</label>
+              <input type="text" id="ecoCurrencyName" value="Coins" maxlength="24">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Währungs-Emoji</label>
+              <input type="text" id="ecoCurrencyEmoji" value="🪙" maxlength="16">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>/daily Belohnung</label>
+              <input type="number" id="ecoDailyAmount" min="1" max="100000" value="150">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Coins pro Nachricht (60s Cooldown)</label>
+              <input type="number" id="ecoMsgCoins" min="0" max="500" value="5">
+            </div>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-bottom: 14px;">
+            <div style="font-weight: 700; margin-bottom: 10px;">🛒 Rollen-Shop Artikel (max. 15)</div>
+            <div style="display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: 10px; align-items: end; margin-bottom: 12px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Artikel-Name</label>
+                <input type="text" id="ecoNewItemName" placeholder="z. B. VIP-Farbrolle" maxlength="60">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Preis</label>
+                <input type="number" id="ecoNewItemPrice" min="1" max="10000000" value="500">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Discord-Rolle</label>
+                <select id="ecoNewItemRoleSelect"><option value="">-- Wähle eine Rolle --</option></select>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="addEconomyShopItem()">➕ Hinzufügen</button>
+            </div>
+            <div id="ecoShopItemsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveEconomySettings()">💾 Coins &amp; Shop speichern</button>
+            <span id="ecoSaveStatus" style="font-size: 0.88rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- GEBURTSTAGS-BOT TAB (OPT-IN PRO SERVER) -->
+      <div id="tab-birthdays" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-cake-candles" style="color: #f472b6;"></i> 🎂 Automatischer Geburtstags-Bot</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Optional pro Server</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Mitglieder tragen ihren Geburtstag per <code>/geburtstag &lt;tag&gt; &lt;monat&gt;</code> ein (oder entfernen ihn mit <code>/geburtstag-entfernen</code>). Der Bot gratuliert automatisch am richtigen Tag in deiner Server-Zeitzone und vergibt optional für 24 Stunden eine Geburtstags-Rolle!
+          </p>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>🎂 Geburtstags-Bot aktivieren</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Prüft alle 30 Minuten automatisch nach heutigen Geburtstagskindern.</div>
+            </div>
+            <input type="checkbox" id="bdayEnabled">
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Glückwunsch-Kanal</label>
+              <select id="bdayChannelSelect"><option value="">-- Wähle einen Textkanal --</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Optionale 24h Geburtstags-Rolle</label>
+              <select id="bdayRoleSelect"><option value="">-- Keine Geburtstags-Rolle --</option></select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Glückwunsch-Nachricht (<code>{user}</code> = Erwähnung des Geburtstagskinds)</label>
+            <textarea id="bdayMessageInput" rows="3" maxlength="1000">🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉</textarea>
+          </div>
+
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveBirthdaysSettings()">💾 Geburtstags-Bot speichern</button>
+            <span id="bdaySaveStatus" style="font-size: 0.88rem;"></span>
+          </div>
+        </div>
+      </div>
+
       <!-- SERVER-SICHERHEIT TAB (ANTI-NUKE, LOCKDOWN, ANTI-RAID, ALT-ACCOUNT, ANTI-SCAM & KLICK-VERIFIZIERUNG) -->
       <div id="tab-security" class="tab-pane" style="display: none;">
+        <!-- LIVE SICHERHEITS-SCORE (0-100 %) -->
+        <div class="card" style="margin-bottom: 18px; border-color: rgba(74, 222, 128, 0.45);" id="securityAuditScoreBox">
+          <div class="card-title">
+            <span><i class="fa-solid fa-shield-heart" style="color: #4ade80;"></i> 🛡️ Live-Sicherheits-Check (Security-Score)</span>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <span id="secAuditScoreBadge" class="status-badge disconnected" style="font-size: 0.88rem;">Wird geprüft...</span>
+              <button type="button" class="btn btn-primary" style="padding: 5px 11px; font-size: 0.8rem;" onclick="loadGuildSecurityAudit()">
+                <i class="fa-solid fa-rotate"></i> Neu prüfen
+              </button>
+            </div>
+          </div>
+          <div class="sec-audit-bar-track">
+            <div class="sec-audit-bar-fill" id="secAuditBarFill"></div>
+          </div>
+          <div id="secAuditChecksList" style="font-size: 0.86rem; color: var(--text-muted);">
+            Wähle oben links einen Server aus, um den Live-Sicherheits-Check auszuführen.
+          </div>
+        </div>
         <!-- 0. NOTFALL-LOCKDOWN & ANTI-NUKE -->
         <div class="dashboard-grid" style="margin-bottom: 18px;">
           <div class="card" style="border-color: rgba(237,66,69,0.45);">
@@ -7135,6 +7585,9 @@
       setDot('dot-stats', Boolean(document.getElementById('statsEnabled')?.checked));
       setDot('dot-tempvoice', Boolean(document.getElementById('tempVoiceEnabled')?.checked));
       setDot('dot-analytics', Boolean(document.getElementById('analyticsEnabled')?.checked));
+      setDot('dot-applications', Boolean(document.getElementById('appEnabled')?.checked));
+      setDot('dot-economy', Boolean(document.getElementById('ecoEnabled')?.checked));
+      setDot('dot-birthdays', Boolean(document.getElementById('bdayEnabled')?.checked));
       setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
       setDot('dot-auditlog', Boolean(
         (document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value) ||
@@ -8821,8 +9274,330 @@
       };
     }
 
-    function saveSecuritySettings() {
-      saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', '✅ Server-Sicherheit gespeichert!');
+    async function saveSecuritySettings() {
+      await saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', '✅ Server-Sicherheit gespeichert!');
+      loadGuildSecurityAudit();
+    }
+
+    // --- v2.36.0: THEMES, SIDEBAR-SUCHE, ÜBERSICHT, SECURITY-AUDIT, BEWERBUNGEN, COINS-SHOP & GEBURTSTAGE ---
+    let currentEconomyShopItems = [];
+    let lastLoadedGuildMemberCount = null;
+    let lastLoadedGuildName = "";
+    let sidebarSearchSavedCollapsed = null;
+
+    function applyDashboardTheme(themeName) {
+      const valid = ['midnight', 'twitch', 'amoled', 'ocean'];
+      const t = valid.includes(themeName) ? themeName : 'midnight';
+      if (t === 'midnight') {
+        document.body.removeAttribute('data-theme');
+      } else {
+        document.body.setAttribute('data-theme', t);
+      }
+      const sel = document.getElementById('dashboardThemeSelect');
+      if (sel && sel.value !== t) sel.value = t;
+      try { localStorage.setItem('dashboard_theme', t); } catch (_) {}
+    }
+
+    function filterSidebarModules(rawQuery) {
+      const q = String(rawQuery || "").trim().toLowerCase();
+      const clearBtn = document.getElementById('sidebarSearchClearBtn');
+      if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+
+      const groups = document.querySelectorAll('.sidebar .nav-group');
+      const topItems = document.querySelectorAll('.sidebar .nav-tabs > .nav-item');
+
+      if (!q) {
+        topItems.forEach(el => { el.style.display = ''; });
+        groups.forEach(grp => {
+          grp.style.display = '';
+          grp.querySelectorAll('.social-nav-item, .twitch-tree-item').forEach(item => { item.style.display = ''; });
+          if (sidebarSearchSavedCollapsed && sidebarSearchSavedCollapsed.has(grp.id)) {
+            grp.classList.toggle('collapsed', sidebarSearchSavedCollapsed.get(grp.id));
+          }
+        });
+        sidebarSearchSavedCollapsed = null;
+        return;
+      }
+
+      if (!sidebarSearchSavedCollapsed) {
+        sidebarSearchSavedCollapsed = new Map();
+        groups.forEach(grp => {
+          sidebarSearchSavedCollapsed.set(grp.id, grp.classList.contains('collapsed'));
+        });
+      }
+
+      topItems.forEach(el => {
+        const txt = (el.textContent || "").toLowerCase();
+        el.style.display = txt.includes(q) ? '' : 'none';
+      });
+
+      groups.forEach(grp => {
+        const items = grp.querySelectorAll('.social-nav-item, .twitch-tree-item');
+        const headerTxt = (grp.querySelector('.nav-group-header')?.textContent || "").toLowerCase();
+        const headerMatch = headerTxt.includes(q);
+        let anyVisible = false;
+        items.forEach(item => {
+          const itemTxt = (item.textContent || "").toLowerCase();
+          const show = headerMatch || itemTxt.includes(q);
+          item.style.display = show ? '' : 'none';
+          if (show) anyVisible = true;
+        });
+        grp.style.display = anyVisible ? '' : 'none';
+        if (anyVisible) grp.classList.remove('collapsed');
+      });
+    }
+
+    function clearSidebarSearch() {
+      const inp = document.getElementById('sidebarSearchInput');
+      if (inp) inp.value = "";
+      filterSidebarModules("");
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === 'k') {
+        const inp = document.getElementById('sidebarSearchInput');
+        if (inp) {
+          e.preventDefault();
+          inp.focus();
+          inp.select();
+        }
+      }
+    });
+
+    async function loadGuildSecurityAudit() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const badge = document.getElementById('secAuditScoreBadge');
+      const fill = document.getElementById('secAuditBarFill');
+      const list = document.getElementById('secAuditChecksList');
+      const ovScore = document.getElementById('ovKpiSecurityScore');
+      const ovGrade = document.getElementById('ovKpiSecurityGrade');
+      if (!guildId) {
+        if (badge) { badge.textContent = "Kein Server"; badge.className = "status-badge disconnected"; }
+        if (fill) { fill.style.width = "0%"; }
+        if (list) list.textContent = "Wähle oben links einen Server aus, um den Live-Sicherheits-Check auszuführen.";
+        return;
+      }
+      if (badge) { badge.textContent = "Prüfe..."; badge.className = "status-badge disconnected"; }
+      try {
+        const resp = await apiFetch(`/api/guild/${guildId}/security-audit`);
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Sicherheits-Check fehlgeschlagen"));
+        const data = await resp.json();
+        const score = Number(data.score || 0);
+        const color = score >= 80 ? "#23a55a" : (score >= 55 ? "#f0b232" : "#ed4245");
+        if (badge) {
+          badge.textContent = `${score} % • ${data.grade || ""}`;
+          badge.className = score >= 80 ? "status-badge connected" : "status-badge disconnected";
+          badge.style.color = color;
+        }
+        if (fill) {
+          fill.style.width = `${score}%`;
+          fill.style.background = color;
+        }
+        if (ovScore) {
+          ovScore.textContent = `${score} %`;
+          ovScore.style.color = color;
+        }
+        if (ovGrade) ovGrade.textContent = `${data.grade || "Prüfung abgeschlossen"} • Klicken für Details →`;
+        if (typeof data.members === 'number') {
+          lastLoadedGuildMemberCount = data.members;
+          const mEl = document.getElementById('ovKpiMembers');
+          if (mEl) mEl.textContent = String(data.members);
+        }
+        if (typeof data.boosts === 'number') {
+          const bEl = document.getElementById('ovKpiBoosts');
+          if (bEl) bEl.textContent = `Server-Boosts: ${data.boosts}`;
+        }
+
+        if (list) {
+          list.innerHTML = "";
+          (data.checks || []).forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'sec-check-row';
+            row.onclick = () => { if (c.tab) switchTab(c.tab); };
+            const icon = c.status === 'ok' ? '✅' : (c.status === 'fail' ? '❌' : '⚠️');
+            const ptsColor = c.status === 'ok' ? '#4ade80' : (c.status === 'fail' ? '#f87171' : '#fbbf24');
+            const left = document.createElement('div');
+            const titleEl = document.createElement('div');
+            titleEl.style.fontWeight = '600';
+            titleEl.textContent = `${icon} ${c.label}`;
+            const tipEl = document.createElement('div');
+            tipEl.style.fontSize = '0.78rem';
+            tipEl.style.color = 'var(--text-muted)';
+            tipEl.textContent = c.tip || "";
+            left.appendChild(titleEl);
+            left.appendChild(tipEl);
+
+            const right = document.createElement('span');
+            right.style.fontWeight = '700';
+            right.style.whiteSpace = 'nowrap';
+            right.style.color = ptsColor;
+            right.textContent = `${c.points}/${c.max_points}`;
+
+            row.appendChild(left);
+            row.appendChild(right);
+            list.appendChild(row);
+          });
+        }
+      } catch (e) {
+        if (badge) { badge.textContent = "Fehler"; badge.className = "status-badge disconnected"; }
+        if (list) list.textContent = `⚠️ ${e.message}`;
+      }
+    }
+
+    function refreshOverviewDashboard() {
+      const sel = document.getElementById('serverSelect');
+      const guildId = sel ? sel.value : "";
+      const nameEl = document.getElementById('overviewGuildName');
+      const selOpt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+      if (nameEl) {
+        nameEl.textContent = guildId ? (lastLoadedGuildName || (selOpt ? selOpt.textContent : guildId)) : "Bitte Server auswählen";
+      }
+      const mEl = document.getElementById('ovKpiMembers');
+      if (mEl) mEl.textContent = lastLoadedGuildMemberCount !== null ? String(lastLoadedGuildMemberCount) : "—";
+
+      const activeDots = document.querySelectorAll('.sidebar .status-dot.active').length;
+      const totalDots = document.querySelectorAll('.sidebar .status-dot').length;
+      const modEl = document.getElementById('ovKpiActiveModules');
+      if (modEl) modEl.textContent = `${activeDots} / ${totalDots}`;
+
+      const tcDotActive = document.getElementById('dot-twitch-chatbot')?.classList.contains('active');
+      const obsConnTxt = document.getElementById('obsLiveStatusText')?.textContent || "";
+      const stEl = document.getElementById('ovKpiStreamStatus');
+      const subEl = document.getElementById('ovKpiObsSub');
+      if (stEl) {
+        stEl.textContent = tcDotActive ? "🟣 Twitch Bot aktiv" : "⚪ Twitch Bot pausiert";
+        stEl.style.color = tcDotActive ? "#c4b5fd" : "var(--text-muted)";
+      }
+      if (subEl) {
+        subEl.textContent = obsConnTxt ? obsConnTxt.slice(0, 60) : "OBS Alert & Chat-Box bereit";
+      }
+      if (guildId) {
+        loadGuildSecurityAudit();
+      }
+    }
+
+    function collectApplicationsPayload() {
+      const rawLines = (document.getElementById('appQuestionsInput')?.value || "").split(/\r?\n/);
+      const questions = rawLines.map(l => l.trim()).filter(Boolean).slice(0, 5);
+      return {
+        enabled: Boolean(document.getElementById('appEnabled')?.checked),
+        panel_channel_id: document.getElementById('appPanelChannelSelect')?.value || "",
+        review_channel_id: document.getElementById('appReviewChannelSelect')?.value || "",
+        accept_role_id: document.getElementById('appAcceptRoleSelect')?.value || "",
+        title: (document.getElementById('appTitleInput')?.value || "📝 Team-Bewerbung").trim(),
+        desc: (document.getElementById('appDescInput')?.value || "").trim(),
+        button_label: (document.getElementById('appButtonLabelInput')?.value || "Jetzt bewerben").trim(),
+        color: document.getElementById('appColorInput')?.value || "#5865F2",
+        questions: questions
+      };
+    }
+
+    function saveApplicationsSettings() {
+      saveSimpleModule('/api/applications/save', collectApplicationsPayload(), 'appSaveStatus', '✅ Bewerbungs-System gespeichert!');
+    }
+
+    async function postApplicationPanel() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('appSaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
+      const payload = collectApplicationsPayload();
+      if (!payload.panel_channel_id) return alert("Bitte wähle zuerst einen Panel-Kanal aus!");
+      if (!payload.review_channel_id) return alert("Bitte wähle zuerst einen Team-Prüfkanal aus!");
+      if (st) { st.textContent = "Poste Bewerbungs-Panel..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/applications/post-panel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ guild_id: guildId }, payload))
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Posten"));
+        if (document.getElementById('appEnabled')) document.getElementById('appEnabled').checked = true;
+        updateAllSidebarDots();
+        if (st) { st.textContent = "✅ Bewerbungs-Panel erfolgreich in Discord gepostet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    function renderEconomyShopItems() {
+      const list = document.getElementById('ecoShopItemsList');
+      if (!list) return;
+      list.innerHTML = "";
+      if (!currentEconomyShopItems.length) {
+        list.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Shop-Artikel angelegt. Füge oben eine Rolle hinzu!</span>';
+        return;
+      }
+      const emoji = (document.getElementById('ecoCurrencyEmoji')?.value || "🪙").trim();
+      const cname = (document.getElementById('ecoCurrencyName')?.value || "Coins").trim();
+      currentEconomyShopItems.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'status-box';
+        row.style.margin = '0';
+        const roleName = currentGuildRolesMap[String(it.role_id)] || `Rolle ${it.role_id}`;
+        const info = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `${idx + 1}. ${it.name}`;
+        const sub = document.createElement('div');
+        sub.style.fontSize = '0.82rem';
+        sub.style.color = 'var(--text-muted)';
+        sub.textContent = `Preis: ${it.price} ${emoji} ${cname} • Rolle: @${roleName}`;
+        info.appendChild(title);
+        info.appendChild(sub);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.padding = '5px 10px';
+        delBtn.style.fontSize = '0.8rem';
+        delBtn.textContent = '🗑️ Entfernen';
+        delBtn.onclick = () => removeEconomyShopItem(idx);
+
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        list.appendChild(row);
+      });
+    }
+
+    function addEconomyShopItem() {
+      if (currentEconomyShopItems.length >= 15) return alert("Maximal 15 Shop-Artikel pro Server erlaubt.");
+      const name = (document.getElementById('ecoNewItemName')?.value || "").trim();
+      const price = Math.max(1, parseInt(document.getElementById('ecoNewItemPrice')?.value || "100", 10) || 100);
+      const roleId = document.getElementById('ecoNewItemRoleSelect')?.value || "";
+      if (!name) return alert("Bitte gib einen Artikel-Namen ein!");
+      if (!roleId) return alert("Bitte wähle eine Discord-Rolle für diesen Artikel aus!");
+      currentEconomyShopItems.push({
+        id: `item_${Date.now()}`,
+        name: name,
+        price: price,
+        role_id: roleId
+      });
+      document.getElementById('ecoNewItemName').value = "";
+      renderEconomyShopItems();
+    }
+
+    function removeEconomyShopItem(idx) {
+      currentEconomyShopItems.splice(idx, 1);
+      renderEconomyShopItems();
+    }
+
+    function saveEconomySettings() {
+      saveSimpleModule('/api/economy/save', {
+        enabled: Boolean(document.getElementById('ecoEnabled')?.checked),
+        currency_name: (document.getElementById('ecoCurrencyName')?.value || "Coins").trim(),
+        currency_emoji: (document.getElementById('ecoCurrencyEmoji')?.value || "🪙").trim(),
+        daily_amount: parseInt(document.getElementById('ecoDailyAmount')?.value || "150", 10) || 150,
+        msg_coins: parseInt(document.getElementById('ecoMsgCoins')?.value || "5", 10),
+        shop_items: currentEconomyShopItems
+      }, 'ecoSaveStatus', '✅ Coins & Rollen-Shop gespeichert!');
+    }
+
+    function saveBirthdaysSettings() {
+      saveSimpleModule('/api/birthdays/save', {
+        enabled: Boolean(document.getElementById('bdayEnabled')?.checked),
+        channel_id: document.getElementById('bdayChannelSelect')?.value || "",
+        role_id: document.getElementById('bdayRoleSelect')?.value || "",
+        message: (document.getElementById('bdayMessageInput')?.value || "").trim()
+      }, 'bdaySaveStatus', '✅ Geburtstags-Bot gespeichert!');
     }
 
     async function triggerServerLockdown(action) {
@@ -9332,6 +10107,23 @@
       document.getElementById('tempVoiceUserLimit').value = 0;
       if (document.getElementById('tempVoiceControlPanel')) document.getElementById('tempVoiceControlPanel').checked = false;
       if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = false;
+      if (document.getElementById('appEnabled')) document.getElementById('appEnabled').checked = false;
+      if (document.getElementById('appTitleInput')) document.getElementById('appTitleInput').value = "📝 Team-Bewerbung";
+      if (document.getElementById('appDescInput')) document.getElementById('appDescInput').value = "Du möchtest Teil unseres Teams werden? Klicke unten auf den Button und beantworte kurz unsere Fragen!";
+      if (document.getElementById('appButtonLabelInput')) document.getElementById('appButtonLabelInput').value = "Jetzt bewerben";
+      if (document.getElementById('appColorInput')) document.getElementById('appColorInput').value = "#5865F2";
+      if (document.getElementById('appQuestionsInput')) document.getElementById('appQuestionsInput').value = "Wie heißt du und wie alt bist du?\nFür welche Rolle möchtest du dich bewerben?\nWarum passt du gut in unser Team?\nWie viel Zeit hast du pro Woche?";
+      if (document.getElementById('ecoEnabled')) document.getElementById('ecoEnabled').checked = false;
+      if (document.getElementById('ecoCurrencyName')) document.getElementById('ecoCurrencyName').value = "Coins";
+      if (document.getElementById('ecoCurrencyEmoji')) document.getElementById('ecoCurrencyEmoji').value = "🪙";
+      if (document.getElementById('ecoDailyAmount')) document.getElementById('ecoDailyAmount').value = "150";
+      if (document.getElementById('ecoMsgCoins')) document.getElementById('ecoMsgCoins').value = "5";
+      currentEconomyShopItems = [];
+      renderEconomyShopItems();
+      if (document.getElementById('bdayEnabled')) document.getElementById('bdayEnabled').checked = false;
+      if (document.getElementById('bdayMessageInput')) document.getElementById('bdayMessageInput').value = "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉";
+      lastLoadedGuildMemberCount = null;
+      lastLoadedGuildName = "";
       if (document.getElementById('ticketTranscriptEnabled')) document.getElementById('ticketTranscriptEnabled').checked = false;
       if (document.getElementById('ticketTranscriptSendDm')) document.getElementById('ticketTranscriptSendDm').checked = false;
       document.getElementById('afkEnabled').checked = true;
@@ -11095,6 +11887,8 @@
       }
       checkMixedContent();
       updateBotOwnerVisibility();
+      const savedTheme = localStorage.getItem("dashboard_theme") || "midnight";
+      applyDashboardTheme(savedTheme);
       const savedLang = localStorage.getItem("dashboard_lang");
       if (savedLang && UI_I18N[savedLang]) {
         applyDashboardLanguage(savedLang);
@@ -11252,10 +12046,17 @@
           <button class="btn btn-danger" onclick="logoutDiscord()"><i class="fa-solid fa-link-slash"></i> Trennen</button>
         `;
       }
+      const topLogoutBtn = document.getElementById('topbarLogoutBtn');
+      if (topLogoutBtn) topLogoutBtn.style.display = 'inline-flex';
     }
 
     function logoutDiscord() {
-      sessionStorage.removeItem("discord_token");
+      try { sessionStorage.removeItem("discord_token"); } catch (_) {}
+      try { sessionStorage.removeItem("last_selected_guild_id"); } catch (_) {}
+      try { localStorage.removeItem("last_selected_guild_id"); } catch (_) {}
+      if (window.location.hash) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
       location.reload();
     }
 
@@ -11300,7 +12101,10 @@
         document.getElementById('joinLeaveChannelSelect'),
         document.getElementById('cbDiscordChannelSelect'),
         document.getElementById('secVerifyChannelSelect'),
-        document.getElementById('ticketTranscriptChannelSelect')
+        document.getElementById('ticketTranscriptChannelSelect'),
+        document.getElementById('appPanelChannelSelect'),
+        document.getElementById('appReviewChannelSelect'),
+        document.getElementById('bdayChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -11319,7 +12123,10 @@
         document.getElementById('ticketSupportRoleSelect'),
         document.getElementById('spotifyRoleSelect'),
         document.getElementById('secVerifyRoleSelect'),
-        document.getElementById('secAltRoleSelect')
+        document.getElementById('secAltRoleSelect'),
+        document.getElementById('appAcceptRoleSelect'),
+        document.getElementById('ecoNewItemRoleSelect'),
+        document.getElementById('bdayRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
@@ -11411,6 +12218,8 @@
         });
 
         renderServerEmojis(data.emojis || []);
+        lastLoadedGuildName = data.guild_name || "";
+        lastLoadedGuildMemberCount = typeof data.member_count === 'number' ? data.member_count : null;
         if (document.getElementById('botServerNickname')) {
           document.getElementById('botServerNickname').value = data.bot_nickname || "";
         }
@@ -11694,8 +12503,40 @@
               refreshObsLiveStatus();
             }
           }, 4500);
+          if (data.config.applications) {
+            const ap = data.config.applications;
+            if (document.getElementById('appEnabled')) document.getElementById('appEnabled').checked = Boolean(ap.enabled);
+            if (document.getElementById('appPanelChannelSelect')) document.getElementById('appPanelChannelSelect').value = ap.panel_channel_id || "";
+            if (document.getElementById('appReviewChannelSelect')) document.getElementById('appReviewChannelSelect').value = ap.review_channel_id || "";
+            if (document.getElementById('appAcceptRoleSelect')) document.getElementById('appAcceptRoleSelect').value = ap.accept_role_id || "";
+            if (document.getElementById('appTitleInput')) document.getElementById('appTitleInput').value = ap.title || "📝 Team-Bewerbung";
+            if (document.getElementById('appDescInput')) document.getElementById('appDescInput').value = ap.desc || "";
+            if (document.getElementById('appButtonLabelInput')) document.getElementById('appButtonLabelInput').value = ap.button_label || "Jetzt bewerben";
+            if (document.getElementById('appColorInput')) document.getElementById('appColorInput').value = safeHexColor(ap.color, "#5865F2");
+            if (document.getElementById('appQuestionsInput') && Array.isArray(ap.questions)) {
+              document.getElementById('appQuestionsInput').value = ap.questions.join("\n");
+            }
+          }
+          if (data.config.economy) {
+            const ec = data.config.economy;
+            if (document.getElementById('ecoEnabled')) document.getElementById('ecoEnabled').checked = Boolean(ec.enabled);
+            if (document.getElementById('ecoCurrencyName')) document.getElementById('ecoCurrencyName').value = ec.currency_name || "Coins";
+            if (document.getElementById('ecoCurrencyEmoji')) document.getElementById('ecoCurrencyEmoji').value = ec.currency_emoji || "🪙";
+            if (document.getElementById('ecoDailyAmount')) document.getElementById('ecoDailyAmount').value = String(ec.daily_amount || 150);
+            if (document.getElementById('ecoMsgCoins')) document.getElementById('ecoMsgCoins').value = String(ec.msg_coins !== undefined ? ec.msg_coins : 5);
+            currentEconomyShopItems = Array.isArray(ec.shop_items) ? ec.shop_items.map(x => Object.assign({}, x)) : [];
+            renderEconomyShopItems();
+          }
+          if (data.config.birthdays) {
+            const bd = data.config.birthdays;
+            if (document.getElementById('bdayEnabled')) document.getElementById('bdayEnabled').checked = Boolean(bd.enabled);
+            if (document.getElementById('bdayChannelSelect')) document.getElementById('bdayChannelSelect').value = bd.channel_id || "";
+            if (document.getElementById('bdayRoleSelect')) document.getElementById('bdayRoleSelect').value = bd.role_id || "";
+            if (document.getElementById('bdayMessageInput')) document.getElementById('bdayMessageInput').value = bd.message || "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉";
+          }
           updateAllSidebarDots();
           loadLeaderboard();
+          refreshOverviewDashboard();
         }
       } catch (e) {
         console.warn("Konnte Daten nicht vom Bot abrufen:", e);
