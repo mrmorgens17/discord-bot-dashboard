@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.39.0">
+  <meta name="dashboard-version" content="2.40.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -217,6 +217,122 @@
     }
     .sec-check-row:hover {
       border-color: var(--primary);
+    }
+    .hub-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .hub-cat-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hub-cat-pill {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .hub-cat-pill:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.04); }
+    .hub-cat-pill.active {
+      background: rgba(88, 101, 242, 0.16);
+      border-color: rgba(88, 101, 242, 0.45);
+      color: #fff;
+      font-weight: 600;
+    }
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .hub-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+      text-align: left;
+    }
+    .hub-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .hub-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .hub-card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .hub-card-ico {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: #c7d2fe;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.88rem;
+      flex-shrink: 0;
+    }
+    .hub-card-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hub-card-desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.48;
+      flex: 1;
+    }
+    .hub-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 4px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .hub-card:hover .hub-card-foot { color: var(--text-main); }
+    .hub-status-pill {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+    .hub-status-pill.on {
+      background: rgba(34, 197, 94, 0.14);
+      color: #4ade80;
+      border-color: rgba(34, 197, 94, 0.3);
     }
 
     * {
@@ -2253,35 +2369,53 @@
             </div>
           </div>
 
-          <!-- KOMPAKTE MODUL-ÜBERSICHT -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 10px; margin-bottom: 18px;">
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 5px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-brands fa-twitch" style="color: var(--text-muted);"></i> Twitch Chatbot &amp; OBS</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Chat-Befehle, Watchtime, Followage, OBS Alert-Box (eigene GIFs &amp; Sounds) und Multi-Plattform Chat-Box in 10 Designs.</small>
+          <!-- KOMPAKTE LIVE-KENNZAHLEN & SCHNELLSTART -->
+          <div class="overview-kpi-grid" style="margin-bottom: 18px;">
+            <div class="overview-kpi-card" style="padding: 13px 15px;">
+              <div class="overview-kpi-label">Ausgewählter Server</div>
+              <div class="overview-kpi-value" id="hubKpiGuildName" style="font-size: 1.05rem; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Server oben wählen</div>
+              <small style="color: var(--text-muted);" id="hubKpiMembers">Mitglieder: —</small>
             </div>
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 5px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-solid fa-bullhorn" style="color: var(--text-muted);"></i> 11 Social Alerts &amp; Gratis-Spiele</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Twitch, YouTube, Kick, TikTok, Bluesky, Reddit, RSS, Spiel-Updates mit DE-Übersetzer sowie 0-€-Deals via <code>/freegames</code>.</small>
+            <div class="overview-kpi-card" style="padding: 13px 15px;">
+              <div class="overview-kpi-label">Aktive Module</div>
+              <div class="overview-kpi-value" id="hubKpiActiveMods" style="color: #4ade80;">—</div>
+              <small style="color: var(--text-muted);">Pro Server ein-/ausschaltbar</small>
             </div>
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 5px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-solid fa-ticket" style="color: var(--text-muted);"></i> Tickets &amp; Bewerbungen</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Bis zu 10 Ticket-Kategorien mit eigenen Team-Rollen und HTML-Transkripten sowie Team-Bewerbungen per Discord-Formular.</small>
+            <div class="overview-kpi-card" style="padding: 13px 15px; cursor: pointer;" onclick="switchTab('security'); loadGuildSecurityAudit();">
+              <div class="overview-kpi-label">Sicherheits-Score</div>
+              <div class="overview-kpi-value" id="hubKpiSecScore">—</div>
+              <small style="color: var(--text-muted);">Live-Check öffnen →</small>
             </div>
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 5px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-solid fa-shield-halved" style="color: var(--text-muted);"></i> Sicherheit &amp; Server-Log</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Live Security-Score, Anti-Nuke, Notfall-Lockdown, Anti-Raid, Anti-Scam, Verifizierung und vollständiges Audit-Log.</small>
-            </div>
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 5px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-solid fa-sliders" style="color: var(--text-muted);"></i> Rollen, Community &amp; Musik</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Button- &amp; Dropdown-Rollen, Coins-Shop, Geburtstags-Bot, Auto-Responder, Stream-Zeitplan, Musik-Bot (<code>/play</code>) und Temp-Voice.</small>
-            </div>
-            <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
-              <strong style="font-size: 0.9rem; display: flex; align-items: center; gap: 7px;"><i class="fa-solid fa-circle-check" style="color: var(--success);"></i> Kostenlos auf jedem Server</strong>
-              <small style="color: var(--text-muted); line-height: 1.45;">Alle Module ohne Paywall, pro Server isoliert konfigurierbar und als PC-/Handy-App nutzbar.</small>
-              <a id="heroInviteBotBtn" href="#" target="_blank" class="btn btn-primary" style="padding: 6px 12px; font-size: 0.8rem; margin-top: 2px;">
+            <div class="overview-kpi-card" style="padding: 13px 15px; justify-content: space-between;">
+              <div class="overview-kpi-label">Weiteren Server hinzufügen</div>
+              <a id="heroInviteBotBtn" href="#" target="_blank" class="btn btn-primary" style="padding: 7px 12px; font-size: 0.82rem; margin-top: 4px;">
                 <i class="fa-solid fa-plus"></i> Bot einladen
               </a>
             </div>
+          </div>
+
+          <!-- KLICKBARER MODUL-KATALOG MIT KATEGORIEN & SUCHE -->
+          <div style="border-top: 1px solid var(--border-color); padding-top: 18px; margin-bottom: 14px;">
+            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
+              <div>
+                <div style="font-size: 0.98rem; font-weight: 600; color: var(--text-main);">Alle Bereiche im Überblick</div>
+                <div style="font-size: 0.82rem; color: var(--text-muted);">Klicke auf einen Bereich, um ihn direkt zu öffnen und einzurichten.</div>
+              </div>
+              <input type="text" id="dashHubSearchInput" placeholder="Bereich filtern (z. B. Ticket, OBS, Rollen)..." oninput="renderDashHubCards()" style="padding: 7px 12px; font-size: 0.84rem; min-width: 240px;">
+            </div>
+
+            <div class="hub-toolbar">
+              <div class="hub-cat-pills" id="dashHubCatPills">
+                <button type="button" class="hub-cat-pill active" data-hubcat="all" onclick="setDashHubCategory('all')">Alle Bereiche</button>
+                <button type="button" class="hub-cat-pill" data-hubcat="community" onclick="setDashHubCategory('community')">Community &amp; Rollen</button>
+                <button type="button" class="hub-cat-pill" data-hubcat="admin" onclick="setDashHubCategory('admin')">Verwaltung &amp; Support</button>
+                <button type="button" class="hub-cat-pill" data-hubcat="security" onclick="setDashHubCategory('security')">Sicherheit &amp; Log</button>
+                <button type="button" class="hub-cat-pill" data-hubcat="streaming" onclick="setDashHubCategory('streaming')">Twitch, OBS &amp; Alerts</button>
+                <button type="button" class="hub-cat-pill" data-hubcat="tools" onclick="setDashHubCategory('tools')">Werkzeuge &amp; System</button>
+              </div>
+            </div>
+
+            <div class="hub-grid" id="dashHubGrid"></div>
           </div>
 
           <small id="mixedContentWarning" style="color: var(--warning); display: none; margin-bottom: 14px;">
@@ -2329,7 +2463,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.39.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.40.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -8349,6 +8483,112 @@
         document.getElementById('utilAllowSteal')?.checked ||
         document.getElementById('utilAllowLock')?.checked
       ));
+      syncDashHubStatuses();
+    }
+
+    // --- KLICKBARER DASHBOARD-MODUL-KATALOG (#tab-discord) ---
+    let activeDashHubCategory = 'all';
+    const DASH_HUB_ITEMS = [
+      { id: 'overview', cat: 'admin', title: 'Server-Übersicht', icon: 'fa-gauge-high', desc: 'Kennzahlen, Sicherheits-Score, OBS-Status und System-Diagnose auf einen Blick.', action: () => { switchTab('overview'); refreshOverviewDashboard(); } },
+      { id: 'welcome', cat: 'community', dot: 'dot-welcome', title: 'Willkommen & Abschied', icon: 'fa-hand-sparkles', desc: 'Begrüßungs- und Abschiedsnachrichten sowie automatische Start-Rolle beim Beitritt.', action: () => switchTab('welcome') },
+      { id: 'reactionroles', cat: 'community', dot: 'dot-reactionroles', title: 'Button-, Dropdown- & Reaktionsrollen', icon: 'fa-sliders', desc: 'Self-Roles per Klick-Buttons, Auswahlmenü oder klassischer Emoji-Reaktion vergeben.', action: () => switchTab('reactionroles') },
+      { id: 'levels', cat: 'community', dot: 'dot-levels', title: 'Level & Rollen-Belohnungen', icon: 'fa-trophy', desc: 'XP beim Schreiben sammeln, Level-Up-Nachrichten und automatische Level-Rollen.', action: () => switchTab('levels') },
+      { id: 'economy', cat: 'community', dot: 'dot-economy', title: 'Coins & Rollen-Shop', icon: 'fa-coins', desc: 'Eigene Server-Währung (/daily, /coins) und kaufbare Discord-Rollen im /shop.', action: () => switchTab('economy') },
+      { id: 'birthdays', cat: 'community', dot: 'dot-birthdays', title: 'Geburtstags-Bot', icon: 'fa-cake-candles', desc: 'Automatische Glückwünsche per /geburtstag inklusive optionaler 24h-Rolle.', action: () => switchTab('birthdays') },
+      { id: 'starboard', cat: 'community', dot: 'dot-starboard', title: 'Starboard', icon: 'fa-star', desc: 'Beliebte Nachrichten ab einer festgelegten Reaktionszahl automatisch hervorheben.', action: () => switchTab('starboard') },
+      { id: 'memberofweek', cat: 'community', dot: 'dot-memberofweek', title: 'Mitglied der Woche', icon: 'fa-award', desc: 'Wöchentliche Auszeichnung und Rolle für das aktivste Community-Mitglied.', action: () => { switchTab('memberofweek'); loadLeaderboard(); } },
+      { id: 'tickets', cat: 'admin', dot: 'dot-tickets', title: 'Ticketsystem', icon: 'fa-ticket-simple', desc: 'Bis zu 10 Ticket-Kategorien mit eigenen Team-Rollen, Panel-Branding und HTML-Transkripten.', action: () => switchTab('tickets') },
+      { id: 'applications', cat: 'admin', dot: 'dot-applications', title: 'Team-Bewerbungen', icon: 'fa-file-signature', desc: 'Bewerbungs-Panel mit bis zu 5 Fragen im Discord-Formular und 1-Klick-Annahme.', action: () => switchTab('applications') },
+      { id: 'autoresponder', cat: 'admin', dot: 'dot-autoresponder', title: 'Auto-Responder', icon: 'fa-comment-dots', desc: 'Automatische Antworten im Chat, sobald definierte Schlüsselwörter fallen.', action: () => switchTab('autoresponder') },
+      { id: 'customcommands', cat: 'admin', dot: 'dot-customcommands', title: 'Benutzerdefinierte Befehle', icon: 'fa-terminal', desc: 'Eigene Präfix-Befehle (!befehl) mit Text- oder Embed-Antwort anlegen.', action: () => switchTab('customcommands') },
+      { id: 'suggestions', cat: 'admin', dot: 'dot-suggestions', title: 'Vorschlagsbox', icon: 'fa-lightbulb', desc: 'Community-Ideen über /vorschlag sammeln, abstimmen und als Thread diskutieren.', action: () => switchTab('suggestions') },
+      { id: 'invites', cat: 'admin', dot: 'dot-invites', title: 'Einladungs-Tracker', icon: 'fa-user-plus', desc: 'Verfolgen, welches Mitglied wie viele neue Nutzer auf den Server eingeladen hat.', action: () => switchTab('invites') },
+      { id: 'analytics', cat: 'admin', dot: 'dot-analytics', title: 'Server-Statistiken', icon: 'fa-chart-column', desc: 'Optionale 14-Tage-Diagramme für Nachrichten, Beitritte, Austritte und Top-Kanäle.', action: () => { switchTab('analytics'); loadGuildAnalytics(); } },
+      { id: 'security', cat: 'security', dot: 'dot-security', title: 'Server-Sicherheit', icon: 'fa-shield-halved', desc: 'Live Security-Score, Anti-Nuke, Notfall-Lockdown, Anti-Raid, Alt-Account, Anti-Scam & Verifizierung.', action: () => { switchTab('security'); loadGuildSecurityAudit(); } },
+      { id: 'auditlog', cat: 'security', dot: 'dot-auditlog', title: 'Server-Log & Join/Leave', icon: 'fa-clipboard-list', desc: 'Protokolliert Banns, Kicks, Timeouts, Voice-Trennungen, gelöschte Nachrichten und Joins/Leaves.', action: () => switchTab('auditlog') },
+      { id: 'automod', cat: 'security', dot: 'dot-automod', title: 'Auto-Moderation', icon: 'fa-filter', desc: 'Blockiert verbotene Wörter, unerwünschte Links und übermäßige Großschreibung im Chat.', action: () => switchTab('automod') },
+      { id: 'warnings', cat: 'security', dot: 'dot-warnings', title: 'Warnsystem', icon: 'fa-gavel', desc: 'Verwarnungen (/warn) verwalten und ab einer Schwelle automatisch sanktionieren.', action: () => { switchTab('warnings'); loadGuildWarnings(); } },
+      { id: 'honeypot', cat: 'security', dot: 'dot-honeypot', title: 'Honeypot-Spamschutz', icon: 'fa-user-shield', desc: 'Köder-Kanal, der automatisierte Spam-Bots beim ersten Beitrag sofort stoppt.', action: () => switchTab('honeypot') },
+      { id: 'tc-obsalerts', cat: 'streaming', title: 'OBS Alert-Box', icon: 'fa-bell', desc: 'Follow-, Sub-, Gift-, Raid- und Bits-Alerts mit eigenen GIFs und Sounds in OBS Studio.', action: () => { switchTab('tc-obsalerts'); refreshObsLiveStatus(); } },
+      { id: 'tc-obs-chatbox', cat: 'streaming', title: 'OBS Multi-Chat-Box', icon: 'fa-comments', desc: 'Live-Chat-Overlay in 10 Designs für Twitch, Kick, YouTube, TikTok und Discord.', action: () => { switchTab('tc-obs-chatbox'); refreshObsLiveStatus(); } },
+      { id: 'tc-overview', cat: 'streaming', dot: 'dot-twitch-chatbot', title: 'Twitch Chatbot', icon: 'fa-brands fa-twitch', desc: 'Live IRC-Chatbot mit Befehlen, Watchtime, Followage, Timern, Zählern und Spamfilter.', action: () => { switchTab('tc-overview'); refreshTwitchChatbotStatus(); } },
+      { id: 'schedule', cat: 'streaming', dot: 'dot-schedule', title: 'Stream-Zeitplan', icon: 'fa-calendar-days', desc: 'Feste Stream-Zeiten mit Discord-Live-Countdown und automatischem !plan im Twitch-Chat.', action: () => switchTab('schedule') },
+      { id: 'twitch', cat: 'streaming', dot: 'dot-twitch', title: 'Twitch-Benachrichtigungen', icon: 'fa-tower-broadcast', desc: 'Automatische Discord-Meldung beim Streamstart (genau 1x pro Livegang).', action: () => switchTab('twitch') },
+      { id: 'social-games', cat: 'streaming', dot: 'dot-game_updates', title: 'Spiel-Updates & Gratis-Spiele', icon: 'fa-gamepad', desc: 'Steam-Patch-Notes (z. B. ROB RUN, CS2) und 0-€-Deals — auf Wunsch auf Deutsch übersetzt.', action: () => openSocialTab('game_updates') },
+      { id: 'tempvoice', cat: 'tools', dot: 'dot-tempvoice', title: 'Temporäre Sprachkanäle', icon: 'fa-volume-high', desc: 'Join-to-Create Sprachkanäle mit optionalem Button-Steuerpanel direkt im Kanal.', action: () => switchTab('tempvoice') },
+      { id: 'sendmessage', cat: 'tools', title: 'Nachrichten & Embed-Builder', icon: 'fa-paper-plane', desc: 'Eigene Discord-Embeds mit Logo, Thumbnail, Banner-Bild und Live-Vorschau senden.', action: () => switchTab('sendmessage') },
+      { id: 'giveaways', cat: 'tools', title: 'Gewinnspiele & Umfragen', icon: 'fa-gift', desc: 'Neustart-feste Giveaways mit automatischer Auslosung starten.', action: () => switchTab('giveaways') },
+      { id: 'polls', cat: 'tools', title: 'Umfragen', icon: 'fa-square-poll-vertical', desc: 'Abstimmungen mit bis zu 10 Antwortmöglichkeiten und automatischen Reaktionen erstellen.', action: () => switchTab('polls') },
+      { id: 'reminders', cat: 'tools', dot: 'dot-reminders', title: 'Geplante Erinnerungen', icon: 'fa-stopwatch', desc: 'Wiederkehrende Server-Nachrichten planen oder persönliche Erinnerungen per /remind.', action: () => switchTab('reminders') },
+      { id: 'stats', cat: 'tools', dot: 'dot-stats', title: 'Statistikkanäle', icon: 'fa-chart-line', desc: 'Automatische Zählerkanäle für Mitglieder, Bots, Kanäle und Server-Boosts.', action: () => switchTab('stats') },
+      { id: 'emojis', cat: 'tools', title: '7TV & Server-Emojis', icon: 'fa-face-laugh-beam', desc: '7TV-, BetterTTV- und Discord-Emotes suchen und direkt auf deinen Server hochladen.', action: () => switchTab('emojis') },
+      { id: 'utilities', cat: 'tools', dot: 'dot-utilities', title: 'Hilfsprogramme & Spotify-Rolle', icon: 'fa-screwdriver-wrench', desc: 'Automatische Spotify-Hörer-Rolle, Kanal sperren (/lock), /clear, /google und /wetter.', action: () => switchTab('utilities') },
+      { id: 'personalizer', cat: 'tools', title: 'Bot Personalizer', icon: 'fa-face-smile', desc: 'Bot-Spitzname auf diesem Server und individuelle Darstellung anpassen.', action: () => switchTab('personalizer') },
+      { id: 'settings', cat: 'tools', title: 'Server-Einstellungen', icon: 'fa-gear', desc: 'Präfix, Sprache (10 Sprachen), Zeitzone und Standard-Embed-Farbe festlegen.', action: () => switchTab('settings') }
+    ];
+
+    function setDashHubCategory(cat) {
+      activeDashHubCategory = cat || 'all';
+      document.querySelectorAll('#dashHubCatPills .hub-cat-pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.hubcat === activeDashHubCategory);
+      });
+      renderDashHubCards();
+    }
+
+    function renderDashHubCards() {
+      const grid = document.getElementById('dashHubGrid');
+      if (!grid) return;
+      const q = (document.getElementById('dashHubSearchInput')?.value || '').trim().toLowerCase();
+      grid.innerHTML = '';
+      const filtered = DASH_HUB_ITEMS.filter(item => {
+        if (activeDashHubCategory !== 'all' && item.cat !== activeDashHubCategory) return false;
+        if (!q) return true;
+        return item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 18px; color: var(--text-muted); font-size: 0.88rem;">Kein Bereich für diesen Filter gefunden.</div>';
+        return;
+      }
+      filtered.forEach(item => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'hub-card';
+        card.onclick = () => item.action();
+        const isActive = item.dot ? Boolean(document.getElementById(item.dot)?.classList.contains('active')) : null;
+        const iconClass = item.icon.includes('fa-brands') ? item.icon : `fa-solid ${item.icon}`;
+        const pillHtml = isActive === null
+          ? '<span class="hub-status-pill">Werkzeug</span>'
+          : (isActive ? '<span class="hub-status-pill on">Aktiv</span>' : '<span class="hub-status-pill">Aus</span>');
+        card.innerHTML = `
+          <div class="hub-card-top">
+            <div class="hub-card-head">
+              <span class="hub-card-ico"><i class="${iconClass}"></i></span>
+              <span class="hub-card-title"></span>
+            </div>
+            ${pillHtml}
+          </div>
+          <div class="hub-card-desc"></div>
+          <div class="hub-card-foot"><span>Bereich öffnen</span><i class="fa-solid fa-arrow-right" style="font-size: 0.72rem;"></i></div>
+        `;
+        card.querySelector('.hub-card-title').textContent = item.title;
+        card.querySelector('.hub-card-desc').textContent = item.desc;
+        grid.appendChild(card);
+      });
+    }
+
+    function syncDashHubStatuses() {
+      const sel = document.getElementById('serverSelect');
+      const guildId = sel ? sel.value : '';
+      const selOpt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+      const gEl = document.getElementById('hubKpiGuildName');
+      if (gEl) gEl.textContent = guildId ? (lastLoadedGuildName || (selOpt ? selOpt.textContent : guildId)) : 'Server oben wählen';
+      const mEl = document.getElementById('hubKpiMembers');
+      if (mEl) mEl.textContent = lastLoadedGuildMemberCount !== null ? `Mitglieder: ${lastLoadedGuildMemberCount}` : 'Mitglieder: —';
+      const activeDots = document.querySelectorAll('.sidebar .status-dot.active').length;
+      const totalDots = document.querySelectorAll('.sidebar .status-dot').length;
+      const aEl = document.getElementById('hubKpiActiveMods');
+      if (aEl) aEl.textContent = `${activeDots} / ${totalDots}`;
+      renderDashHubCards();
     }
 
     let currentLevelRewards = [];
@@ -10147,6 +10387,11 @@
         if (ovScore) {
           ovScore.textContent = `${score} %`;
           ovScore.style.color = color;
+        }
+        const hubSec = document.getElementById('hubKpiSecScore');
+        if (hubSec) {
+          hubSec.textContent = `${score} %`;
+          hubSec.style.color = color;
         }
         if (ovGrade) ovGrade.textContent = `${data.grade || "Prüfung abgeschlossen"} • Klicken für Details →`;
         if (typeof data.members === 'number') {
@@ -12913,6 +13158,7 @@
       renderBadWords();
       renderReactionRoles();
       renderTwitchMonitors();
+      renderDashHubCards();
       resetTwitchChatbotState();
       updateTwitchPreview();
       updateWelcomePreview();
