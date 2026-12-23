@@ -2,6 +2,8 @@
 config.json
 config.json.bak
 config.json.tmp
+.secret.key
+main.py.bak
 
 # Laufzeit-Statusdateien (werden automatisch vom Bot erzeugt)
 twitch_state.json

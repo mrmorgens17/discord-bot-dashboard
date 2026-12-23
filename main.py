@@ -2,11 +2,13 @@ import os
 import re
 import ast
 import sys
+import copy
 import html
 import hmac
 import json
 import time
 import queue
+import base64
 import shutil
 import socket
 import hashlib
@@ -37,7 +39,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.31.0"
+BOT_VERSION = "2.33.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -67,6 +69,15 @@ RATE_LIMIT_GENERAL_MAX = 60
 RATE_LIMIT_SENSITIVE_MAX = 15
 RATE_LIMIT_OBS_INGEST_MAX = 120
 RATE_LIMIT_OBS_PAGE_MAX = 40
+
+# Fail2Ban (automatischer IP-Schutz bei wiederholten Auth-/Token-Fehlern)
+FAIL2BAN_WINDOW_SEC = 300
+FAIL2BAN_MAX_STRIKES = 10
+FAIL2BAN_BAN_SEC = 900
+fail2ban_strikes = {}        # ip -> deque[monotonic_ts]
+fail2ban_banned_until = {}   # ip -> monotonic_ts
+SECRET_KEY_FILE = ".secret.key"
+_cached_master_key = None
 SENSITIVE_RATE_LIMIT_PATHS = {
     "/api/send-message",
     "/api/send-poll",
@@ -230,7 +241,27 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
+
+OBS_OVERLAY_CSP = (
+    "default-src 'self' https: http: data: blob: ws: wss:; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline' https:; "
+    "img-src 'self' https: http: data: blob:; "
+    "media-src 'self' https: http: data: blob:; "
+    "connect-src 'self' https: http: ws: wss:; "
+    "object-src 'none'; base-uri 'none';"
+)
+
+
+def safe_internal_error(context: str, err: Exception, status: int = 500):
+    """Loggt interne Details nur serverseitig und sendet nach außen eine sichere Standardmeldung."""
+    print(f"❌ Interner Fehler ({context}): {err}")
+    return json_response(
+        {"error": "Interner Serverfehler – bitte versuche es kurz darauf erneut."},
+        status=status,
+    )
 
 
 def get_allowed_cors_origins():
@@ -331,6 +362,159 @@ def _check_rate_limit(client_ip: str, path: str) -> bool:
     return True
 
 
+def _get_or_create_master_key() -> bytes:
+    """Lädt oder erzeugt einen 32-Byte Master-Key für lokale Secret-Verschlüsselung (.secret.key, chmod 600)."""
+    global _cached_master_key
+    if _cached_master_key is not None:
+        return _cached_master_key
+
+    env_k = str(os.environ.get("SECRET_MASTER_KEY") or "").strip()
+    if env_k:
+        _cached_master_key = hashlib.sha256(env_k.encode("utf-8")).digest()
+        return _cached_master_key
+
+    key_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), SECRET_KEY_FILE)
+    try:
+        if os.path.isfile(key_path):
+            with open(key_path, "rb") as kf:
+                raw_k = kf.read().strip()
+            if len(raw_k) >= 32:
+                _cached_master_key = hashlib.sha256(raw_k).digest()
+                return _cached_master_key
+        new_key = secrets.token_bytes(32)
+        with open(key_path, "wb") as kf:
+            kf.write(new_key)
+        if os.name == "posix":
+            try:
+                os.chmod(key_path, 0o600)
+            except Exception:
+                pass
+        _cached_master_key = hashlib.sha256(new_key).digest()
+        return _cached_master_key
+    except Exception:
+        _cached_master_key = hashlib.sha256(os.path.abspath(__file__).encode("utf-8")).digest()
+        return _cached_master_key
+
+
+def encrypt_secret_value(plaintext: str) -> str:
+    """Verschlüsselt sensible Tokens für die Speicherung in config.json (libsodium SecretBox / HMAC-SHA256 CTR)."""
+    raw = str(plaintext or "").strip()
+    if not raw or raw.startswith(("enc:nacl:", "enc:s256:")):
+        return raw
+    key = _get_or_create_master_key()
+    data = raw.encode("utf-8")
+    try:
+        from nacl.secret import SecretBox  # PyNaCl (XSalsa20-Poly1305)
+        box = SecretBox(key)
+        ct = box.encrypt(data)
+        return "enc:nacl:" + base64.urlsafe_b64encode(bytes(ct)).decode("ascii")
+    except Exception:
+        pass
+    # Stdlib-Fallback: authentifizierte SHA-256-CTR + HMAC-SHA256 (Encrypt-then-MAC)
+    nonce = secrets.token_bytes(16)
+    enc_key = hashlib.sha256(key + b":enc").digest()
+    mac_key = hashlib.sha256(key + b":mac").digest()
+    out = bytearray(len(data))
+    for i in range(0, len(data), 32):
+        ks = hashlib.sha256(enc_key + nonce + (i // 32).to_bytes(4, "big")).digest()
+        chunk = data[i:i + 32]
+        for j, b in enumerate(chunk):
+            out[i + j] = b ^ ks[j]
+    tag = hmac.new(mac_key, nonce + bytes(out), hashlib.sha256).digest()
+    return "enc:s256:" + base64.urlsafe_b64encode(nonce + tag + bytes(out)).decode("ascii")
+
+
+def decrypt_secret_value(stored: str) -> str:
+    """Entschlüsselt gespeicherte Secrets transparent (Klartext bleibt 100 % abwärtskompatibel)."""
+    raw = str(stored or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("enc:nacl:"):
+        try:
+            from nacl.secret import SecretBox
+            key = _get_or_create_master_key()
+            ct = base64.urlsafe_b64decode(raw[len("enc:nacl:"):].encode("ascii"))
+            return SecretBox(key).decrypt(ct).decode("utf-8")
+        except Exception:
+            return ""
+    if raw.startswith("enc:s256:"):
+        try:
+            key = _get_or_create_master_key()
+            blob = base64.urlsafe_b64decode(raw[len("enc:s256:"):].encode("ascii"))
+            if len(blob) < 48:
+                return ""
+            nonce, tag, ct = blob[:16], blob[16:48], blob[48:]
+            enc_key = hashlib.sha256(key + b":enc").digest()
+            mac_key = hashlib.sha256(key + b":mac").digest()
+            expected_tag = hmac.new(mac_key, nonce + ct, hashlib.sha256).digest()
+            if not hmac.compare_digest(tag, expected_tag):
+                return ""
+            out = bytearray(len(ct))
+            for i in range(0, len(ct), 32):
+                ks = hashlib.sha256(enc_key + nonce + (i // 32).to_bytes(4, "big")).digest()
+                chunk = ct[i:i + 32]
+                for j, b in enumerate(chunk):
+                    out[i + j] = b ^ ks[j]
+            return bytes(out).decode("utf-8")
+        except Exception:
+            return ""
+    return raw
+
+
+def _transform_config_secrets(cfg_dict: dict, encrypt: bool) -> dict:
+    """Verschlüsselt (beim Speichern) bzw. entschlüsselt (beim Laden) sensible API-Tokens in config.json."""
+    if not isinstance(cfg_dict, dict):
+        return cfg_dict
+    fn = encrypt_secret_value if encrypt else decrypt_secret_value
+    if cfg_dict.get("gemini_api_key"):
+        cfg_dict["gemini_api_key"] = fn(cfg_dict["gemini_api_key"])
+    guilds = cfg_dict.get("guilds")
+    if isinstance(guilds, dict):
+        for g_cfg in guilds.values():
+            if not isinstance(g_cfg, dict):
+                continue
+            tc = g_cfg.get("twitch_chatbot")
+            if isinstance(tc, dict):
+                if tc.get("oauth_token"):
+                    tc["oauth_token"] = fn(tc["oauth_token"])
+                if tc.get("se_jwt_token"):
+                    tc["se_jwt_token"] = fn(tc["se_jwt_token"])
+    return cfg_dict
+
+
+def _is_ip_fail2ban_blocked(client_ip: str) -> bool:
+    if client_ip in ("127.0.0.1", "::1", "localhost", "unknown"):
+        return False
+    now = time.monotonic()
+    until = fail2ban_banned_until.get(client_ip, 0.0)
+    if until > now:
+        return True
+    if until:
+        fail2ban_banned_until.pop(client_ip, None)
+    return False
+
+
+def _record_fail2ban_strike(client_ip: str, reason: str = ""):
+    if client_ip in ("127.0.0.1", "::1", "localhost", "unknown"):
+        return
+    now = time.monotonic()
+    if len(fail2ban_strikes) > 1000:
+        for ip_k in list(fail2ban_strikes.keys()):
+            dq_k = fail2ban_strikes[ip_k]
+            while dq_k and (now - dq_k[0]) > FAIL2BAN_WINDOW_SEC:
+                dq_k.popleft()
+            if not dq_k:
+                fail2ban_strikes.pop(ip_k, None)
+    dq = fail2ban_strikes.setdefault(client_ip, deque())
+    while dq and (now - dq[0]) > FAIL2BAN_WINDOW_SEC:
+        dq.popleft()
+    dq.append(now)
+    if len(dq) >= FAIL2BAN_MAX_STRIKES:
+        fail2ban_banned_until[client_ip] = now + FAIL2BAN_BAN_SEC
+        dq.clear()
+        print(f"🚫 Fail2Ban: IP {client_ip} wurde für {FAIL2BAN_BAN_SEC // 60} Min. gesperrt ({reason or 'Auth-Fehler'}).")
+
+
 @web.middleware
 async def security_and_ratelimit_middleware(request, handler):
     origin = (request.headers.get("Origin") or "").strip().rstrip("/")
@@ -342,9 +526,34 @@ async def security_and_ratelimit_middleware(request, handler):
     if origin and (origin in allowed_origins or origin in (same_origin_http, same_origin_https)):
         cors_allow = origin
 
-    # Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
-    if (request.path.startswith("/api/") or request.path.startswith("/obs/")) and request.method != "OPTIONS":
-        client_ip = get_real_client_ip(request)
+    is_protected_path = request.path.startswith("/api/") or request.path.startswith("/obs/")
+    client_ip = get_real_client_ip(request) if is_protected_path else ""
+
+    # 1) Fail2Ban-Prüfung (blockierte Angreifer-IPs sofort abweisen)
+    if is_protected_path and request.method != "OPTIONS" and _is_ip_fail2ban_blocked(client_ip):
+        resp = web.json_response(
+            {"error": "Zu viele fehlgeschlagene Zugriffe. Deine IP ist vorübergehend für 15 Minuten gesperrt."},
+            status=403,
+            headers=CORS_HEADERS,
+        )
+        for hk, hv in SECURITY_HEADERS.items():
+            resp.headers[hk] = hv
+        return resp
+
+    # 2) Strenger CSRF-/Origin-Schutz für alle schreibenden Browser-POSTs auf /api/
+    if request.path.startswith("/api/") and request.method == "POST" and origin and not cors_allow:
+        _record_fail2ban_strike(client_ip, f"CSRF/Origin abgelehnt: {origin}")
+        resp = web.json_response(
+            {"error": "Ungültiger Origin-Header (CSRF-Schutz)."},
+            status=403,
+            headers=CORS_HEADERS,
+        )
+        for hk, hv in SECURITY_HEADERS.items():
+            resp.headers[hk] = hv
+        return resp
+
+    # 3) Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
+    if is_protected_path and request.method != "OPTIONS":
         if not _check_rate_limit(client_ip, request.path):
             resp = web.json_response(
                 {"error": "Zu viele Anfragen in kurzer Zeit. Bitte warte kurz und versuche es erneut."},
@@ -361,12 +570,18 @@ async def security_and_ratelimit_middleware(request, handler):
     try:
         resp = await handler(request)
     except web.HTTPException as http_ex:
+        if is_protected_path and http_ex.status in (401, 403):
+            _record_fail2ban_strike(client_ip, f"HTTP {http_ex.status} auf {request.path}")
         if cors_allow:
             http_ex.headers["Access-Control-Allow-Origin"] = cors_allow
             http_ex.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             http_ex.headers[hk] = hv
         raise
+
+    if is_protected_path and request.method != "OPTIONS":
+        if resp.status in (401, 403) or (request.path.startswith("/obs/") and resp.status == 404):
+            _record_fail2ban_strike(client_ip, f"HTTP {resp.status} auf {request.path}")
 
     if cors_allow:
         resp.headers["Access-Control-Allow-Origin"] = cors_allow
@@ -529,7 +744,32 @@ def default_guild_config():
             "log_message_delete": True,
             "log_message_edit": False,
             "log_timeouts": True,
+            "log_dashboard_changes": True,
             "ignore_bots": True,
+        },
+        "security": {
+            "antiraid_enabled": False,
+            "antiraid_max_joins": 6,
+            "antiraid_window_sec": 10,
+            "antiraid_action": "kick",
+            "alt_enabled": False,
+            "alt_min_days": 7,
+            "alt_action": "log",
+            "alt_role_id": "",
+            "antiscam_enabled": False,
+            "antiscam_action": "timeout",
+            "antiscam_timeout_minutes": 60,
+            "antinuke_enabled": False,
+            "antinuke_threshold": 4,
+            "antinuke_window_sec": 30,
+            "antinuke_action": "quarantine",
+            "verify_enabled": False,
+            "verify_channel_id": "",
+            "verify_role_id": "",
+            "verify_title": "✅ Server-Verifizierung",
+            "verify_desc": "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.",
+            "verify_button_label": "Regeln akzeptieren & verifizieren",
+            "verify_color": "#23A55A",
         },
         "join_leave_log": {
             "enabled": False,
@@ -1470,6 +1710,7 @@ def load_config():
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("Konfigurationsdatei enthält kein gültiges JSON-Objekt.")
+        _transform_config_secrets(data, encrypt=False)
         config_cache = data
         config_loaded_ok = True
         return config_cache
@@ -1514,8 +1755,9 @@ def save_config(new_config):
                     os.chmod(bak_file, 0o600)
             except Exception:
                 pass
+        disk_payload = _transform_config_secrets(copy.deepcopy(new_config), encrypt=True)
         with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(new_config, f, indent=4, ensure_ascii=False)
+            json.dump(disk_payload, f, indent=4, ensure_ascii=False)
             f.flush()
             try:
                 os.fsync(f.fileno())
@@ -3479,8 +3721,14 @@ async def perform_github_update_check(trigger_restart=True):
                     print("✅ Pakete aus requirements.txt erfolgreich aktualisiert.")
 
             if main_changed and new_main_bytes is not None:
+                # Automatisches Rollback-Backup der funktionierenden main.py vor dem Überschreiben
+                try:
+                    if os.path.isfile(script_path):
+                        shutil.copy2(script_path, f"{script_path}.bak")
+                except Exception:
+                    pass
                 _write_file_atomic(script_path, new_main_bytes)
-                print(f"⬆️ Neue main.py von GitHub ({repo}@{branch}) installiert!")
+                print(f"⬆️ Neue main.py von GitHub ({repo}@{branch}) installiert (Backup: main.py.bak)!")
         except Exception as write_err:
             return False, f"Fehler beim Schreiben der Update-Dateien: {write_err}"
 
@@ -8258,6 +8506,7 @@ async def handle_bot_info(request):
         raw_twitch_cid = DEFAULT_TWITCH_CLIENT_ID
 
     raw_google_cid = str(os.environ.get("GOOGLE_CLIENT_ID") or get_config().get("google_client_id") or "").strip()
+    caller_is_owner = await is_request_bot_owner(request)
 
     return json_response(
         {
@@ -8270,7 +8519,7 @@ async def handle_bot_info(request):
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
-            "owner_ids": sorted(bot_owner_ids),
+            "is_owner": bool(caller_is_owner),
             "bot_presence": get_bot_presence_config(),
             "presence_intent_active": bool(intents.presences),
             "has_gemini_api_key": bool(str(os.environ.get("GEMINI_API_KEY") or get_config().get("gemini_api_key") or "").strip()),
@@ -8671,7 +8920,7 @@ async def handle_send_message(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 async def handle_send_poll(request):
@@ -8732,7 +8981,7 @@ async def handle_send_poll(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 # --- SPEICHER-ROUTEN (PRO SERVER ISOLIERT) ---
@@ -9133,6 +9382,7 @@ async def handle_save_automod(request):
             return json_response({"error": "Fehler beim Speichern der Auto-Mod-Regeln."}, status=500)
 
     print(f"🛡️ Auto-Mod für Server '{guild.name}' aktualisiert: {len(cleaned_words)} Wörter")
+    asyncio.create_task(_log_dashboard_change(request, guild, "Auto-Mod", f"{len(cleaned_words)} gesperrte Wörter gespeichert."))
     return json_response({"success": True})
 
 
@@ -9197,7 +9447,7 @@ async def handle_save_personalizer(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung 'Nickname ändern' auf diesem Server."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
     await save_guild_section(guild.id, "accent_color", accent_color)
 
@@ -9691,7 +9941,7 @@ async def handle_setup_stat_channels(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung 'Kanäle verwalten' auf diesem Server."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 async def handle_save_reminders(request):
@@ -9857,7 +10107,7 @@ async def handle_post_ticket_panel(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 async def handle_start_giveaway(request):
@@ -9930,7 +10180,7 @@ async def handle_start_giveaway(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 async def handle_twitch_chatbot_status(request):
@@ -10270,6 +10520,477 @@ async def _send_audit_log_embed(guild: discord.Guild, embed: discord.Embed):
         return True
     except (discord.Forbidden, discord.HTTPException):
         return False
+
+
+async def _log_dashboard_change(request, guild: discord.Guild, area: str, details: str = ""):
+    """Protokolliert wichtige Dashboard-Änderungen im Discord Server-Log (wer hat was geändert)."""
+    try:
+        al_cfg = get_guild_audit_log_config(guild.id)
+        if not al_cfg.get("enabled") or not al_cfg.get("log_dashboard_changes", True):
+            return
+        actor_label = "Dashboard-Admin"
+        auth_header = request.headers.get("Authorization", "").strip()
+        if auth_header.startswith("Bearer "):
+            uid, err = await resolve_oauth_user_id(auth_header[7:].strip())
+            if not err and uid:
+                uid_int = parse_int(uid)
+                mem = guild.get_member(uid_int) if uid_int else None
+                actor_label = f"{mem.mention} (`{mem.name}`)" if mem else f"<@{uid}> (`ID: {uid}`)"
+        emb = discord.Embed(
+            title=f"⚙️ Dashboard-Änderung: {area}",
+            description=details[:900] if details else f"Einstellungen im Bereich **{area}** wurden aktualisiert.",
+            color=0x5865F2,
+        )
+        emb.add_field(name="👤 Geändert von", value=actor_label, inline=True)
+        emb.set_footer(text="Morgens-Bot Dashboard Audit-Log")
+        await _send_audit_log_embed(guild, emb)
+    except Exception:
+        pass
+
+
+# --- DISCORD-SERVER-SICHERHEIT (ANTI-RAID, ALT-ACCOUNT, ANTI-SCAM, ANTI-NUKE, LOCKDOWN & KLICK-VERIFIZIERUNG) ---
+raid_join_tracker = {}      # guild_id -> deque[timestamps]
+raid_alert_cooldowns = {}   # guild_id -> last_alert_ts
+antinuke_tracker = {}       # (guild_id, executor_id) -> deque[timestamps]
+antinuke_cooldowns = {}     # (guild_id, executor_id) -> last_action_ts
+
+
+async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.AuditLogAction, detail: str):
+    """Notbremse gegen gehackte Admins/Mods: erkennt Massen-Löschungen/Banns und entzieht Rollen."""
+    if not guild:
+        return
+    sec = get_guild_security_config(guild.id)
+    if not sec.get("antinuke_enabled"):
+        return
+    if not guild.me or not guild.me.guild_permissions.view_audit_log:
+        return
+
+    await asyncio.sleep(0.6)
+    executor = None
+    try:
+        now_utc = datetime.now(timezone.utc)
+        async for entry in guild.audit_logs(limit=4, action=audit_action):
+            if entry.created_at and (now_utc - entry.created_at).total_seconds() <= 15:
+                executor = entry.user
+                break
+    except Exception:
+        return
+
+    if not executor or (bot.user and executor.id == bot.user.id) or executor.id == guild.owner_id:
+        return
+
+    now_m = time.monotonic()
+    win_sec = max(10, min(120, parse_int(sec.get("antinuke_window_sec", 30)) or 30))
+    threshold = max(3, min(15, parse_int(sec.get("antinuke_threshold", 4)) or 4))
+    key = (guild.id, executor.id)
+    dq = antinuke_tracker.setdefault(key, deque())
+    dq.append(now_m)
+    while dq and (now_m - dq[0]) > win_sec:
+        dq.popleft()
+
+    if len(dq) < threshold:
+        return
+    if (now_m - antinuke_cooldowns.get(key, 0.0)) < 60:
+        return
+    antinuke_cooldowns[key] = now_m
+
+    member = guild.get_member(executor.id)
+    if member is None:
+        try:
+            member = await guild.fetch_member(executor.id)
+        except Exception:
+            member = None
+
+    action = sec.get("antinuke_action", "quarantine")
+    action_note = "Nur Alarm im Server-Log"
+    if member and guild.me:
+        if action == "quarantine":
+            removable = [r for r in member.roles if not r.is_default() and not r.managed and r < guild.me.top_role]
+            if removable:
+                try:
+                    await member.remove_roles(*removable, reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)")
+                    action_note = f"🔒 Quarantäne: {len(removable)} Rolle(n) sofort entzogen!"
+                except Exception:
+                    action_note = "⚠️ Rollenentzug fehlgeschlagen (Bot-Rolle steht evtl. zu niedrig!)"
+            else:
+                action_note = "⚠️ Keine entziehbaren Rollen gefunden (Bot-Rolle muss höher stehen!)"
+        elif action == "kick":
+            try:
+                await member.kick(reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)")
+                action_note = "👢 Account automatisch gekickt!"
+            except Exception:
+                action_note = "⚠️ Kick fehlgeschlagen (Rollen-Hierarchie prüfen)"
+        elif action == "ban":
+            try:
+                await member.ban(reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)", delete_message_seconds=0)
+                action_note = "🔨 Account automatisch gebannt!"
+            except Exception:
+                action_note = "⚠️ Bann fehlgeschlagen (Rollen-Hierarchie prüfen)"
+
+    emb = discord.Embed(
+        title="☢️ ANTI-NUKE ALARM!",
+        description=(
+            f"**Verdächtige Massen-Löschung / Bann-Welle erkannt!**\n"
+            f"**Auslöser:** {executor.mention} (`{executor.id}`)\n"
+            f"**Anzahl:** {len(dq)} kritische Aktionen in {win_sec} Sek.\n"
+            f"**Letzte Aktion:** {detail}\n"
+            f"**Notbremse:** {action_note}"
+        ),
+        color=0xED4245,
+    )
+    asyncio.create_task(_send_audit_log_embed(guild, emb))
+    if guild.owner:
+        try:
+            await guild.owner.send(embed=emb)
+        except Exception:
+            pass
+
+
+async def execute_guild_lockdown(guild: discord.Guild, lock: bool, reason: str = "", actor_name: str = "Admin"):
+    """Sperrt (lock=True) oder entsperrt (lock=False) alle Textkanäle für @everyone (neustart-fest gespeichert)."""
+    states = server_data_cache.setdefault("lockdown_states", {})
+    gid_str = str(guild.id)
+    everyone = guild.default_role
+    affected = 0
+
+    if lock:
+        saved = dict(states.get(gid_str) or {})
+        for ch in guild.text_channels:
+            ow = ch.overwrites_for(everyone)
+            # Bereits explizit gesperrte Kanäle (z. B. Ankündigungen) unverändert lassen
+            if ow.send_messages is False and str(ch.id) not in saved:
+                continue
+            if str(ch.id) not in saved:
+                saved[str(ch.id)] = "true" if ow.send_messages is True else "none"
+            ow.send_messages = False
+            try:
+                await ch.set_permissions(everyone, overwrite=ow, reason=f"Notfall-Lockdown durch {actor_name}: {reason or 'Schutz'}")
+                affected += 1
+            except (discord.Forbidden, discord.HTTPException):
+                pass
+        states[gid_str] = saved
+        save_server_data()
+        emb = discord.Embed(
+            title="🔒 SERVER-LOCKDOWN AKTIVIERT",
+            description=f"**{affected} Textkanäle** wurden für `@everyone` gesperrt.\n**Grund:** {reason or 'Notfall-Schutz'}\n**Ausgelöst von:** {actor_name}",
+            color=0xED4245,
+        )
+        asyncio.create_task(_send_audit_log_embed(guild, emb))
+        return affected
+
+    saved = states.pop(gid_str, None)
+    if not isinstance(saved, dict) or not saved:
+        return 0
+    for cid_str, prev_val in saved.items():
+        ch = guild.get_channel(parse_int(cid_str))
+        if not isinstance(ch, discord.TextChannel):
+            continue
+        ow = ch.overwrites_for(everyone)
+        ow.send_messages = True if prev_val == "true" else None
+        try:
+            await ch.set_permissions(everyone, overwrite=ow, reason=f"Lockdown aufgehoben durch {actor_name}")
+            affected += 1
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+    save_server_data()
+    emb = discord.Embed(
+        title="🔓 SERVER-LOCKDOWN AUFGEHOBEN",
+        description=f"**{affected} Textkanäle** wurden wieder freigegeben.\n**Aufgehoben von:** {actor_name}",
+        color=0x23A55A,
+    )
+    asyncio.create_task(_send_audit_log_embed(guild, emb))
+    return affected
+
+
+@bot.tree.command(name="lockdown", description="Notfall-Schutz: Sperrt sofort alle Textkanäle für @everyone")
+@app_commands.describe(grund="Optionaler Grund für den Lockdown")
+async def slash_lockdown(interaction: discord.Interaction, grund: str = "Notfall-Schutz"):
+    guild = interaction.guild
+    if not guild or not isinstance(interaction.user, discord.Member):
+        await interaction.response.send_message("❌ Nur auf einem Server nutzbar.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
+        await interaction.response.send_message("❌ Nur Admins dürfen `/lockdown` ausführen.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    count = await execute_guild_lockdown(guild, lock=True, reason=grund, actor_name=interaction.user.display_name)
+    await interaction.followup.send(
+        f"🔒 **Notfall-Lockdown aktiv!** {count} Textkanäle wurden gesperrt. Nutze `/unlockdown`, um sie wieder freizugeben.",
+        ephemeral=True,
+    )
+
+
+@bot.tree.command(name="unlockdown", description="Hebt den Notfall-Lockdown wieder auf und gibt alle Kanäle frei")
+async def slash_unlockdown(interaction: discord.Interaction):
+    guild = interaction.guild
+    if not guild or not isinstance(interaction.user, discord.Member):
+        await interaction.response.send_message("❌ Nur auf einem Server nutzbar.", ephemeral=True)
+        return
+    if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
+        await interaction.response.send_message("❌ Nur Admins dürfen `/unlockdown` ausführen.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
+    count = await execute_guild_lockdown(guild, lock=False, actor_name=interaction.user.display_name)
+    if count == 0:
+        await interaction.followup.send("ℹ️ Es war aktuell kein gespeicherter Lockdown aktiv.", ephemeral=True)
+    else:
+        await interaction.followup.send(f"🔓 **Lockdown aufgehoben!** {count} Textkanäle wurden wieder freigegeben.", ephemeral=True)
+
+
+async def handle_security_lockdown_api(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+    action = str(data.get("action") or "lock").strip().lower()
+    reason = str(data.get("reason") or "Dashboard Notfall-Lockdown").strip()[:200]
+    if action not in ("lock", "unlock"):
+        return json_response({"error": "Ungültige Aktion (lock/unlock)."}, status=400)
+    count = await execute_guild_lockdown(guild, lock=(action == "lock"), reason=reason, actor_name="Dashboard-Admin")
+    return json_response({"success": True, "action": action, "affected_channels": count})
+
+SCAM_DOMAIN_PATTERNS = (
+    r"\bdlscord[\w.-]*\.[a-z]{2,}",
+    r"\bdiscorcl[\w.-]*\.[a-z]{2,}",
+    r"\bdiscrod[\w.-]*\.[a-z]{2,}",
+    r"\bdisc0rd[\w.-]*\.[a-z]{2,}",
+    r"\bdiscord-?nitro[\w.-]*\.[a-z]{2,}",
+    r"\bdiscord-?gift[\w.-]*\.[a-z]{2,}",
+    r"\bnitro-?gift[\w.-]*\.[a-z]{2,}",
+    r"\bsteamcornmunity[\w.-]*\.[a-z]{2,}",
+    r"\bsteamcommunlty[\w.-]*\.[a-z]{2,}",
+    r"\bsteampowerd[\w.-]*\.[a-z]{2,}",
+    r"\bsteancommunity[\w.-]*\.[a-z]{2,}",
+    r"\bsteamcommunity-[\w.-]*\.[a-z]{2,}",
+    r"\bfree-?nitro[\w.-]*\.[a-z]{2,}",
+)
+SCAM_DOMAIN_RE = re.compile("|".join(SCAM_DOMAIN_PATTERNS), re.IGNORECASE)
+SCAM_PHRASE_RE = re.compile(
+    r"(free\s+discord\s+nitro|claim\s+your\s+free\s+nitro|steam\s+gift\s+card|50\$\s+steam|free\s+nitro\s+for\s+everyone)",
+    re.IGNORECASE,
+)
+
+
+def get_guild_security_config(guild_id):
+    g_cfg = get_guild_config(guild_id)
+    defaults = default_guild_config()["security"]
+    raw = g_cfg.get("security")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    return merged
+
+
+def detect_scam_message(text: str) -> str:
+    """Erkennt bekannte Discord-Nitro-/Steam-Phishing-Links & kompromittierte @everyone-Scam-Spams."""
+    if not text:
+        return ""
+    if SCAM_DOMAIN_RE.search(text):
+        return "Verdächtige Phishing-/Scam-Domain (Discord/Steam-Fake)"
+    has_url = bool(LINK_PATTERN.search(text))
+    if has_url and SCAM_PHRASE_RE.search(text):
+        return "Verdächtiger Free-Nitro-/Gift-Scam-Link"
+    if has_url and ("@everyone" in text.lower() or "@here" in text.lower()):
+        return "Verdächtiger @everyone-Link-Spam"
+    return ""
+
+
+class PersistentVerifyView(discord.ui.View):
+    def __init__(self, button_label: str = "Regeln akzeptieren & verifizieren"):
+        super().__init__(timeout=None)
+        clean_lbl = str(button_label or "Regeln akzeptieren & verifizieren").strip()[:75]
+        self.add_item(
+            discord.ui.Button(
+                label=clean_lbl,
+                emoji="✅",
+                style=discord.ButtonStyle.success,
+                custom_id="persistent_server_verify",
+            )
+        )
+
+
+async def handle_verify_button_interaction(interaction: discord.Interaction):
+    guild = interaction.guild
+    member = interaction.user
+    if not guild or not isinstance(member, discord.Member):
+        await interaction.response.send_message("❌ Verifizierung funktioniert nur auf einem Server.", ephemeral=True)
+        return
+    sec = get_guild_security_config(guild.id)
+    role_id = parse_int(sec.get("verify_role_id"))
+    if not role_id:
+        await interaction.response.send_message("⚠️ Es wurde noch keine Verifizierungs-Rolle im Dashboard eingestellt.", ephemeral=True)
+        return
+    role = guild.get_role(role_id)
+    if not role:
+        await interaction.response.send_message("⚠️ Die konfigurierte Verifizierungs-Rolle wurde nicht gefunden.", ephemeral=True)
+        return
+    if role in member.roles:
+        await interaction.response.send_message(f"✅ Du bist bereits verifiziert ({role.mention})!", ephemeral=True)
+        return
+    try:
+        await member.add_roles(role, reason="Server-Verifizierung per Klick-Button")
+        await interaction.response.send_message(
+            f"✅ Erfolgreich verifiziert! Du hast die Rolle {role.mention} erhalten und hast jetzt vollen Zugriff.",
+            ephemeral=True,
+        )
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            "❌ Dem Bot fehlen Rechte, um diese Rolle zu vergeben (Bot-Rolle muss über der Verifizierungs-Rolle stehen!).",
+            ephemeral=True,
+        )
+    except Exception:
+        await interaction.response.send_message("❌ Verifizierung fehlgeschlagen – bitte kontaktiere einen Admin.", ephemeral=True)
+
+
+async def handle_save_security(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cur = get_guild_security_config(guild.id)
+    antiraid_action = str(data.get("antiraid_action", cur.get("antiraid_action", "kick")) or "kick").strip().lower()
+    if antiraid_action not in ("log", "kick", "ban", "timeout"):
+        antiraid_action = "kick"
+    alt_action = str(data.get("alt_action", cur.get("alt_action", "log")) or "log").strip().lower()
+    if alt_action not in ("log", "kick", "role"):
+        alt_action = "log"
+    antiscam_action = str(data.get("antiscam_action", cur.get("antiscam_action", "timeout")) or "timeout").strip().lower()
+    if antiscam_action not in ("delete", "timeout", "kick"):
+        antiscam_action = "timeout"
+    antinuke_action = str(data.get("antinuke_action", cur.get("antinuke_action", "quarantine")) or "quarantine").strip().lower()
+    if antinuke_action not in ("quarantine", "kick", "ban", "log"):
+        antinuke_action = "quarantine"
+
+    verify_ch_id = str(data.get("verify_channel_id", cur.get("verify_channel_id", "")) or "").strip()
+    if verify_ch_id:
+        cid = parse_int(verify_ch_id)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Verifizierungs-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    verify_role_id = str(data.get("verify_role_id", cur.get("verify_role_id", "")) or "").strip()
+    if verify_role_id:
+        rid = parse_int(verify_role_id)
+        if not rid or not guild.get_role(rid):
+            return json_response({"error": "Verifizierungs-Rolle gehört nicht zu diesem Server."}, status=400)
+
+    alt_role_id = str(data.get("alt_role_id", cur.get("alt_role_id", "")) or "").strip()
+    if alt_role_id:
+        rid = parse_int(alt_role_id)
+        if not rid or not guild.get_role(rid):
+            return json_response({"error": "Quarantäne-Rolle gehört nicht zu diesem Server."}, status=400)
+
+    sec_cfg = {
+        "antiraid_enabled": bool(data.get("antiraid_enabled", cur.get("antiraid_enabled", False))),
+        "antiraid_max_joins": max(3, min(30, parse_int(data.get("antiraid_max_joins", cur.get("antiraid_max_joins", 6))) or 6)),
+        "antiraid_window_sec": max(5, min(120, parse_int(data.get("antiraid_window_sec", cur.get("antiraid_window_sec", 10))) or 10)),
+        "antiraid_action": antiraid_action,
+        "alt_enabled": bool(data.get("alt_enabled", cur.get("alt_enabled", False))),
+        "alt_min_days": max(1, min(365, parse_int(data.get("alt_min_days", cur.get("alt_min_days", 7))) or 7)),
+        "alt_action": alt_action,
+        "alt_role_id": alt_role_id,
+        "antiscam_enabled": bool(data.get("antiscam_enabled", cur.get("antiscam_enabled", False))),
+        "antiscam_action": antiscam_action,
+        "antiscam_timeout_minutes": max(1, min(1440, parse_int(data.get("antiscam_timeout_minutes", cur.get("antiscam_timeout_minutes", 60))) or 60)),
+        "antinuke_enabled": bool(data.get("antinuke_enabled", cur.get("antinuke_enabled", False))),
+        "antinuke_threshold": max(3, min(15, parse_int(data.get("antinuke_threshold", cur.get("antinuke_threshold", 4))) or 4)),
+        "antinuke_window_sec": max(10, min(120, parse_int(data.get("antinuke_window_sec", cur.get("antinuke_window_sec", 30))) or 30)),
+        "antinuke_action": antinuke_action,
+        "verify_enabled": bool(data.get("verify_enabled", cur.get("verify_enabled", False))),
+        "verify_channel_id": verify_ch_id,
+        "verify_role_id": verify_role_id,
+        "verify_title": str(data.get("verify_title", cur.get("verify_title", "✅ Server-Verifizierung")) or "✅ Server-Verifizierung").strip()[:200],
+        "verify_desc": str(
+            data.get(
+                "verify_desc",
+                cur.get("verify_desc", "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten."),
+            )
+            or "Willkommen auf dem Server! Klicke unten auf den Button, um dich zu verifizieren."
+        ).strip()[:1800],
+        "verify_button_label": str(data.get("verify_button_label", cur.get("verify_button_label", "Regeln akzeptieren & verifizieren")) or "Regeln akzeptieren & verifizieren").strip()[:75],
+        "verify_color": color_to_hex(data.get("verify_color", cur.get("verify_color", "#23A55A")), default="#23A55A"),
+    }
+
+    if not await save_guild_section(guild.id, "security", sec_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+
+    active_parts = []
+    if sec_cfg["antiraid_enabled"]:
+        active_parts.append(f"Anti-Raid ({sec_cfg['antiraid_max_joins']} Joins/{sec_cfg['antiraid_window_sec']}s → {sec_cfg['antiraid_action']})")
+    if sec_cfg["alt_enabled"]:
+        active_parts.append(f"Alt-Account (< {sec_cfg['alt_min_days']} Tage → {sec_cfg['alt_action']})")
+    if sec_cfg["antiscam_enabled"]:
+        active_parts.append(f"Anti-Scam ({sec_cfg['antiscam_action']})")
+    if sec_cfg["antinuke_enabled"]:
+        active_parts.append(f"Anti-Nuke ({sec_cfg['antinuke_threshold']} Aktionen/{sec_cfg['antinuke_window_sec']}s → {sec_cfg['antinuke_action']})")
+    if sec_cfg["verify_enabled"]:
+        active_parts.append("Klick-Verifizierung")
+    asyncio.create_task(
+        _log_dashboard_change(
+            request,
+            guild,
+            "Server-Sicherheit",
+            "Aktive Schutzmodule: " + (", ".join(active_parts) if active_parts else "Alle deaktiviert"),
+        )
+    )
+    return json_response({"success": True, "security": sec_cfg})
+
+
+async def handle_post_verify_panel(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    ch_id = parse_int(data.get("verify_channel_id"))
+    role_id = parse_int(data.get("verify_role_id"))
+    if not ch_id:
+        return json_response({"error": "Bitte wähle zuerst einen Verifizierungs-Kanal aus."}, status=400)
+    if not role_id or not guild.get_role(role_id):
+        return json_response({"error": "Bitte wähle zuerst eine gültige Verifizierungs-Rolle aus."}, status=400)
+
+    ch = await fetch_guild_text_channel(guild, ch_id)
+    if not ch:
+        return json_response({"error": "Verifizierungs-Kanal nicht gefunden."}, status=404)
+
+    cur = get_guild_security_config(guild.id)
+    cur["verify_enabled"] = True
+    cur["verify_channel_id"] = str(ch_id)
+    cur["verify_role_id"] = str(role_id)
+    cur["verify_title"] = str(data.get("verify_title") or cur.get("verify_title") or "✅ Server-Verifizierung").strip()[:200]
+    cur["verify_desc"] = str(data.get("verify_desc") or cur.get("verify_desc") or "Klicke unten auf den Button, um dich zu verifizieren.").strip()[:1800]
+    cur["verify_button_label"] = str(data.get("verify_button_label") or cur.get("verify_button_label") or "Regeln akzeptieren & verifizieren").strip()[:75]
+    cur["verify_color"] = color_to_hex(data.get("verify_color", cur.get("verify_color", "#23A55A")), default="#23A55A")
+
+    if not await save_guild_section(guild.id, "security", cur):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+
+    try:
+        emb = discord.Embed(
+            title=cur["verify_title"],
+            description=cur["verify_desc"],
+            color=parse_color(cur["verify_color"], default=0x23A55A),
+        )
+        emb.set_footer(text=f"{guild.name} • Server-Verifizierung")
+        await ch.send(embed=emb, view=PersistentVerifyView(cur["verify_button_label"]))
+        asyncio.create_task(_log_dashboard_change(request, guild, "Verifizierungs-Panel", f"Panel in #{ch.name} gepostet."))
+        return json_response({"success": True})
+    except discord.Forbidden:
+        return json_response({"error": f"Dem Bot fehlen Berechtigungen in #{ch.name}."}, status=403)
+    except Exception as e:
+        return safe_internal_error("post_verify_panel", e)
 
 
 async def _fetch_recent_audit_entry(guild: discord.Guild, action, target_id=None, max_age_sec: float = 12.0):
@@ -10833,7 +11554,12 @@ async def handle_obs_alertbox_page(request):
     if not gid:
         return web.Response(text="Ungültige oder abgelaufene OBS Widget-URL.", status=404, content_type="text/plain", charset="utf-8")
     page = OBS_ALERTBOX_HTML.replace("__TOKEN_JSON__", safe_json_for_script(token))
-    return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
+    return web.Response(
+        text=page,
+        content_type="text/html",
+        charset="utf-8",
+        headers={"Cache-Control": "no-cache", "Content-Security-Policy": OBS_OVERLAY_CSP},
+    )
 
 
 async def handle_obs_alertbox_ws(request):
@@ -12163,7 +12889,12 @@ async def handle_obs_chatbox_page(request):
         .replace("__TOKEN_JSON__", safe_json_for_script(token))
         .replace("__INIT_CFG_JSON__", safe_json_for_script(init_cfg))
     )
-    return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
+    return web.Response(
+        text=page,
+        content_type="text/html",
+        charset="utf-8",
+        headers={"Cache-Control": "no-cache", "Content-Security-Policy": OBS_OVERLAY_CSP},
+    )
 
 
 async def handle_obs_chatbox_ws(request):
@@ -12671,10 +13402,12 @@ async def handle_save_audit_log(request):
         "log_message_delete": bool(data.get("log_message_delete", True)),
         "log_message_edit": bool(data.get("log_message_edit", False)),
         "log_timeouts": bool(data.get("log_timeouts", True)),
+        "log_dashboard_changes": bool(data.get("log_dashboard_changes", True)),
         "ignore_bots": bool(data.get("ignore_bots", True)),
     }
     if not await save_guild_section(guild.id, "audit_log", al_cfg):
         return json_response({"error": "Fehler beim Speichern."}, status=500)
+    asyncio.create_task(_log_dashboard_change(request, guild, "Server-Log", "Server-Log-Einstellungen wurden aktualisiert."))
     return json_response({"success": True, "audit_log": al_cfg})
 
 
@@ -12974,7 +13707,7 @@ async def handle_post_free_games_now(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
-        return json_response({"error": str(e)}, status=500)
+        return safe_internal_error("api_handler", e)
 
 
 async def start_api_server():
@@ -13052,6 +13785,12 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/audit-log/save", handle_save_audit_log)
     app.router.add_route("POST", "/api/audit-log/test", handle_test_audit_log)
     app.router.add_route("OPTIONS", "/api/audit-log/test", handle_test_audit_log)
+    app.router.add_route("POST", "/api/security/save", handle_save_security)
+    app.router.add_route("OPTIONS", "/api/security/save", handle_save_security)
+    app.router.add_route("POST", "/api/security/post-verify", handle_post_verify_panel)
+    app.router.add_route("OPTIONS", "/api/security/post-verify", handle_post_verify_panel)
+    app.router.add_route("POST", "/api/security/lockdown", handle_security_lockdown_api)
+    app.router.add_route("OPTIONS", "/api/security/lockdown", handle_security_lockdown_api)
     app.router.add_route("POST", "/api/join-leave/save", handle_save_join_leave)
     app.router.add_route("OPTIONS", "/api/join-leave/save", handle_save_join_leave)
     app.router.add_route("POST", "/api/join-leave/test", handle_test_join_leave)
@@ -13307,6 +14046,8 @@ async def on_interaction(interaction: discord.Interaction):
         custom_id = interaction.data.get("custom_id", "")
         if isinstance(custom_id, str) and custom_id.startswith("close_"):
             await close_ticket_channel(interaction)
+        elif custom_id == "persistent_server_verify":
+            await handle_verify_button_interaction(interaction)
         elif isinstance(custom_id, str) and custom_id.startswith("persistent_ticket_cat:"):
             btn_id = custom_id.split(":", 1)[1].strip()
             matched_btn = None
@@ -13364,6 +14105,51 @@ async def on_message(message):
                     },
                 )
             )
+
+    # 1b) Anti-Scam & Phishing-Link-Schutz (Mods/Admins ausgenommen)
+    sec_cfg = get_guild_security_config(message.guild.id)
+    if sec_cfg.get("antiscam_enabled") and message.content:
+        perms = getattr(message.author, "guild_permissions", None)
+        is_mod = bool(perms and (perms.administrator or perms.manage_messages))
+        if not is_mod:
+            scam_reason = detect_scam_message(message.content)
+            if scam_reason:
+                action_taken = "Nachricht gelöscht"
+                try:
+                    await message.delete()
+                except Exception:
+                    pass
+                scam_action = sec_cfg.get("antiscam_action", "timeout")
+                if scam_action == "timeout":
+                    mins = max(1, min(1440, parse_int(sec_cfg.get("antiscam_timeout_minutes", 60)) or 60))
+                    try:
+                        await message.author.timeout(timedelta(minutes=mins), reason=f"Anti-Scam: {scam_reason}")
+                        action_taken = f"Nachricht gelöscht + {mins} Min. Timeout"
+                    except Exception:
+                        pass
+                elif scam_action == "kick":
+                    try:
+                        await message.author.kick(reason=f"Anti-Scam: {scam_reason}")
+                        action_taken = "Nachricht gelöscht + Gekickt"
+                    except Exception:
+                        pass
+                try:
+                    warn_m = await message.channel.send(
+                        f"🎣 **Anti-Scam:** Verdächtiger Link von {message.author.mention} wurde entfernt ({action_taken})."
+                    )
+                    asyncio.create_task(delete_after_delay(warn_m, 10))
+                except Exception:
+                    pass
+                scam_emb = discord.Embed(
+                    title="🎣 Anti-Scam & Phishing-Schutz ausgelöst",
+                    description=f"**Grund:** {scam_reason}\n**Aktion:** {action_taken}",
+                    color=0xED4245,
+                )
+                scam_emb.add_field(name="👤 Nutzer", value=f"{message.author.mention} (`{message.author.id}`)", inline=True)
+                scam_emb.add_field(name="💬 Kanal", value=message.channel.mention, inline=True)
+                scam_emb.add_field(name="📝 Nachricht (gekürzt)", value=f"```{message.content[:350]}```", inline=False)
+                asyncio.create_task(_send_audit_log_embed(message.guild, scam_emb))
+                return
 
     # 1) Honeypot-Spamschutz (Admins ausgenommen, damit Einrichtung sicher bleibt)
     hp_cfg = g_cfg.get("honeypot", {})
@@ -13743,6 +14529,91 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
 @bot.event
 async def on_member_join(member):
     g_cfg = get_guild_config(member.guild.id)
+    sec_cfg = get_guild_security_config(member.guild.id)
+
+    # 0a) 🚨 Anti-Raid-Schutz (erkennt Massen-Joins in kurzem Zeitfenster)
+    if sec_cfg.get("antiraid_enabled") and not member.bot:
+        now_ts = time.monotonic()
+        win_sec = max(5, min(120, parse_int(sec_cfg.get("antiraid_window_sec", 10)) or 10))
+        max_joins = max(3, min(30, parse_int(sec_cfg.get("antiraid_max_joins", 6)) or 6))
+        dq = raid_join_tracker.setdefault(member.guild.id, deque())
+        dq.append(now_ts)
+        while dq and (now_ts - dq[0]) > win_sec:
+            dq.popleft()
+        if len(dq) >= max_joins:
+            raid_action = sec_cfg.get("antiraid_action", "kick")
+            action_note = "Nur protokolliert"
+            if raid_action == "kick":
+                try:
+                    await member.kick(reason=f"Anti-Raid-Schutz ({len(dq)} Joins in {win_sec}s)")
+                    action_note = "Automatisch gekickt"
+                except Exception:
+                    action_note = "Kick fehlgeschlagen (fehlende Rechte)"
+            elif raid_action == "ban":
+                try:
+                    await member.ban(reason=f"Anti-Raid-Schutz ({len(dq)} Joins in {win_sec}s)", delete_message_seconds=0)
+                    action_note = "Automatisch gebannt"
+                except Exception:
+                    action_note = "Bann fehlgeschlagen (fehlende Rechte)"
+            elif raid_action == "timeout":
+                try:
+                    await member.timeout(timedelta(minutes=30), reason=f"Anti-Raid-Schutz ({len(dq)} Joins in {win_sec}s)")
+                    action_note = "30 Min. Timeout"
+                except Exception:
+                    action_note = "Timeout fehlgeschlagen"
+
+            if (now_ts - raid_alert_cooldowns.get(member.guild.id, 0)) >= 30:
+                raid_alert_cooldowns[member.guild.id] = now_ts
+                raid_emb = discord.Embed(
+                    title="🚨 ANTI-RAID ALARM!",
+                    description=f"**{len(dq)} Beitritte innerhalb von {win_sec} Sekunden** erkannt!\n**Aktion:** {action_note}",
+                    color=0xED4245,
+                )
+                raid_emb.add_field(name="👤 Zuletzt beigetreten", value=f"{member.mention} (`{member.id}`)", inline=True)
+                asyncio.create_task(_send_audit_log_embed(member.guild, raid_emb))
+            if raid_action in ("kick", "ban"):
+                return
+
+    # 0b) 👶 Alt-Account-Schutz (Mindest-Account-Alter in Tagen)
+    if sec_cfg.get("alt_enabled") and not member.bot and member.created_at:
+        min_days = max(1, min(365, parse_int(sec_cfg.get("alt_min_days", 7)) or 7))
+        age_days = max(0, (datetime.now(timezone.utc) - member.created_at).days)
+        if age_days < min_days:
+            alt_action = sec_cfg.get("alt_action", "log")
+            alt_note = f"Account ist erst {age_days} Tag(e) alt (Minimum: {min_days} Tage)"
+            if alt_action == "kick":
+                try:
+                    await member.send(
+                        f"⚠️ Dein Account auf **{member.guild.name}** wurde vom Alt-Account-Schutz abgelehnt "
+                        f"(Mindestalter: {min_days} Tage)."
+                    )
+                except Exception:
+                    pass
+                try:
+                    await member.kick(reason=f"Alt-Account-Schutz ({age_days} < {min_days} Tage)")
+                    alt_note += " → Automatisch gekickt"
+                except Exception:
+                    alt_note += " → Kick fehlgeschlagen"
+            elif alt_action == "role":
+                q_rid = parse_int(sec_cfg.get("alt_role_id"))
+                q_role = member.guild.get_role(q_rid) if q_rid else None
+                if q_role:
+                    try:
+                        await member.add_roles(q_role, reason=f"Alt-Account-Schutz ({age_days} < {min_days} Tage)")
+                        alt_note += f" → Quarantäne-Rolle {q_role.mention} vergeben"
+                    except Exception:
+                        alt_note += " → Rollenvergabe fehlgeschlagen"
+            alt_emb = discord.Embed(
+                title="👶 Alt-Account erkannt",
+                description=alt_note,
+                color=0xF0B232,
+            )
+            alt_emb.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member.id}`)", inline=True)
+            alt_emb.add_field(name="📅 Erstellt am", value=f"<t:{int(member.created_at.timestamp())}:R>", inline=True)
+            asyncio.create_task(_send_audit_log_embed(member.guild, alt_emb))
+            if alt_action == "kick":
+                return
+
     w_cfg = g_cfg.get("welcome", {}) if isinstance(g_cfg.get("welcome"), dict) else {}
 
     channel_id = w_cfg.get("channel_id")
@@ -13835,6 +14706,23 @@ async def on_presence_update(before, after):
 @bot.event
 async def on_member_ban(guild, user):
     asyncio.create_task(_log_ban_event(guild, user, unbanned=False))
+    asyncio.create_task(_record_antinuke_event(guild, discord.AuditLogAction.ban, f"Nutzer {user} gebannt"))
+
+
+@bot.event
+async def on_guild_channel_delete(channel):
+    if getattr(channel, "guild", None):
+        asyncio.create_task(
+            _record_antinuke_event(channel.guild, discord.AuditLogAction.channel_delete, f"Kanal #{channel.name} gelöscht")
+        )
+
+
+@bot.event
+async def on_guild_role_delete(role):
+    if getattr(role, "guild", None):
+        asyncio.create_task(
+            _record_antinuke_event(role.guild, discord.AuditLogAction.role_delete, f"Rolle @{role.name} gelöscht")
+        )
 
 
 @bot.event

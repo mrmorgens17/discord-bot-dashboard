@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.31.0">
+  <meta name="dashboard-version" content="2.33.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1287,6 +1287,11 @@
             <i class="fa-solid fa-clipboard-list platform-icon"></i>
             <span class="social-nav-label">Server-Log &amp; Join/Leave</span>
           </li>
+          <li class="social-nav-item" id="btn-tab-security" onclick="switchTab('security')">
+            <span class="status-dot" id="dot-security"></span>
+            <i class="fa-solid fa-lock platform-icon" style="color: #4ade80;"></i>
+            <span class="social-nav-label">Server-Sicherheit</span>
+          </li>
           <li class="social-nav-item" id="btn-tab-suggestions" onclick="switchTab('suggestions')">
             <span class="status-dot" id="dot-suggestions"></span>
             <i class="fa-solid fa-lightbulb platform-icon"></i>
@@ -1662,7 +1667,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.31.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.33.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -3459,6 +3464,14 @@
 
           <div class="toggle-row">
             <div>
+              <strong>⚙️ Dashboard-Änderungen protokollieren (Admin-Audit)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Zeigt im Server-Log an, welcher Admin gerade Einstellungen im Dashboard geändert hat.</div>
+            </div>
+            <input type="checkbox" id="auditLogDashboardChanges" checked>
+          </div>
+
+          <div class="toggle-row">
+            <div>
               <strong>🤖 Bot-Nachrichten ignorieren</strong>
               <div style="font-size: 0.82rem; color: var(--text-muted);">Verhindert Spam durch gelöschte/bearbeitete Nachrichten anderer Bots.</div>
             </div>
@@ -3473,6 +3486,269 @@
               🧪 Test-Log senden
             </button>
             <span id="auditLogSaveStatus" style="font-size: 0.9rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SERVER-SICHERHEIT TAB (ANTI-NUKE, LOCKDOWN, ANTI-RAID, ALT-ACCOUNT, ANTI-SCAM & KLICK-VERIFIZIERUNG) -->
+      <div id="tab-security" class="tab-pane" style="display: none;">
+        <!-- 0. NOTFALL-LOCKDOWN & ANTI-NUKE -->
+        <div class="dashboard-grid" style="margin-bottom: 18px;">
+          <div class="card" style="border-color: rgba(237,66,69,0.45);">
+            <div class="card-title">
+              <span><i class="fa-solid fa-radiation" style="color: #ed4245;"></i> ☢️ Anti-Nuke-Schutz (Notbremse gegen gehackte Admins)</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
+              Erkennt automatisch, wenn ein Account plötzlich in kurzer Zeit viele <strong>Kanäle/Rollen löscht</strong> oder <strong>Mitglieder bannt</strong> → entzieht ihm sofort seine Rollen und alarmiert dich per DM &amp; Server-Log!
+            </p>
+            <div class="toggle-row">
+              <div>
+                <strong>☢️ Anti-Nuke aktivieren</strong>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Server-Owner &amp; Bot selbst sind immer ausgenommen. Bot-Rolle möglichst weit oben platzieren!</div>
+              </div>
+              <input type="checkbox" id="secAntiNukeEnabled">
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Ab Aktionen</label>
+                <input type="number" id="secAntiNukeThreshold" min="3" max="15" value="4">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>In Sekunden</label>
+                <input type="number" id="secAntiNukeWindow" min="10" max="120" value="30">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Notbremse</label>
+                <select id="secAntiNukeAction">
+                  <option value="quarantine" selected>🔒 Alle Rollen entziehen</option>
+                  <option value="kick">👢 Kicken</option>
+                  <option value="ban">🔨 Bannen</option>
+                  <option value="log">📋 Nur Alarm</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="border-color: rgba(240,178,50,0.4);">
+            <div class="card-title">
+              <span><i class="fa-solid fa-lock" style="color: #fbbf24;"></i> 🔒 Notfall-Lockdown (Alle Kanäle sofort sperren)</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
+              Bei einem schweren Angriff sperrt 1 Klick (oder <code>/lockdown</code> in Discord) sofort <strong>alle Textkanäle</strong> für <code>@everyone</code>. Mit <strong>Aufheben</strong> (oder <code>/unlockdown</code>) wird exakt der alte Zustand wiederhergestellt!
+            </p>
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label>Optionaler Grund</label>
+              <input type="text" id="secLockdownReason" placeholder="z. B. Raid-Abwehr / Wartung">
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-danger" style="flex: 1; min-width: 170px;" onclick="triggerServerLockdown('lock')">
+                <i class="fa-solid fa-lock"></i> Notfall-Lockdown aktivieren
+              </button>
+              <button type="button" class="btn" style="background: #23A55A; color: #fff; flex: 1; min-width: 170px;" onclick="triggerServerLockdown('unlock')">
+                <i class="fa-solid fa-lock-open"></i> Lockdown aufheben
+              </button>
+            </div>
+            <div id="secLockdownStatus" style="font-size: 0.85rem; margin-top: 8px;"></div>
+          </div>
+        </div>
+
+        <!-- 1. ANTI-RAID -->
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-shield-virus" style="color: #ed4245;"></i> 🚨 Anti-Raid-Schutz (Massen-Join-Abwehr)</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Erkennt automatisch, wenn viele Accounts innerhalb weniger Sekunden gleichzeitig deinem Server beitreten, schlägt sofort im <strong>Server-Log</strong> Alarm und stoppt Raid-Accounts.
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>🚨 Anti-Raid aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Überwacht laufend die Beitritts-Geschwindigkeit neuer Accounts.</div>
+            </div>
+            <input type="checkbox" id="secAntiRaidEnabled">
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 10px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Max. Beitritte</label>
+              <input type="number" id="secAntiRaidMaxJoins" min="3" max="30" value="6">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Im Zeitfenster (Sekunden)</label>
+              <input type="number" id="secAntiRaidWindow" min="5" max="120" value="10">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Aktion bei Raid</label>
+              <select id="secAntiRaidAction">
+                <option value="kick" selected>👢 Raid-Accounts kicken</option>
+                <option value="timeout">⏳ 30 Min. Timeout</option>
+                <option value="ban">🔨 Raid-Accounts bannen</option>
+                <option value="log">📋 Nur Alarm im Server-Log</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. ALT-ACCOUNT & ANTI-SCAM -->
+        <div class="dashboard-grid" style="margin-bottom: 18px;">
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-user-clock" style="color: #f0b232;"></i> 👶 Alt-Account-Schutz</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
+              Prüft beim Beitritt, wie alt das Discord-Konto ist – schützt effektiv vor frisch erstellten Troll- &amp; Spam-Accounts.
+            </p>
+            <div class="toggle-row">
+              <div>
+                <strong>👶 Mindest-Account-Alter prüfen</strong>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Greift automatisch bei zu jungen Discord-Konten.</div>
+              </div>
+              <input type="checkbox" id="secAltEnabled">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin-top: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Mindestalter (Tage)</label>
+                <input type="number" id="secAltMinDays" min="1" max="365" value="7">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Aktion</label>
+                <select id="secAltAction">
+                  <option value="log" selected>📋 Warnung im Server-Log</option>
+                  <option value="kick">👢 Automatisch kicken</option>
+                  <option value="role">🔒 Quarantäne-Rolle geben</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-top: 10px; margin-bottom: 0;">
+              <label>Quarantäne-Rolle (nur bei Aktion „Quarantäne-Rolle“)</label>
+              <select id="secAltRoleSelect">
+                <option value="">-- Optional: Rolle auswählen --</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-fish-fins" style="color: #f87171;"></i> 🎣 Anti-Scam &amp; Phishing-Schutz</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
+              Erkennt und löscht sofort gefälschte Discord-Nitro-/Steam-Phishing-Domains (z. B. <code>dlscord</code>, <code>steamcornmunity</code>) sowie verdächtige <code>@everyone</code>-Link-Spams von gehackten Accounts.
+            </p>
+            <div class="toggle-row">
+              <div>
+                <strong>🎣 Anti-Scam aktivieren</strong>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Moderatoren &amp; Admins sind ausgenommen.</div>
+              </div>
+              <input type="checkbox" id="secAntiScamEnabled">
+            </div>
+            <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-top: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Strafe bei Scam-Link</label>
+                <select id="secAntiScamAction">
+                  <option value="timeout" selected>⏳ Löschen + Timeout</option>
+                  <option value="delete">🗑️ Nur Nachricht löschen</option>
+                  <option value="kick">👢 Löschen + Kicken</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Timeout (Minuten)</label>
+                <input type="number" id="secAntiScamTimeoutMin" min="1" max="1440" value="60">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. KLICK-VERIFIZIERUNG -->
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-circle-check" style="color: #4ade80;"></i> ✅ Klick-Verifizierung (Regel-Button)</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+              Postet ein dauerhaftes Verifizierungs-Panel mit Button in deinen Regel-/Verifizierungs-Kanal. Wer klickt, erhält automatisch deine Mitglieder-Rolle (hält fast alle Spam-Bots draußen!).
+            </p>
+
+            <div class="toggle-row">
+              <div>
+                <strong>✅ Klick-Verifizierung aktivieren</strong>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Bot-Rolle muss in den Discord-Rollen über der Verifizierungs-Rolle stehen!</div>
+              </div>
+              <input type="checkbox" id="secVerifyEnabled">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
+              <div class="form-group">
+                <label>Verifizierungs-Kanal</label>
+                <select id="secVerifyChannelSelect">
+                  <option value="">-- Textkanal auswählen --</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Mitglieder-Rolle vergeben</label>
+                <select id="secVerifyRoleSelect">
+                  <option value="">-- Rolle auswählen --</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Panel-Titel</label>
+              <input type="text" id="secVerifyTitle" value="✅ Server-Verifizierung" oninput="updateVerifyPreview()">
+            </div>
+
+            <div class="form-group">
+              <label>Panel-Text / Regeln</label>
+              <textarea id="secVerifyDesc" rows="3" oninput="updateVerifyPreview()">Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1.6fr 0.7fr; gap: 10px;">
+              <div class="form-group">
+                <label>Button-Text</label>
+                <input type="text" id="secVerifyBtnLabel" value="Regeln akzeptieren & verifizieren" oninput="updateVerifyPreview()">
+              </div>
+              <div class="form-group">
+                <label>Farbe</label>
+                <input type="color" id="secVerifyColor" value="#23A55A" style="height: 44px; padding: 2px;" oninput="updateVerifyPreview()">
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">
+                  💾 Alle Sicherheits-Einstellungen speichern
+                </button>
+                <span id="securitySaveStatus" style="font-size: 0.9rem;"></span>
+              </div>
+              <button type="button" class="btn" style="background: #23A55A; color: #fff; width: 100%;" onclick="postVerifyPanelViaBot()">
+                <i class="fa-solid fa-circle-check"></i> Verifizierungs-Panel jetzt in Discord posten
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span><i class="fa-solid fa-eye"></i> Vorschau Verifizierungs-Panel</span>
+            </div>
+            <div class="discord-chat-container">
+              <div class="chat-message">
+                <div class="bot-avatar"><i class="fa-solid fa-robot" style="color: white;"></i></div>
+                <div class="message-content">
+                  <div class="user-info">
+                    <strong>Morgens-Bot</strong>
+                    <span class="bot-tag">BOT</span>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
+                  </div>
+                  <div class="discord-embed" id="previewVerifyEmbed" style="border-left-color: #23A55A;">
+                    <div class="embed-title" id="previewVerifyTitle">✅ Server-Verifizierung</div>
+                    <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewVerifyDesc">Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</div>
+                  </div>
+                  <div style="margin-top: 10px;">
+                    <button type="button" class="btn" id="previewVerifyBtn" style="background: #23A55A; color: #fff; padding: 7px 14px; font-size: 0.86rem; pointer-events: none;">✅ Regeln akzeptieren &amp; verifizieren</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -6036,6 +6312,7 @@
     let initialFrontendSignature = null;
     let dismissedUpdateKey = null;
     let botOwnerIds = [];
+    let currentUserIsBotOwner = false;
     let connectedDiscordUserId = null;
 
     let botDefaultName = "Morgens Bot";
@@ -6056,7 +6333,7 @@
 
     function isCurrentUserBotOwner() {
       const forceAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
-      return Boolean(forceAdmin || (connectedDiscordUserId && botOwnerIds.includes(String(connectedDiscordUserId))));
+      return Boolean(forceAdmin || currentUserIsBotOwner || (connectedDiscordUserId && botOwnerIds.includes(String(connectedDiscordUserId))));
     }
 
     function updateBotOwnerVisibility() {
@@ -6614,7 +6891,7 @@
       const badge = document.getElementById('botGlobalStatusBadge');
       if (!badge) return;
       try {
-        const resp = await fetch(`${getApiBase()}/api/bot-info`, { cache: 'no-store' });
+        const resp = await apiFetch('/api/bot-info', { cache: 'no-store' });
         if (!resp.ok) throw new Error("Offline");
         const info = await resp.json();
         if (info.boot_id && initialBotBootId === null) {
@@ -6646,6 +6923,10 @@
           if (document.getElementById('botActivityType')) document.getElementById('botActivityType').value = bp.activity_type || 'listening';
           if (document.getElementById('botStatusText')) document.getElementById('botStatusText').value = bp.status_text || '/help';
           togglePresenceModeFields();
+        }
+        if (typeof info.is_owner === 'boolean') {
+          currentUserIsBotOwner = info.is_owner;
+          updateBotOwnerVisibility();
         }
         if (Array.isArray(info.owner_ids)) {
           botOwnerIds = info.owner_ids.map(String);
@@ -6728,6 +7009,13 @@
 
       setDot('dot-invites', Boolean(document.getElementById('invitesEnabled')?.checked));
       setDot('dot-warnings', Boolean(document.getElementById('warningsLogChannelSelect')?.value || (document.getElementById('warningsAutoAction')?.value && document.getElementById('warningsAutoAction')?.value !== 'none')));
+      setDot('dot-security', Boolean(
+        document.getElementById('secAntiRaidEnabled')?.checked
+        || document.getElementById('secAltEnabled')?.checked
+        || document.getElementById('secAntiScamEnabled')?.checked
+        || document.getElementById('secAntiNukeEnabled')?.checked
+        || document.getElementById('secVerifyEnabled')?.checked
+      ));
       setDot('dot-suggestions', Boolean(document.getElementById('suggestionsEnabled')?.checked));
 
       const remCount = (currentScheduledReminders || []).length;
@@ -8247,8 +8535,108 @@
         log_message_delete: Boolean(document.getElementById('auditLogMsgDelete')?.checked),
         log_message_edit: Boolean(document.getElementById('auditLogMsgEdit')?.checked),
         log_timeouts: Boolean(document.getElementById('auditLogTimeouts')?.checked),
+        log_dashboard_changes: Boolean(document.getElementById('auditLogDashboardChanges')?.checked),
         ignore_bots: Boolean(document.getElementById('auditLogIgnoreBots')?.checked)
       }, 'auditLogSaveStatus', '✅ Server-Log-Einstellungen gespeichert!');
+    }
+
+    function updateVerifyPreview() {
+      const title = document.getElementById('secVerifyTitle')?.value || "✅ Server-Verifizierung";
+      const desc = document.getElementById('secVerifyDesc')?.value || "";
+      const btnLbl = document.getElementById('secVerifyBtnLabel')?.value.trim() || "Regeln akzeptieren & verifizieren";
+      const color = document.getElementById('secVerifyColor')?.value || "#23A55A";
+      const emb = document.getElementById('previewVerifyEmbed');
+      if (emb) emb.style.borderLeftColor = color;
+      const tEl = document.getElementById('previewVerifyTitle');
+      if (tEl) tEl.innerText = title;
+      const dEl = document.getElementById('previewVerifyDesc');
+      if (dEl) dEl.innerText = desc;
+      const bEl = document.getElementById('previewVerifyBtn');
+      if (bEl) bEl.textContent = `✅ ${btnLbl}`;
+    }
+
+    function collectSecurityPayload() {
+      return {
+        antiraid_enabled: Boolean(document.getElementById('secAntiRaidEnabled')?.checked),
+        antiraid_max_joins: parseInt(document.getElementById('secAntiRaidMaxJoins')?.value, 10) || 6,
+        antiraid_window_sec: parseInt(document.getElementById('secAntiRaidWindow')?.value, 10) || 10,
+        antiraid_action: document.getElementById('secAntiRaidAction')?.value || "kick",
+        alt_enabled: Boolean(document.getElementById('secAltEnabled')?.checked),
+        alt_min_days: parseInt(document.getElementById('secAltMinDays')?.value, 10) || 7,
+        alt_action: document.getElementById('secAltAction')?.value || "log",
+        alt_role_id: document.getElementById('secAltRoleSelect')?.value || "",
+        antiscam_enabled: Boolean(document.getElementById('secAntiScamEnabled')?.checked),
+        antiscam_action: document.getElementById('secAntiScamAction')?.value || "timeout",
+        antiscam_timeout_minutes: parseInt(document.getElementById('secAntiScamTimeoutMin')?.value, 10) || 60,
+        antinuke_enabled: Boolean(document.getElementById('secAntiNukeEnabled')?.checked),
+        antinuke_threshold: parseInt(document.getElementById('secAntiNukeThreshold')?.value, 10) || 4,
+        antinuke_window_sec: parseInt(document.getElementById('secAntiNukeWindow')?.value, 10) || 30,
+        antinuke_action: document.getElementById('secAntiNukeAction')?.value || "quarantine",
+        verify_enabled: Boolean(document.getElementById('secVerifyEnabled')?.checked),
+        verify_channel_id: document.getElementById('secVerifyChannelSelect')?.value || "",
+        verify_role_id: document.getElementById('secVerifyRoleSelect')?.value || "",
+        verify_title: document.getElementById('secVerifyTitle')?.value.trim() || "✅ Server-Verifizierung",
+        verify_desc: document.getElementById('secVerifyDesc')?.value || "",
+        verify_button_label: document.getElementById('secVerifyBtnLabel')?.value.trim() || "Regeln akzeptieren & verifizieren",
+        verify_color: document.getElementById('secVerifyColor')?.value || "#23A55A"
+      };
+    }
+
+    function saveSecuritySettings() {
+      saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', '✅ Server-Sicherheit gespeichert!');
+    }
+
+    async function triggerServerLockdown(action) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('secLockdownStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
+      if (action === 'lock' && !confirm("Wirklich ALLE Textkanäle dieses Servers sofort für @everyone sperren?")) return;
+      const reason = (document.getElementById('secLockdownReason')?.value || "").trim() || "Notfall-Lockdown";
+      if (st) { st.textContent = action === 'lock' ? "Sperre alle Textkanäle..." : "Hebe Lockdown auf..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/security/lockdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, action: action, reason: reason })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Lockdown-Fehler"));
+        const data = await resp.json();
+        if (st) {
+          st.textContent = action === 'lock'
+            ? `🔒 Notfall-Lockdown aktiv! ${data.affected_channels || 0} Textkanäle gesperrt.`
+            : (data.affected_channels > 0
+              ? `🔓 Lockdown aufgehoben! ${data.affected_channels} Textkanäle wieder freigegeben.`
+              : "ℹ️ Es war aktuell kein gespeicherter Lockdown aktiv.");
+          st.style.color = action === 'lock' ? "#fbbf24" : "#4ade80";
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function postVerifyPanelViaBot() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const chId = document.getElementById('secVerifyChannelSelect')?.value || "";
+      const roleId = document.getElementById('secVerifyRoleSelect')?.value || "";
+      const st = document.getElementById('securitySaveStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Server aus!");
+      if (!chId) return alert("Bitte wähle zuerst einen Verifizierungs-Kanal aus!");
+      if (!roleId) return alert("Bitte wähle zuerst eine Mitglieder-Rolle aus!");
+
+      if (st) { st.textContent = "Poste Verifizierungs-Panel..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/security/post-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ guild_id: guildId }, collectSecurityPayload()))
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Posten"));
+        if (document.getElementById('secVerifyEnabled')) document.getElementById('secVerifyEnabled').checked = true;
+        updateAllSidebarDots();
+        if (st) { st.textContent = "✅ Verifizierungs-Panel in Discord gepostet & aktiviert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
     }
 
     async function sendAuditLogTest() {
@@ -8671,6 +9059,26 @@
       renderServerEmojis([]);
 
       document.getElementById('invitesEnabled').checked = false;
+      if (document.getElementById('secAntiRaidEnabled')) document.getElementById('secAntiRaidEnabled').checked = false;
+      if (document.getElementById('secAntiRaidMaxJoins')) document.getElementById('secAntiRaidMaxJoins').value = "6";
+      if (document.getElementById('secAntiRaidWindow')) document.getElementById('secAntiRaidWindow').value = "10";
+      if (document.getElementById('secAntiRaidAction')) document.getElementById('secAntiRaidAction').value = "kick";
+      if (document.getElementById('secAltEnabled')) document.getElementById('secAltEnabled').checked = false;
+      if (document.getElementById('secAltMinDays')) document.getElementById('secAltMinDays').value = "7";
+      if (document.getElementById('secAltAction')) document.getElementById('secAltAction').value = "log";
+      if (document.getElementById('secAntiScamEnabled')) document.getElementById('secAntiScamEnabled').checked = false;
+      if (document.getElementById('secAntiScamAction')) document.getElementById('secAntiScamAction').value = "timeout";
+      if (document.getElementById('secAntiScamTimeoutMin')) document.getElementById('secAntiScamTimeoutMin').value = "60";
+      if (document.getElementById('secAntiNukeEnabled')) document.getElementById('secAntiNukeEnabled').checked = false;
+      if (document.getElementById('secAntiNukeThreshold')) document.getElementById('secAntiNukeThreshold').value = "4";
+      if (document.getElementById('secAntiNukeWindow')) document.getElementById('secAntiNukeWindow').value = "30";
+      if (document.getElementById('secAntiNukeAction')) document.getElementById('secAntiNukeAction').value = "quarantine";
+      if (document.getElementById('secVerifyEnabled')) document.getElementById('secVerifyEnabled').checked = false;
+      if (document.getElementById('secVerifyTitle')) document.getElementById('secVerifyTitle').value = "✅ Server-Verifizierung";
+      if (document.getElementById('secVerifyDesc')) document.getElementById('secVerifyDesc').value = "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.";
+      if (document.getElementById('secVerifyBtnLabel')) document.getElementById('secVerifyBtnLabel').value = "Regeln akzeptieren & verifizieren";
+      if (document.getElementById('secVerifyColor')) document.getElementById('secVerifyColor').value = "#23A55A";
+      updateVerifyPreview();
       document.getElementById('warningsAutoAction').value = "none";
       document.getElementById('warningsThreshold').value = 3;
       document.getElementById('suggestionsEnabled').checked = false;
@@ -10545,6 +10953,7 @@
     function setDiscordConnected(user, token) {
       connectedDiscordUserId = user && user.id ? String(user.id) : null;
       updateBotOwnerVisibility();
+      loadBotInfo();
 
       const nameEl = document.getElementById('discordUserName');
       if (nameEl) nameEl.innerText = user.global_name || user.username;
@@ -10642,7 +11051,8 @@
         document.getElementById('utilLockChannelSelect'),
         document.getElementById('auditLogChannelSelect'),
         document.getElementById('joinLeaveChannelSelect'),
-        document.getElementById('cbDiscordChannelSelect')
+        document.getElementById('cbDiscordChannelSelect'),
+        document.getElementById('secVerifyChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -10659,7 +11069,9 @@
         document.getElementById('levelRewardRoleSelect'),
         document.getElementById('mowRoleSelect'),
         document.getElementById('ticketSupportRoleSelect'),
-        document.getElementById('spotifyRoleSelect')
+        document.getElementById('spotifyRoleSelect'),
+        document.getElementById('secVerifyRoleSelect'),
+        document.getElementById('secAltRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
@@ -10891,7 +11303,35 @@
             if (document.getElementById('auditLogMsgDelete')) document.getElementById('auditLogMsgDelete').checked = al.log_message_delete !== false;
             if (document.getElementById('auditLogMsgEdit')) document.getElementById('auditLogMsgEdit').checked = Boolean(al.log_message_edit);
             if (document.getElementById('auditLogTimeouts')) document.getElementById('auditLogTimeouts').checked = al.log_timeouts !== false;
+            if (document.getElementById('auditLogDashboardChanges')) document.getElementById('auditLogDashboardChanges').checked = al.log_dashboard_changes !== false;
             if (document.getElementById('auditLogIgnoreBots')) document.getElementById('auditLogIgnoreBots').checked = al.ignore_bots !== false;
+          }
+
+          if (data.config.security) {
+            const sc = data.config.security;
+            if (document.getElementById('secAntiRaidEnabled')) document.getElementById('secAntiRaidEnabled').checked = Boolean(sc.antiraid_enabled);
+            if (document.getElementById('secAntiRaidMaxJoins')) document.getElementById('secAntiRaidMaxJoins').value = sc.antiraid_max_joins ?? 6;
+            if (document.getElementById('secAntiRaidWindow')) document.getElementById('secAntiRaidWindow').value = sc.antiraid_window_sec ?? 10;
+            if (document.getElementById('secAntiRaidAction')) document.getElementById('secAntiRaidAction').value = sc.antiraid_action || "kick";
+            if (document.getElementById('secAltEnabled')) document.getElementById('secAltEnabled').checked = Boolean(sc.alt_enabled);
+            if (document.getElementById('secAltMinDays')) document.getElementById('secAltMinDays').value = sc.alt_min_days ?? 7;
+            if (document.getElementById('secAltAction')) document.getElementById('secAltAction').value = sc.alt_action || "log";
+            if (document.getElementById('secAltRoleSelect')) document.getElementById('secAltRoleSelect').value = sc.alt_role_id || "";
+            if (document.getElementById('secAntiScamEnabled')) document.getElementById('secAntiScamEnabled').checked = Boolean(sc.antiscam_enabled);
+            if (document.getElementById('secAntiScamAction')) document.getElementById('secAntiScamAction').value = sc.antiscam_action || "timeout";
+            if (document.getElementById('secAntiScamTimeoutMin')) document.getElementById('secAntiScamTimeoutMin').value = sc.antiscam_timeout_minutes ?? 60;
+            if (document.getElementById('secAntiNukeEnabled')) document.getElementById('secAntiNukeEnabled').checked = Boolean(sc.antinuke_enabled);
+            if (document.getElementById('secAntiNukeThreshold')) document.getElementById('secAntiNukeThreshold').value = sc.antinuke_threshold ?? 4;
+            if (document.getElementById('secAntiNukeWindow')) document.getElementById('secAntiNukeWindow').value = sc.antinuke_window_sec ?? 30;
+            if (document.getElementById('secAntiNukeAction')) document.getElementById('secAntiNukeAction').value = sc.antinuke_action || "quarantine";
+            if (document.getElementById('secVerifyEnabled')) document.getElementById('secVerifyEnabled').checked = Boolean(sc.verify_enabled);
+            if (document.getElementById('secVerifyChannelSelect')) document.getElementById('secVerifyChannelSelect').value = sc.verify_channel_id || "";
+            if (document.getElementById('secVerifyRoleSelect')) document.getElementById('secVerifyRoleSelect').value = sc.verify_role_id || "";
+            if (document.getElementById('secVerifyTitle')) document.getElementById('secVerifyTitle').value = sc.verify_title || "✅ Server-Verifizierung";
+            if (document.getElementById('secVerifyDesc')) document.getElementById('secVerifyDesc').value = sc.verify_desc || "";
+            if (document.getElementById('secVerifyBtnLabel')) document.getElementById('secVerifyBtnLabel').value = sc.verify_button_label || "Regeln akzeptieren & verifizieren";
+            if (document.getElementById('secVerifyColor')) document.getElementById('secVerifyColor').value = sc.verify_color || "#23A55A";
+            updateVerifyPreview();
           }
 
           if (data.config.join_leave_log) {
