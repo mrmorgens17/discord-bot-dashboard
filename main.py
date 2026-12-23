@@ -37,7 +37,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.29.0"
+BOT_VERSION = "2.30.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -8171,6 +8171,8 @@ async def handle_bot_info(request):
     if not raw_twitch_cid or raw_twitch_cid.upper().startswith(("DEINE_", "YOUR_")) or "PLACEHOLDER" in raw_twitch_cid.upper():
         raw_twitch_cid = DEFAULT_TWITCH_CLIENT_ID
 
+    raw_google_cid = str(os.environ.get("GOOGLE_CLIENT_ID") or get_config().get("google_client_id") or "").strip()
+
     return json_response(
         {
             "online": True,
@@ -8178,6 +8180,7 @@ async def handle_bot_info(request):
             "bot_avatar_url": avatar_url,
             "client_id": str(bot.user.id) if bot.user else "",
             "twitch_client_id": raw_twitch_cid,
+            "google_client_id": raw_google_cid,
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
             "boot_id": BOT_BOOT_ID,
@@ -8231,6 +8234,24 @@ async def handle_save_twitch_client_id(request):
         if not save_config(cfg):
             return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
     return json_response({"success": True, "twitch_client_id": raw_cid})
+
+
+async def handle_save_google_client_id(request):
+    """Nur für den Bot-Besitzer: Speichert die öffentliche Google OAuth Client-ID für den 1-Klick-YouTube-Login."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf die Google OAuth Client-ID speichern."}, status=403)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    raw_cid = re.sub(r"[^a-zA-Z0-9._-]", "", str(data.get("google_client_id") or "").strip())[:160]
+    async with config_lock:
+        cfg = dict(get_config())
+        cfg["google_client_id"] = raw_cid
+        if not save_config(cfg):
+            return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    return json_response({"success": True, "google_client_id": raw_cid})
 
 
 async def handle_bot_check_update(request):
@@ -12118,6 +12139,162 @@ async def handle_save_obs_chatbox(request):
     return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
 
 
+async def handle_obs_chatbox_connect_platform(request):
+    """1-Klick Verbinden / Trennen für Kick, YouTube, TikTok & Discord direkt in der OBS Chat-Box."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    platform = str(data.get("platform") or "").strip().lower()
+    if platform not in ("kick", "youtube", "tiktok", "discord", "twitch"):
+        return json_response({"error": "Unbekannte Plattform."}, status=400)
+
+    cur = await ensure_guild_obs_chatbox_token(guild.id)
+    plat = dict(cur.get("platforms") or {})
+    disconnect = bool(data.get("disconnect", False))
+
+    if platform == "twitch":
+        plat["twitch"] = not disconnect
+    elif platform == "kick":
+        if disconnect:
+            plat["kick_enabled"] = False
+        else:
+            slug = str(data.get("kick_channel") or plat.get("kick_channel") or "").strip().lower().lstrip("@/")[:64]
+            room_id = re.sub(r"[^0-9]", "", str(data.get("kick_chatroom_id") or plat.get("kick_chatroom_id") or "").strip())[:24]
+            if not slug and not room_id:
+                return json_response({"error": "Bitte gib deinen Kick-Kanalnamen (oder Chatroom-ID) ein."}, status=400)
+            if slug and not room_id:
+                try:
+                    async with aiohttp.ClientSession() as session:
+                        for api_url in (
+                            f"https://kick.com/api/v2/channels/{quote(slug)}",
+                            f"https://kick.com/api/v1/channels/{quote(slug)}",
+                        ):
+                            async with session.get(
+                                api_url,
+                                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept": "application/json"},
+                                timeout=aiohttp.ClientTimeout(total=6),
+                            ) as resp:
+                                if resp.status == 200:
+                                    kdata = await resp.json(content_type=None)
+                                    found_rid = parse_int((kdata.get("chatroom") or {}).get("id"))
+                                    if found_rid:
+                                        room_id = str(found_rid)
+                                        break
+                except Exception:
+                    pass
+            plat["kick_enabled"] = True
+            plat["kick_channel"] = slug
+            plat["kick_chatroom_id"] = room_id
+    elif platform == "youtube":
+        if disconnect:
+            plat["youtube_enabled"] = False
+        else:
+            yt_target = str(data.get("youtube_target") or plat.get("youtube_target") or "").strip()[:180]
+            if not yt_target:
+                return json_response({"error": "Bitte gib deinen YouTube @Kanalnamen oder Livestream-Link ein."}, status=400)
+            plat["youtube_enabled"] = True
+            plat["youtube_target"] = yt_target
+    elif platform == "tiktok":
+        if disconnect:
+            plat["tiktok_enabled"] = False
+        else:
+            tt_user = str(data.get("tiktok_username") or plat.get("tiktok_username") or "").strip().lstrip("@")[:64]
+            if not tt_user:
+                return json_response({"error": "Bitte gib deinen TikTok-Benutzernamen ein."}, status=400)
+            plat["tiktok_enabled"] = True
+            plat["tiktok_username"] = tt_user
+    elif platform == "discord":
+        if disconnect:
+            plat["discord_enabled"] = False
+        else:
+            ch_id = str(data.get("discord_channel_id") or plat.get("discord_channel_id") or "").strip()[:32]
+            if not ch_id:
+                return json_response({"error": "Bitte wähle zuerst einen Discord-Textkanal aus."}, status=400)
+            plat["discord_enabled"] = True
+            plat["discord_channel_id"] = ch_id
+
+    updated_cfg = dict(cur)
+    updated_cfg["platforms"] = plat
+    if not await save_guild_section(guild.id, "obs_chatbox", updated_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+
+    await sync_obs_multi_bridge(guild.id)
+    await push_obs_chat_config(guild.id)
+    if not disconnect and platform in ("kick", "youtube", "tiktok"):
+        await asyncio.sleep(1.2)
+    return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
+
+
+async def handle_obs_chatbox_youtube_oauth(request):
+    """Verknüpft YouTube Live-Chat per Google OAuth 2.0 Access-Token (liest @Handle & Kanal automatisch aus)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    access_token = str(data.get("access_token") or "").strip()
+    if not access_token:
+        return json_response({"error": "Fehlender Google/YouTube Access-Token."}, status=400)
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+                headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status in (401, 403):
+                    return json_response({"error": "YouTube-Login abgelehnt oder fehlende YouTube-Berechtigung."}, status=401)
+                if resp.status != 200:
+                    return json_response({"error": f"YouTube-API Fehler (HTTP {resp.status})."}, status=502)
+                payload = await resp.json(content_type=None)
+    except Exception as e:
+        return json_response({"error": f"Verbindung zu YouTube fehlgeschlagen: {e}"}, status=502)
+
+    items = payload.get("items") or []
+    if not items:
+        return json_response({"error": "Auf diesem Google-Konto wurde kein YouTube-Kanal gefunden."}, status=404)
+
+    ch = items[0]
+    snip = ch.get("snippet") or {}
+    ch_id = str(ch.get("id") or "").strip()
+    custom_url = str(snip.get("customUrl") or "").strip()
+    ch_title = str(snip.get("title") or custom_url or ch_id).strip()
+    yt_target = custom_url if custom_url.startswith("@") else (f"https://www.youtube.com/channel/{ch_id}" if ch_id else ch_title)
+
+    cur = await ensure_guild_obs_chatbox_token(guild.id)
+    plat = dict(cur.get("platforms") or {})
+    plat["youtube_enabled"] = True
+    plat["youtube_target"] = yt_target
+    updated_cfg = dict(cur)
+    updated_cfg["platforms"] = plat
+
+    if not await save_guild_section(guild.id, "obs_chatbox", updated_cfg):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+
+    await sync_obs_multi_bridge(guild.id)
+    await push_obs_chat_config(guild.id)
+    await asyncio.sleep(1.0)
+    return json_response(
+        {
+            "success": True,
+            "channel_name": ch_title,
+            "youtube_target": yt_target,
+            "obs_chatbox": await _get_obs_chatbox_for_client(guild.id),
+        }
+    )
+
+
 async def handle_ingest_obs_chatbox(request):
     """Universeller Webhook für TikFinity, Streamer.bot, TikTok, Instagram, Trovo & Co. (GET oder POST)."""
     if request.method == "OPTIONS":
@@ -12768,6 +12945,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/ai-assistant", handle_ai_assistant)
     app.router.add_route("POST", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
     app.router.add_route("OPTIONS", "/api/bot/twitch-client-id", handle_save_twitch_client_id)
+    app.router.add_route("POST", "/api/bot/google-client-id", handle_save_google_client_id)
+    app.router.add_route("OPTIONS", "/api/bot/google-client-id", handle_save_google_client_id)
     app.router.add_route("GET", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}/twitch-chatbot-status", handle_twitch_chatbot_status)
     app.router.add_route("POST", "/api/twitch-chatbot/save", handle_save_twitch_chatbot)
@@ -12804,6 +12983,10 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
     app.router.add_route("POST", "/api/obs-chatbox/save", handle_save_obs_chatbox)
     app.router.add_route("OPTIONS", "/api/obs-chatbox/save", handle_save_obs_chatbox)
+    app.router.add_route("POST", "/api/obs-chatbox/connect-platform", handle_obs_chatbox_connect_platform)
+    app.router.add_route("OPTIONS", "/api/obs-chatbox/connect-platform", handle_obs_chatbox_connect_platform)
+    app.router.add_route("POST", "/api/obs-chatbox/youtube-oauth", handle_obs_chatbox_youtube_oauth)
+    app.router.add_route("OPTIONS", "/api/obs-chatbox/youtube-oauth", handle_obs_chatbox_youtube_oauth)
     app.router.add_route("POST", "/api/obs-chatbox/test", handle_test_obs_chatbox)
     app.router.add_route("OPTIONS", "/api/obs-chatbox/test", handle_test_obs_chatbox)
     app.router.add_route("POST", "/api/obs-chatbox/reset-token", handle_reset_obs_chatbox_token)

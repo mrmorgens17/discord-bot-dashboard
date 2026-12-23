@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.29.0">
+  <meta name="dashboard-version" content="2.30.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.29.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.30.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -4799,75 +4799,141 @@
 
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 14px;">
             <!-- TWITCH -->
-            <div style="background: #14161f; border: 1px solid rgba(145,70,255,0.45); border-radius: 10px; padding: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
-                <strong>🟣 Twitch Live-Chat</strong>
-                <label class="se-switch"><input type="checkbox" id="cbPlatTwitch" checked><span class="se-slider"></span></label>
+            <div style="background: #14161f; border: 1px solid rgba(145,70,255,0.45); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; gap: 6px;">
+                  <strong>🟣 Twitch Live-Chat</strong>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="cbTwitchStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Nicht angemeldet</span>
+                    <label class="se-switch"><input type="checkbox" id="cbPlatTwitch" checked><span class="se-slider"></span></label>
+                  </div>
+                </div>
+                <small id="cbTwitchAccountHint" style="color: var(--text-muted); display: block;">Melde dich direkt per 1-Klick-Login mit deinem Twitch-Konto an.</small>
               </div>
-              <small style="color: var(--text-muted);">Nutzt automatisch deinen unter <em>Twitch Chatbot → Einstellungen</em> verbundenen Kanal.</small>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="cbTwitchLoginBtn" class="btn" style="background: #9146FF; color: #fff; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectTwitchFromChatbox()">
+                  <i class="fa-brands fa-twitch"></i> Mit Twitch anmelden
+                </button>
+              </div>
             </div>
 
             <!-- KICK -->
-            <div style="background: #14161f; border: 1px solid rgba(83,252,24,0.35); border-radius: 10px; padding: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
-                <strong>🟢 Kick Live-Chat</strong>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span id="cbKickStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
-                  <label class="se-switch"><input type="checkbox" id="cbPlatKick"><span class="se-slider"></span></label>
+            <div style="background: #14161f; border: 1px solid rgba(83,252,24,0.35); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                  <strong>🟢 Kick Live-Chat</strong>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="cbKickStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                    <label class="se-switch"><input type="checkbox" id="cbPlatKick"><span class="se-slider"></span></label>
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <input type="text" id="cbKickChannel" placeholder="Kick-Kanalname (z. B. mr_morgens)" style="flex:1; min-width:130px; padding:7px 10px; font-size:0.84rem;">
+                  <input type="text" id="cbKickRoomId" placeholder="Chatroom-ID (opt.)" style="width:125px; padding:7px 10px; font-size:0.84rem;">
                 </div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <input type="text" id="cbKickChannel" placeholder="Kick-Kanalname (z. B. mr_morgens)" style="flex:1; min-width:130px; padding:7px 10px; font-size:0.84rem;">
-                <input type="text" id="cbKickRoomId" placeholder="Chatroom-ID (opt.)" style="width:125px; padding:7px 10px; font-size:0.84rem;">
+                <button type="button" class="btn" style="background: #53FC18; color: #0b1117; font-weight: 700; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('kick')">
+                  <i class="fa-solid fa-plug"></i> Mit Kick verbinden
+                </button>
+                <a href="https://kick.com" target="_blank" rel="noopener" class="btn" style="background: #23283a; color: #d1d5db; padding: 7px 10px; font-size: 0.8rem;" title="Kick im Browser öffnen">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
               </div>
             </div>
 
             <!-- YOUTUBE -->
-            <div style="background: #14161f; border: 1px solid rgba(255,0,0,0.38); border-radius: 10px; padding: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
-                <strong>🔴 YouTube Live-Chat</strong>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span id="cbYtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
-                  <label class="se-switch"><input type="checkbox" id="cbPlatYoutube"><span class="se-slider"></span></label>
+            <div style="background: #14161f; border: 1px solid rgba(255,0,0,0.38); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                  <strong>🔴 YouTube Live-Chat</strong>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="cbYtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                    <label class="se-switch"><input type="checkbox" id="cbPlatYoutube"><span class="se-slider"></span></label>
+                  </div>
                 </div>
+                <input type="text" id="cbYoutubeTarget" placeholder="@Kanalname, Livestream-URL oder Video-ID" style="width:100%; padding:7px 10px; font-size:0.84rem;">
               </div>
-              <input type="text" id="cbYoutubeTarget" placeholder="@Kanalname, Livestream-URL oder Video-ID" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="cbYoutubeLoginBtn" class="btn" style="background: #FF0000; color: #fff; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectYouTubeFromChatbox()">
+                  <i class="fa-brands fa-youtube"></i> Mit YouTube anmelden
+                </button>
+                <button type="button" class="btn" style="background: #23283a; color: #fff; padding: 7px 10px; font-size: 0.8rem;" title="Eingegebenen Kanal direkt verbinden" onclick="connectObsChatPlatform('youtube')">
+                  <i class="fa-solid fa-plug"></i>
+                </button>
+              </div>
             </div>
 
             <!-- TIKTOK -->
-            <div style="background: #14161f; border: 1px solid rgba(37,244,238,0.4); border-radius: 10px; padding: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
-                <strong>🎵 TikTok Live-Chat</strong>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span id="cbTtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
-                  <label class="se-switch"><input type="checkbox" id="cbPlatTiktok"><span class="se-slider"></span></label>
+            <div style="background: #14161f; border: 1px solid rgba(37,244,238,0.4); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px; gap: 6px;">
+                  <strong>🎵 TikTok Live-Chat</strong>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="cbTtStatusBadge" style="font-size:0.72rem; color:var(--text-muted);">Aus</span>
+                    <label class="se-switch"><input type="checkbox" id="cbPlatTiktok"><span class="se-slider"></span></label>
+                  </div>
                 </div>
+                <input type="text" id="cbTiktokUser" placeholder="@TikTok-Benutzername (z. B. Mr.Morgens)" style="width:100%; padding:7px 10px; font-size:0.84rem;">
               </div>
-              <input type="text" id="cbTiktokUser" placeholder="@TikTok-Benutzername (ohne @)" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn" style="background: linear-gradient(90deg, #25F4EE, #FE2C55); color: #0b0d14; font-weight: 700; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('tiktok')">
+                  <i class="fa-brands fa-tiktok"></i> Mit TikTok verbinden
+                </button>
+                <a href="https://tikfinity.zerody.one/" target="_blank" rel="noopener" class="btn" style="background: #23283a; color: #67e8f9; padding: 7px 10px; font-size: 0.78rem;" title="TikFinity für TikTok-Login + Webhook öffnen">
+                  TikFinity
+                </a>
+              </div>
             </div>
 
             <!-- DISCORD KANAL -->
-            <div style="background: #14161f; border: 1px solid rgba(88,101,242,0.45); border-radius: 10px; padding: 12px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
-                <strong>💙 Discord-Kanal spiegeln</strong>
-                <label class="se-switch"><input type="checkbox" id="cbPlatDiscord"><span class="se-slider"></span></label>
+            <div style="background: #14161f; border: 1px solid rgba(88,101,242,0.45); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+                  <strong>💙 Discord-Kanal spiegeln</strong>
+                  <label class="se-switch"><input type="checkbox" id="cbPlatDiscord"><span class="se-slider"></span></label>
+                </div>
+                <select id="cbDiscordChannelSelect" style="width:100%; padding:7px 10px; font-size:0.84rem;">
+                  <option value="">-- Wähle einen Discord-Textkanal --</option>
+                </select>
               </div>
-              <select id="cbDiscordChannelSelect" style="width:100%; padding:7px 10px; font-size:0.84rem;">
-                <option value="">-- Wähle einen Discord-Textkanal --</option>
-              </select>
+              <button type="button" class="btn" style="background: #5865F2; color: #fff; padding: 7px 12px; font-size: 0.82rem; width: 100%;" onclick="connectObsChatPlatform('discord')">
+                <i class="fa-brands fa-discord"></i> Discord-Kanal verbinden
+              </button>
             </div>
 
             <!-- UNIVERSAL WEBHOOK (TIKFINITY / STREAMER.BOT / INSTA / TROVO) -->
-            <div style="background: #14161f; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px;">
-              <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 5px;">🔗 TikFinity / Streamer.bot / Instagram Webhook</div>
-              <div style="font-size: 0.77rem; color: var(--text-muted); margin-bottom: 8px; line-height: 1.4;">
-                Für 100 % stabile TikTok-, Instagram-, Trovo- oder Rumble-Nachrichten via <strong>TikFinity</strong> oder <strong>Streamer.bot</strong> (POST JSON oder GET-Parameter <code>platform</code>, <code>username</code>, <code>text</code>):
+            <div style="background: #14161f; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+              <div>
+                <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 5px;">🔗 TikFinity / Streamer.bot / Instagram Webhook</div>
+                <div style="font-size: 0.77rem; color: var(--text-muted); line-height: 1.4;">
+                  Für 100 % stabile TikTok-, Instagram-, Trovo- oder Rumble-Nachrichten via <strong>TikFinity</strong> oder <strong>Streamer.bot</strong> (POST JSON oder GET-Parameter <code>platform</code>, <code>username</code>, <code>text</code>):
+                </div>
               </div>
-              <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); padding: 6px 10px; font-size: 0.8rem;" onclick="copyObsChatWebhookUrl()">
+              <button type="button" class="btn" style="background: #23283a; color: #fff; border: 1px solid var(--border-color); padding: 7px 10px; font-size: 0.8rem; width: 100%;" onclick="copyObsChatWebhookUrl()">
                 <i class="fa-solid fa-copy"></i> Webhook-URL kopieren
               </button>
             </div>
           </div>
+
+          <div id="cbPlatformActionStatus" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
+
+          <details id="cbOwnerGoogleOauthBox" style="display: none; margin-bottom: 12px; background: rgba(255,0,0,0.06); border: 1px solid rgba(255,0,0,0.25); border-radius: 8px; padding: 10px 12px;">
+            <summary style="cursor: pointer; font-size: 0.84rem; font-weight: 600; color: #fca5a5;">
+              🔑 Google / YouTube 1-Klick-Anmeldung aktivieren (Nur Bot-Betreiber)
+            </summary>
+            <div style="margin-top: 10px; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+              Erstelle einmalig kostenlos eine OAuth-Client-ID in der <strong>Google Cloud Console</strong> (YouTube Data API v3, Typ: Webanwendung) mit Weiterleitungs-URI:<br>
+              <code style="user-select: all; color: #fff;">https://mrmorgens17.github.io/discord-bot-dashboard/</code>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+              <input type="text" id="cbOwnerGoogleClientIdInput" placeholder="Google OAuth Client-ID (z. B. 123456-abc.apps.googleusercontent.com)" style="flex: 1; min-width: 240px; padding: 7px 10px; font-size: 0.82rem;">
+              <button type="button" class="btn" style="background: #FF0000; color: #fff; padding: 7px 14px; font-size: 0.82rem;" onclick="saveBotOwnerGoogleClientId()">
+                💾 Speichern
+              </button>
+            </div>
+            <div id="cbOwnerGoogleClientIdStatus" style="font-size: 0.8rem; margin-top: 6px;"></div>
+          </details>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:0.82rem; color:var(--text-muted);">
             <span>Plattform direkt in OBS testen:</span>
@@ -5976,6 +6042,7 @@
     let botDefaultAvatar = "./icon-192.png";
     const DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq";
     let botTwitchClientId = DEFAULT_TWITCH_CLIENT_ID;
+    let botGoogleClientId = "";
     const TWITCH_OAUTH_HTTPS_BRIDGE = "https://mrmorgens17.github.io/discord-bot-dashboard/";
     const TWITCH_OAUTH_ALLOWED_ORIGINS = [
       "https://mrmorgens17.github.io",
@@ -6004,6 +6071,8 @@
       if (nonOwnerHint) nonOwnerHint.style.display = isOwner ? 'none' : 'flex';
       const tcOwnerBox = document.getElementById('tcOwnerClientIdInlineBox');
       if (tcOwnerBox) tcOwnerBox.style.display = isOwner ? 'flex' : 'none';
+      const cbGoogleBox = document.getElementById('cbOwnerGoogleOauthBox');
+      if (cbGoogleBox) cbGoogleBox.style.display = isOwner ? 'block' : 'none';
 
       ['botPresenceMode', 'botPresenceStatus', 'botActivityType', 'botStatusText'].forEach(id => {
         const el = document.getElementById(id);
@@ -6564,6 +6633,11 @@
           if (f2 && !f2.value) f2.value = botTwitchClientId;
           const notice = document.getElementById('tcOauthSetupNotice');
           if (notice && botTwitchClientId) notice.style.display = 'none';
+        }
+        if (typeof info.google_client_id === 'string') {
+          botGoogleClientId = info.google_client_id.trim();
+          const gInp = document.getElementById('cbOwnerGoogleClientIdInput');
+          if (gInp && !gInp.value) gInp.value = botGoogleClientId;
         }
         if (info.bot_presence && typeof info.bot_presence === 'object') {
           const bp = info.bot_presence;
@@ -7713,6 +7787,7 @@
       setT('cbKickStatusBadge', bs.kick || 'Aus');
       setT('cbYtStatusBadge', bs.youtube || 'Aus');
       setT('cbTtStatusBadge', bs.tiktok || 'Aus');
+      syncObsChatTwitchBadge();
       setC('cbEnableBttv', obsChatState.enable_bttv !== false);
       setC('cbEnableFfz', obsChatState.enable_ffz !== false);
       setC('cbEnable7tv', obsChatState.enable_7tv !== false);
@@ -7881,6 +7956,182 @@
         if (st) { st.textContent = "✅ Multi-Plattform Webhook-URL kopiert (bereit für TikFinity / Streamer.bot / Instagram / Trovo)!"; st.style.color = "#4ade80"; }
       } catch (_) {
         alert("Webhook-URL: " + url);
+      }
+    }
+
+    function syncObsChatTwitchBadge() {
+      const badge = document.getElementById('cbTwitchStatusBadge');
+      const hint = document.getElementById('cbTwitchAccountHint');
+      const btn = document.getElementById('cbTwitchLoginBtn');
+      const connected = Boolean(tcState && tcState.has_oauth_token && tcState.channel);
+      if (badge) {
+        badge.textContent = connected ? `🟢 #${tcState.channel}` : '⚫ Nicht angemeldet';
+        badge.style.color = connected ? '#4ade80' : 'var(--text-muted)';
+      }
+      if (hint) {
+        hint.textContent = connected
+          ? `Verbunden als ${tcState.bot_username || tcState.channel} – Live-Chat läuft automatisch in OBS.`
+          : 'Melde dich direkt per 1-Klick-Login mit deinem Twitch-Konto an.';
+      }
+      if (btn) {
+        btn.innerHTML = connected
+          ? '<i class="fa-brands fa-twitch"></i> Twitch-Konto wechseln'
+          : '<i class="fa-brands fa-twitch"></i> Mit Twitch anmelden';
+      }
+    }
+
+    function connectTwitchFromChatbox() {
+      sessionStorage.setItem("twitch_oauth_return_tab", "obs-chatbox");
+      connectTwitchChatbot();
+    }
+
+    async function connectObsChatPlatform(platform) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('cbPlatformActionStatus');
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Discord-Server aus.");
+
+      const payload = { guild_id: guildId, platform: platform };
+      if (platform === 'kick') {
+        const ch = (document.getElementById('cbKickChannel')?.value || "").trim();
+        const rid = (document.getElementById('cbKickRoomId')?.value || "").trim();
+        if (!ch && !rid) {
+          document.getElementById('cbKickChannel')?.focus();
+          return alert("Bitte gib zuerst deinen Kick-Kanalnamen ein (z. B. mr_morgens)!");
+        }
+        payload.kick_channel = ch;
+        payload.kick_chatroom_id = rid;
+      } else if (platform === 'youtube') {
+        const yt = (document.getElementById('cbYoutubeTarget')?.value || "").trim();
+        if (!yt) {
+          document.getElementById('cbYoutubeTarget')?.focus();
+          return alert("Bitte gib zuerst deinen YouTube @Kanalnamen oder Livestream-Link ein!");
+        }
+        payload.youtube_target = yt;
+      } else if (platform === 'tiktok') {
+        const tt = (document.getElementById('cbTiktokUser')?.value || "").trim();
+        if (!tt) {
+          document.getElementById('cbTiktokUser')?.focus();
+          return alert("Bitte gib zuerst deinen TikTok-Benutzernamen ein (z. B. Mr.Morgens)!");
+        }
+        payload.tiktok_username = tt;
+      } else if (platform === 'discord') {
+        const cid = document.getElementById('cbDiscordChannelSelect')?.value || "";
+        if (!cid) return alert("Bitte wähle zuerst einen Discord-Textkanal aus!");
+        payload.discord_channel_id = cid;
+      }
+
+      if (st) { st.textContent = `Verbinde ${platform.toUpperCase()} Live-Chat...`; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/obs-chatbox/connect-platform', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Verbindung fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
+        if (st) {
+          st.textContent = `✅ ${platform.toUpperCase()} verbunden & dauerhaft gespeichert!`;
+          st.style.color = "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 5000);
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    function connectYouTubeFromChatbox() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return alert("Bitte wähle zuerst oben einen Discord-Server aus.");
+
+      // Wenn Google OAuth Client-ID konfiguriert ist -> echter 1-Klick-Google-Login!
+      if (botGoogleClientId) {
+        const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        sessionStorage.setItem("yt_oauth_pending", JSON.stringify({ nonce, guildId }));
+        sessionStorage.setItem("last_selected_guild_id", guildId);
+
+        const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        const scope = encodeURIComponent("https://www.googleapis.com/auth/youtube.readonly");
+        if (isHttpsOrLocal) {
+          const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+          const state = encodeURIComponent(`yt_direct_${nonce}`);
+          window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(botGoogleClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${scope}&state=${state}&prompt=select_account`;
+        } else {
+          const redirectUri = encodeURIComponent(TWITCH_OAUTH_HTTPS_BRIDGE);
+          const state = encodeURIComponent(`yt_popup_${nonce}|${window.location.origin}`);
+          const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(botGoogleClientId)}&redirect_uri=${redirectUri}&response_type=token&scope=${scope}&state=${state}&prompt=select_account`;
+          const w = 520, h = 680;
+          const left = Math.max(0, Math.floor((screen.width - w) / 2));
+          const top = Math.max(0, Math.floor((screen.height - h) / 2));
+          const popup = window.open(authUrl, 'youtube_oauth_login', `width=${w},height=${h},left=${left},top=${top}`);
+          if (!popup) alert("Bitte erlaube Popups für diese Seite, damit sich das Google-Login-Fenster öffnen kann!");
+        }
+        return;
+      }
+
+      // Fallback ohne Google Client-ID: wenn schon ein @Kanal eingetragen ist, direkt verbinden; sonst kurz hinweisen
+      const typed = (document.getElementById('cbYoutubeTarget')?.value || "").trim();
+      if (typed) {
+        connectObsChatPlatform('youtube');
+      } else {
+        const det = document.getElementById('cbOwnerGoogleOauthBox');
+        if (det && isCurrentUserBotOwner()) det.open = true;
+        document.getElementById('cbYoutubeTarget')?.focus();
+        const st = document.getElementById('cbPlatformActionStatus');
+        if (st) {
+          st.textContent = isCurrentUserBotOwner()
+            ? "ℹ️ Trage oben dein YouTube @Handle ein ODER hinterlege unten einmalig deine Google OAuth Client-ID für den 1-Klick-Google-Login."
+            : "ℹ️ Gib einfach dein YouTube @Handle oder deinen Livestream-Link ein und klicke nochmal auf Verbinden!";
+          st.style.color = "#fbbf24";
+        }
+      }
+    }
+
+    async function completeYouTubeOAuthConnection(accessToken, overrideGuildId = null) {
+      const guildId = overrideGuildId || document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('cbPlatformActionStatus');
+      if (!guildId || !accessToken) return;
+      if (st) { st.textContent = "Verbinde YouTube-Konto..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/obs-chatbox/youtube-oauth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, access_token: accessToken })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "YouTube-Login fehlgeschlagen"));
+        const data = await resp.json();
+        if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
+        if (st) {
+          st.textContent = `✅ YouTube-Kanal „${data.channel_name || data.youtube_target}“ erfolgreich angemeldet & verbunden!`;
+          st.style.color = "#4ade80";
+          setTimeout(() => { st.textContent = ""; }, 6000);
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
+      }
+    }
+
+    async function saveBotOwnerGoogleClientId() {
+      const rawCid = (document.getElementById('cbOwnerGoogleClientIdInput')?.value || "").trim();
+      const st = document.getElementById('cbOwnerGoogleClientIdStatus');
+      if (st) { st.textContent = "Speichere..."; st.style.color = "#aaa"; }
+      try {
+        const resp = await apiFetch('/api/bot/google-client-id', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ google_client_id: rawCid })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Speichern fehlgeschlagen"));
+        const data = await resp.json();
+        botGoogleClientId = data.google_client_id || "";
+        if (st) {
+          st.textContent = botGoogleClientId
+            ? "✅ Gespeichert! Der „Mit YouTube anmelden“-Button nutzt ab sofort den echten Google-Login!"
+            : "ℹ️ Google Client-ID entfernt.";
+          st.style.color = "#4ade80";
+        }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
       }
     }
 
@@ -8589,6 +8840,7 @@
       renderTwitchQuotes();
       renderTwitchChatbotRuntime(tcState.runtime);
       updateTwitchChatbotBadges();
+      syncObsChatTwitchBadge();
     }
 
     function updateTwitchChatbotBadges() {
@@ -9570,7 +9822,9 @@
       saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', '🗑️ Modul gelöscht!');
     }
 
-    // 4. Timer
+    // 4. Timer (mit Bearbeiten & An/Aus-Schalter)
+    let editingTwitchTimerIdx = -1;
+
     function renderTwitchTimers() {
       const box = document.getElementById('tcTimersList');
       if (!box) return;
@@ -9580,21 +9834,187 @@
         return;
       }
       tcState.timers.forEach((tm, idx) => {
-        const div = document.createElement('div');
-        div.className = 'status-box';
-        div.innerHTML = `
-          <div style="overflow: hidden; flex: 1;">
-            <strong style="color: var(--twitch);"></strong>
-            <span class="status-badge connected" style="margin-left: 6px;">Alle ${tm.interval_minutes || 15} Min.</span>
-            <span class="status-badge disconnected" style="margin-left: 4px;">Min. ${tm.min_chat_lines ?? 5} Nachr.</span>
-            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; word-break: break-word;"></div>
-          </div>
-          <button class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="removeTwitchTimer(${idx})"><i class="fa-solid fa-trash"></i></button>
-        `;
-        div.querySelector('strong').textContent = tm.name || `Timer ${idx + 1}`;
-        div.querySelector('div div').textContent = tm.message;
-        box.appendChild(div);
+        const isEnabled = tm.enabled !== false;
+        const isEditing = editingTwitchTimerIdx === idx;
+        const card = document.createElement('div');
+        card.style.cssText = `background: #14161f; border: 1px solid ${isEditing ? 'var(--twitch)' : 'var(--border-color)'}; border-radius: 10px; padding: 12px 14px; opacity: ${isEnabled ? '1' : '0.62'};`;
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;';
+
+        const infoWrap = document.createElement('div');
+        infoWrap.style.cssText = 'flex: 1; min-width: 220px;';
+
+        const headerLine = document.createElement('div');
+        headerLine.style.cssText = 'display: flex; align-items: center; gap: 8px; flex-wrap: wrap;';
+
+        const toggleLbl = document.createElement('label');
+        toggleLbl.style.cssText = 'display: inline-flex; align-items: center; cursor: pointer; margin: 0;';
+        toggleLbl.title = isEnabled ? 'Timer deaktivieren' : 'Timer aktivieren';
+        const toggleChk = document.createElement('input');
+        toggleChk.type = 'checkbox';
+        toggleChk.checked = isEnabled;
+        toggleChk.style.cssText = 'width: 17px; height: 17px; accent-color: var(--twitch); cursor: pointer;';
+        toggleChk.onchange = () => toggleTwitchTimerEnabled(idx);
+        toggleLbl.appendChild(toggleChk);
+
+        const nameEl = document.createElement('strong');
+        nameEl.style.cssText = 'color: #fff; font-size: 0.95rem;';
+        nameEl.textContent = tm.name || `Timer ${idx + 1}`;
+
+        const intBadge = document.createElement('span');
+        intBadge.className = 'status-badge connected';
+        intBadge.style.fontSize = '0.76rem';
+        intBadge.textContent = `⏱️ Alle ${tm.interval_minutes || 15} Min.`;
+
+        const linesBadge = document.createElement('span');
+        linesBadge.className = 'status-badge disconnected';
+        linesBadge.style.fontSize = '0.76rem';
+        linesBadge.textContent = `💬 Min. ${tm.min_chat_lines ?? 5} Nachr.`;
+
+        headerLine.appendChild(toggleLbl);
+        headerLine.appendChild(nameEl);
+        headerLine.appendChild(intBadge);
+        headerLine.appendChild(linesBadge);
+
+        const msgEl = document.createElement('div');
+        msgEl.style.cssText = 'font-size: 0.88rem; color: var(--text-muted); margin-top: 6px; word-break: break-word; white-space: pre-wrap;';
+        msgEl.textContent = tm.message || "";
+
+        infoWrap.appendChild(headerLine);
+        infoWrap.appendChild(msgEl);
+
+        const btnWrap = document.createElement('div');
+        btnWrap.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-shrink: 0;';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn';
+        editBtn.style.cssText = `padding: 5px 11px; font-size: 0.8rem; background: ${isEditing ? 'var(--twitch)' : '#232736'}; color: #fff;`;
+        editBtn.innerHTML = isEditing ? '<i class="fa-solid fa-xmark"></i> Schließen' : '<i class="fa-solid fa-pen"></i> Bearbeiten';
+        editBtn.onclick = () => toggleEditTwitchTimer(idx);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.cssText = 'padding: 5px 10px; font-size: 0.8rem;';
+        delBtn.title = 'Timer löschen';
+        delBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+        delBtn.onclick = () => removeTwitchTimer(idx);
+
+        btnWrap.appendChild(editBtn);
+        btnWrap.appendChild(delBtn);
+
+        topRow.appendChild(infoWrap);
+        topRow.appendChild(btnWrap);
+        card.appendChild(topRow);
+
+        if (isEditing) {
+          const editBox = document.createElement('div');
+          editBox.style.cssText = 'margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px;';
+
+          const gridRow = document.createElement('div');
+          gridRow.style.cssText = 'display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 10px;';
+
+          const mkField = (labelTxt, inputEl) => {
+            const w = document.createElement('div');
+            w.style.cssText = 'display: flex; flex-direction: column; gap: 5px; min-width: 0;';
+            const l = document.createElement('label');
+            l.style.fontSize = '0.76rem';
+            l.textContent = labelTxt;
+            w.appendChild(l);
+            w.appendChild(inputEl);
+            return w;
+          };
+
+          const inpName = document.createElement('input');
+          inpName.type = 'text';
+          inpName.id = `tcTimerEditName_${idx}`;
+          inpName.value = tm.name || `Timer ${idx + 1}`;
+          inpName.placeholder = 'Timer-Name';
+
+          const inpInt = document.createElement('input');
+          inpInt.type = 'number';
+          inpInt.id = `tcTimerEditInterval_${idx}`;
+          inpInt.min = '1';
+          inpInt.max = '240';
+          inpInt.value = String(tm.interval_minutes || 15);
+
+          const inpLines = document.createElement('input');
+          inpLines.type = 'number';
+          inpLines.id = `tcTimerEditMinLines_${idx}`;
+          inpLines.min = '0';
+          inpLines.max = '500';
+          inpLines.value = String(tm.min_chat_lines ?? 5);
+
+          gridRow.appendChild(mkField('Timer-Name', inpName));
+          gridRow.appendChild(mkField('Intervall (Minuten)', inpInt));
+          gridRow.appendChild(mkField('Min. Chat-Nachrichten', inpLines));
+
+          const inpMsg = document.createElement('textarea');
+          inpMsg.id = `tcTimerEditMsg_${idx}`;
+          inpMsg.rows = 2;
+          inpMsg.value = tm.message || "";
+          inpMsg.placeholder = 'Timer-Nachricht ({channel})';
+
+          const actionsRow = document.createElement('div');
+          actionsRow.style.cssText = 'display: flex; align-items: center; gap: 8px; flex-wrap: wrap;';
+
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn';
+          saveBtn.style.cssText = 'background: var(--twitch); color: #fff; padding: 7px 14px; font-size: 0.85rem;';
+          saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Änderungen speichern';
+          saveBtn.onclick = () => saveEditedTwitchTimer(idx);
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn';
+          cancelBtn.style.cssText = 'background: #232736; color: #e5e7eb; padding: 7px 14px; font-size: 0.85rem;';
+          cancelBtn.textContent = 'Abbrechen';
+          cancelBtn.onclick = () => { editingTwitchTimerIdx = -1; renderTwitchTimers(); };
+
+          actionsRow.appendChild(saveBtn);
+          actionsRow.appendChild(cancelBtn);
+
+          editBox.appendChild(gridRow);
+          editBox.appendChild(mkField('Nachricht (Platzhalter: {channel})', inpMsg));
+          editBox.appendChild(actionsRow);
+          card.appendChild(editBox);
+        }
+
+        box.appendChild(card);
       });
+    }
+
+    function toggleEditTwitchTimer(idx) {
+      editingTwitchTimerIdx = (editingTwitchTimerIdx === idx) ? -1 : idx;
+      renderTwitchTimers();
+    }
+
+    function toggleTwitchTimerEnabled(idx) {
+      const next = tcState.timers.map((t, i) => i === idx ? Object.assign({}, t, { enabled: t.enabled === false }) : t);
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer-Status gespeichert!');
+    }
+
+    function saveEditedTwitchTimer(idx) {
+      const existing = tcState.timers[idx];
+      if (!existing) return;
+      const name = (document.getElementById(`tcTimerEditName_${idx}`)?.value || "").trim() || `Timer ${idx + 1}`;
+      const interval = Math.max(1, Math.min(240, parseInt(document.getElementById(`tcTimerEditInterval_${idx}`)?.value, 10) || 15));
+      const rawLines = parseInt(document.getElementById(`tcTimerEditMinLines_${idx}`)?.value, 10);
+      const minLines = isNaN(rawLines) ? 5 : Math.max(0, Math.min(500, rawLines));
+      const message = (document.getElementById(`tcTimerEditMsg_${idx}`)?.value || "").trim();
+      if (!message) return alert("Bitte gib eine Timer-Nachricht ein.");
+
+      const next = tcState.timers.map((t, i) => i === idx ? Object.assign({}, t, {
+        name,
+        message,
+        interval_minutes: interval,
+        min_chat_lines: minLines
+      }) : t);
+      editingTwitchTimerIdx = -1;
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer aktualisiert!');
     }
 
     function addTwitchTimer() {
@@ -9607,12 +10027,15 @@
       next.push({ id: `tm_${Date.now()}`, name, message, interval_minutes: interval, min_chat_lines: isNaN(minLines) ? 5 : minLines, enabled: true });
       document.getElementById('tcTimerName').value = "";
       document.getElementById('tcTimerMessage').value = "";
+      editingTwitchTimerIdx = -1;
       saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer gespeichert!');
     }
 
     function removeTwitchTimer(idx) {
       const next = tcState.timers.slice();
       next.splice(idx, 1);
+      if (editingTwitchTimerIdx === idx) editingTwitchTimerIdx = -1;
+      else if (editingTwitchTimerIdx > idx) editingTwitchTimerIdx--;
       saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', '✅ Timer entfernt!');
     }
 
@@ -9881,12 +10304,24 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Twitch-Verbindung fehlgeschlagen"));
         const data = await resp.json();
         if (data.twitch_chatbot) applyTwitchChatbotData(data.twitch_chatbot);
-        if (st) {
-          st.textContent = "✅ Erfolgreich mit Twitch verbunden! Dein Chatbot ist jetzt aktiv.";
-          st.style.color = "#4ade80";
-          setTimeout(() => { st.textContent = ""; }, 5000);
+        const returnTab = sessionStorage.getItem("twitch_oauth_return_tab") || "";
+        sessionStorage.removeItem("twitch_oauth_return_tab");
+        if (returnTab === "obs-chatbox") {
+          const cbSt = document.getElementById('cbPlatformActionStatus');
+          if (cbSt) {
+            cbSt.textContent = "✅ Erfolgreich mit Twitch angemeldet & für deine OBS Chat-Box verbunden!";
+            cbSt.style.color = "#4ade80";
+            setTimeout(() => { cbSt.textContent = ""; }, 5000);
+          }
+          switchTab('obs-chatbox');
+        } else {
+          if (st) {
+            st.textContent = "✅ Erfolgreich mit Twitch verbunden! Dein Chatbot ist jetzt aktiv.";
+            st.style.color = "#4ade80";
+            setTimeout(() => { st.textContent = ""; }, 5000);
+          }
+          switchTab('tc-overview');
         }
-        switchTab('tc-overview');
         setTimeout(refreshTwitchChatbotStatus, 2000);
       } catch (e) {
         if (st) { st.textContent = `❌ ${e.message}`; st.style.color = "#f87171"; }
@@ -9896,14 +10331,21 @@
     window.addEventListener('message', (event) => {
       if (!TWITCH_OAUTH_ALLOWED_ORIGINS.includes(event.origin)) return;
       const msg = event.data;
-      if (!msg || msg.type !== 'TWITCH_OAUTH_TOKEN' || !msg.access_token || !msg.nonce) return;
+      if (!msg || !msg.access_token || !msg.nonce) return;
 
-      let pending = null;
-      try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
-      if (!pending || pending.nonce !== msg.nonce) return;
-
-      sessionStorage.removeItem("twitch_oauth_pending");
-      completeTwitchOAuthConnection(msg.access_token, pending.guildId);
+      if (msg.type === 'TWITCH_OAUTH_TOKEN') {
+        let pending = null;
+        try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
+        if (!pending || pending.nonce !== msg.nonce) return;
+        sessionStorage.removeItem("twitch_oauth_pending");
+        completeTwitchOAuthConnection(msg.access_token, pending.guildId);
+      } else if (msg.type === 'YOUTUBE_OAUTH_TOKEN') {
+        let pending = null;
+        try { pending = JSON.parse(sessionStorage.getItem("yt_oauth_pending") || "null"); } catch (_) {}
+        if (!pending || pending.nonce !== msg.nonce) return;
+        sessionStorage.removeItem("yt_oauth_pending");
+        completeYouTubeOAuthConnection(msg.access_token, pending.guildId);
+      }
     });
 
     function saveTwitchChatbotSettings() {
@@ -10028,22 +10470,24 @@
       const oauthState = params.get('state') || "";
       const hashAccessToken = params.get('access_token');
 
-      // 1) Twitch OAuth Popup-Bridge (wenn dieses Fenster als HTTPS-Callback für das HTTP-Dashboard geöffnet wurde)
-      if (hashAccessToken && oauthState.startsWith('twitch_popup_')) {
+      // 1) OAuth Popup-Bridge (Twitch & YouTube – wenn dieses Fenster als HTTPS-Callback geöffnet wurde)
+      if (hashAccessToken && (oauthState.startsWith('twitch_popup_') || oauthState.startsWith('yt_popup_'))) {
         window.history.replaceState(null, null, window.location.pathname);
-        const rawPayload = oauthState.slice('twitch_popup_'.length);
+        const isYt = oauthState.startsWith('yt_popup_');
+        const rawPayload = oauthState.slice(isYt ? 'yt_popup_'.length : 'twitch_popup_'.length);
         const sepIdx = rawPayload.indexOf('|');
         const nonce = sepIdx >= 0 ? rawPayload.slice(0, sepIdx) : "";
         const targetOrigin = sepIdx >= 0 ? rawPayload.slice(sepIdx + 1) : "";
         if (window.opener && nonce && TWITCH_OAUTH_ALLOWED_ORIGINS.includes(targetOrigin)) {
-          window.opener.postMessage({ type: 'TWITCH_OAUTH_TOKEN', access_token: hashAccessToken, nonce }, targetOrigin);
+          window.opener.postMessage({ type: isYt ? 'YOUTUBE_OAUTH_TOKEN' : 'TWITCH_OAUTH_TOKEN', access_token: hashAccessToken, nonce }, targetOrigin);
           window.close();
           return;
         }
       }
 
-      // 2) Twitch OAuth Direkt-Callback (auf HTTPS / localhost)
+      // 2) Twitch / YouTube OAuth Direkt-Callback (auf HTTPS / localhost)
       let pendingDirectTwitchToken = null;
+      let pendingDirectYtToken = null;
       if (hashAccessToken && oauthState.startsWith('twitch_direct_')) {
         window.history.replaceState(null, null, window.location.pathname);
         const nonce = oauthState.slice('twitch_direct_'.length);
@@ -10053,10 +10497,19 @@
           sessionStorage.removeItem("twitch_oauth_pending");
           pendingDirectTwitchToken = { token: hashAccessToken, guildId: pending.guildId };
         }
+      } else if (hashAccessToken && oauthState.startsWith('yt_direct_')) {
+        window.history.replaceState(null, null, window.location.pathname);
+        const nonce = oauthState.slice('yt_direct_'.length);
+        let pending = null;
+        try { pending = JSON.parse(sessionStorage.getItem("yt_oauth_pending") || "null"); } catch (_) {}
+        if (pending && pending.nonce === nonce) {
+          sessionStorage.removeItem("yt_oauth_pending");
+          pendingDirectYtToken = { token: hashAccessToken, guildId: pending.guildId };
+        }
       }
 
-      // 3) Discord OAuth Login (nur wenn es kein Twitch-Callback war)
-      let accessToken = (!oauthState.startsWith('twitch_') && hashAccessToken) ? hashAccessToken : null;
+      // 3) Discord OAuth Login (nur wenn es kein Twitch/YouTube-Callback war)
+      let accessToken = (!oauthState.startsWith('twitch_') && !oauthState.startsWith('yt_') && hashAccessToken) ? hashAccessToken : null;
 
       if (accessToken) {
         sessionStorage.setItem("discord_token", accessToken);
@@ -10075,6 +10528,12 @@
           setDiscordConnected(userData, accessToken);
           if (pendingDirectTwitchToken) {
             setTimeout(() => completeTwitchOAuthConnection(pendingDirectTwitchToken.token, pendingDirectTwitchToken.guildId), 1200);
+          }
+          if (pendingDirectYtToken) {
+            setTimeout(() => {
+              switchTab('obs-chatbox');
+              completeYouTubeOAuthConnection(pendingDirectYtToken.token, pendingDirectYtToken.guildId);
+            }, 1200);
           }
         } catch (e) {
           console.error("Discord Login-Fehler:", e);
