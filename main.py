@@ -44,7 +44,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.40.0"
+BOT_VERSION = "2.41.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_STARTED_AT = time.time()
 BOT_BOOT_ID = str(int(BOT_STARTED_AT))

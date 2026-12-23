@@ -3,34 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Morgens Bot — Discord, Twitch &amp; OBS in einem System</title>
+  <title>Morgens Bot — Steuerpult für Discord, Twitch und OBS</title>
   <meta name="description" content="Morgens Bot vereint Discord-Serververwaltung, Twitch-Chatbot, OBS-Overlays, Tickets, Moderation und Sicherheit in einem kostenlosen Web-Dashboard.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mrmorgens.de/">
-  <meta property="og:title" content="Morgens Bot — Discord, Twitch & OBS in einem System">
+  <meta property="og:title" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS">
   <meta property="og:description" content="Moderation, Tickets, Twitch-Chatbot, OBS Alert- & Chat-Box und Server-Sicherheit — kostenlos und ohne Abo.">
   <meta property="og:image" content="https://bot.mrmorgens.de/icon-512.png">
   <link rel="icon" type="image/png" href="https://bot.mrmorgens.de/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0c10;
-      --bg-elevated: #11131a;
-      --surface: #141720;
-      --surface-hover: #1a1e2a;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --primary: #5865F2;
-      --primary-hover: #4752c4;
-      --text: #f1f3f5;
-      --text-secondary: #a1a8b8;
-      --text-muted: #70788a;
-      --ok: #22c55e;
-      --radius: 12px;
-      --radius-lg: 16px;
+      --bg-deep: #0f0f10;
+      --bg: #141415;
+      --surface: #19191b;
+      --raised: #232325;
+      --border: rgba(237, 237, 237, 0.08);
+      --border-strong: rgba(237, 237, 237, 0.14);
+      --text: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+      --accent: #6e7bf2;
+      --ok: #4cc38a;
+      --bad: #e5484d;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,235 +39,267 @@
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-      line-height: 1.55;
+      font-family: var(--font-sans);
+      font-weight: 400;
+      font-size: 15px;
+      line-height: 1.5;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
     a { text-decoration: none; color: inherit; }
+    code, .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
     code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.84em;
+      font-size: 12px;
       padding: 2px 6px;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.06);
-      color: #d7dce5;
+      border-radius: 4px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      color: var(--text);
     }
 
-    /* TOP NAVIGATION */
+    /* NAVIGATION — quiet chrome: logo, links, quiet text link, one primary button */
     .topbar-wrap {
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(11, 12, 16, 0.84);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: rgba(20, 20, 21, 0.9);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
     }
     .topbar {
-      max-width: 1200px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 14px 24px;
+      height: 60px;
+      padding: 0 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
+      gap: 24px;
     }
-    .nav-left { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+    .nav-left { display: flex; align-items: center; gap: 32px; min-width: 0; }
     .brand {
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      font-weight: 700;
-      font-size: 1.02rem;
-      letter-spacing: -0.02em;
+      font-weight: 500;
+      font-size: 16px;
+      line-height: 1;
       color: var(--text);
+      flex-shrink: 0;
     }
     .brand img {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
       border: 1px solid var(--border-strong);
     }
     .nav-menu {
       display: flex;
       align-items: center;
       gap: 4px;
-      font-size: 0.88rem;
+      font-size: 14px;
       color: var(--text-secondary);
-      font-weight: 500;
     }
     .nav-menu a {
-      padding: 6px 12px;
+      height: 32px;
+      padding: 0 12px;
       border-radius: 8px;
-      transition: color 0.15s ease, background 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      transition: color 150ms var(--ease), background-color 150ms var(--ease);
       cursor: pointer;
     }
-    .nav-menu a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+    .nav-menu a:hover { color: var(--text); background: var(--surface); }
     .nav-menu a.active {
       color: var(--text);
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--raised);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-right { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
+    .nav-text-link {
+      font-size: 14px;
+      color: var(--text-secondary);
+      transition: color 150ms var(--ease);
+    }
+    .nav-text-link:hover { color: var(--text); }
 
+    /* BUTTONS */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 9px 16px;
-      border-radius: 9px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      font-size: 14px;
       cursor: pointer;
       border: 1px solid transparent;
       white-space: nowrap;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), transform 140ms var(--ease);
     }
-    .btn:active { transform: translateY(1px); }
+    .btn:active { transform: scale(0.98); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn-primary {
-      background: var(--primary);
-      color: #fff;
+      background: var(--text);
+      color: var(--bg-deep);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
-    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:hover { background: #ffffff; }
     .btn-secondary {
-      background: var(--surface);
+      background: var(--raised);
       color: var(--text);
       border-color: var(--border-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .btn-secondary:hover { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.22); }
-    .btn-lg { padding: 11px 20px; font-size: 0.92rem; }
+    .btn-secondary:hover { background: #2c2c30; }
+    .btn-lg { height: 44px; padding: 0 20px; font-size: 14px; }
+
+    /* TALLY SIGNATURE DOT (only on live signals) */
+    .tally {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
 
     /* PAGE VIEWS */
-    .page-view { display: none; animation: pageFade 0.18s ease; }
-    .page-view.active { display: block; }
-    @keyframes pageFade {
-      from { opacity: 0; transform: translateY(4px); }
+    .page-view { display: none; }
+    .page-view.active { display: block; animation: enter 320ms var(--ease); }
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* HERO */
+    /* HERO — asymmetric split, quiet chrome, product console carries the craft */
     .hero-wrap {
-      max-width: 1200px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 64px 24px 56px;
+      padding: 80px 24px 64px;
       display: grid;
-      grid-template-columns: minmax(290px, 1fr) minmax(380px, 1.35fr);
+      grid-template-columns: minmax(300px, 0.95fr) minmax(420px, 1.35fr);
       gap: 48px;
       align-items: center;
     }
-    .eyebrow {
+    .hero-live-line {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      padding: 5px 11px;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      margin-bottom: 18px;
-    }
-    .eyebrow-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--ok);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
     }
     .hero-copy h1 {
-      font-size: clamp(2.1rem, 3.6vw, 3.1rem);
-      font-weight: 800;
-      line-height: 1.1;
+      font-size: clamp(36px, 4.4vw, 56px);
+      font-weight: 500;
+      line-height: 1.06;
       letter-spacing: -0.03em;
-      margin-bottom: 16px;
-      color: #fff;
+      color: var(--text);
+      margin-bottom: 20px;
     }
     .hero-copy p {
+      font-size: 18px;
+      line-height: 1.55;
       color: var(--text-secondary);
-      font-size: 1rem;
-      margin-bottom: 28px;
-      max-width: 460px;
+      max-width: 34rem;
+      margin-bottom: 32px;
     }
     .hero-actions {
       display: flex;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 24px;
     }
-    .hero-meta {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      flex-wrap: wrap;
-      font-size: 0.82rem;
-      color: var(--text-muted);
-    }
-    .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
-    .hero-meta i { color: var(--text-secondary); font-size: 0.78rem; }
 
-    /* INTERACTIVE DISCORD PREVIEW */
-    .mockup-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-    .discord-window {
-      background: #1b1d22;
+    /* BROADCAST + DISCORD CONSOLE PREVIEW (the hero moment) */
+    .console-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .console-frame {
+      background: var(--bg-deep);
       border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      border-radius: 16px;
       overflow: hidden;
-      display: grid;
-      grid-template-columns: 152px 1fr;
-      min-height: 360px;
-    }
-    .dc-channels {
-      background: #16181d;
-      padding: 14px 10px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
-      border-right: 1px solid var(--border);
     }
-    .dc-srv-title {
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      padding: 4px 8px 10px;
-    }
-    .dc-ch {
-      padding: 7px 9px;
-      border-radius: 6px;
-      font-size: 0.8rem;
-      color: #8e96a6;
+    .console-bar {
+      height: 40px;
+      padding: 0 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .console-bar-left { display: flex; align-items: center; gap: 8px; }
+    .console-body {
+      display: grid;
+      grid-template-columns: 164px 1fr;
+      min-height: 336px;
+    }
+    .dc-channels {
+      background: var(--bg-deep);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-right: 1px solid var(--border);
+    }
+    .dc-ch-group {
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 4px 8px 8px;
+    }
+    .dc-ch {
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
       cursor: pointer;
-      transition: background 0.12s, color 0.12s;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
     }
-    .dc-ch:hover { background: rgba(255, 255, 255, 0.04); color: #d5d9e2; }
-    .dc-ch.active { background: rgba(255, 255, 255, 0.09); color: #fff; font-weight: 600; }
-
+    .dc-ch:hover { background: var(--surface); color: var(--text-secondary); }
+    .dc-ch.active {
+      background: var(--raised);
+      color: var(--text);
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
     .dc-main {
-      background: #1f2128;
+      background: var(--surface);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 14px 18px;
+      padding: 16px 20px;
       min-width: 0;
     }
     .dc-header {
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: #eceef2;
-      padding-bottom: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
     .dc-chat {
       flex: 1;
@@ -274,13 +307,12 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      animation: pageFade 0.2s ease;
     }
-    .dc-msg { display: flex; gap: 11px; align-items: flex-start; }
+    .dc-msg { display: flex; gap: 12px; align-items: flex-start; }
     .dc-avatar {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
       flex-shrink: 0;
       object-fit: cover;
       border: 1px solid var(--border);
@@ -289,82 +321,87 @@
     .dc-author {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      margin-bottom: 5px;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 6px;
     }
     .dc-app {
-      background: var(--primary);
-      color: #fff;
-      font-size: 0.62rem;
-      font-weight: 700;
-      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--raised);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
       border-radius: 4px;
-      letter-spacing: 0.03em;
     }
-    .dc-time { font-size: 0.7rem; color: #7e8696; font-weight: 400; }
+    .dc-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); font-weight: 400; }
     .dc-embed {
-      background: #17191f;
-      border-left: 3px solid var(--primary);
-      border-radius: 6px;
-      padding: 11px 13px;
-      font-size: 0.82rem;
-      color: #cfd4de;
-    }
-    .dc-embed-title { font-weight: 600; color: #fff; margin-bottom: 4px; font-size: 0.86rem; }
-    .dc-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
-    .dc-btn {
-      font-size: 0.74rem;
-      font-weight: 600;
-      padding: 5px 10px;
-      border-radius: 5px;
-      color: #fff;
-      background: #353945;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .dc-btn.primary { background: var(--primary); border-color: transparent; }
-    .dc-input-bar {
-      background: #282b34;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
       border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 0.78rem;
-      color: #848c9c;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .dc-embed-title { font-weight: 500; color: var(--text); margin-bottom: 4px; font-size: 14px; }
+    .dc-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .dc-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--raised);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+    }
+    .dc-btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    .dc-input-bar {
+      height: 36px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0 12px;
+      font-size: 13px;
+      color: var(--text-muted);
       display: flex;
       align-items: center;
       gap: 8px;
     }
-
     .mockup-tabs {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       overflow-x: auto;
-      padding: 2px 0;
       scrollbar-width: none;
     }
     .mockup-tabs::-webkit-scrollbar { display: none; }
     .m-tab {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
       background: transparent;
       border: 1px solid transparent;
       color: var(--text-muted);
-      font-family: inherit;
-      font-size: 0.79rem;
-      font-weight: 500;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 400;
       cursor: pointer;
-      padding: 6px 11px;
-      border-radius: 7px;
       white-space: nowrap;
-      transition: color 0.14s, background 0.14s, border-color 0.14s;
+      transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
-    .m-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
-    .m-tab.active { color: #fff; background: var(--surface); border-color: var(--border-strong); }
+    .m-tab:hover { color: var(--text); background: var(--surface); }
+    .m-tab.active { color: var(--text); background: var(--surface); border-color: var(--border-strong); font-weight: 500; }
 
-    /* PLATFORM BAR */
+    /* PLATFORM STRIP */
     .platform-strip {
-      max-width: 1200px;
-      margin: 0 auto 64px;
-      padding: 22px 24px;
+      max-width: 1280px;
+      margin: 0 auto 80px;
+      padding: 20px 24px;
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
       display: flex;
@@ -373,142 +410,126 @@
       gap: 20px;
       flex-wrap: wrap;
     }
-    .platform-strip-title {
-      font-size: 0.86rem;
-      font-weight: 500;
-      color: var(--text-muted);
-    }
-    .plat-icons { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .platform-strip-title { font-size: 13px; color: var(--text-muted); }
+    .plat-icons { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
     .plat-pill {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      font-size: 0.84rem;
-      font-weight: 500;
+      gap: 8px;
+      font-size: 13px;
       color: var(--text-secondary);
     }
-    .plat-pill i { font-size: 0.92rem; color: var(--text-muted); }
+    .plat-pill i { width: 16px; text-align: center; color: var(--text-muted); font-size: 14px; }
 
-    /* SECTIONS & CARDS */
-    .section { max-width: 1200px; margin: 0 auto 72px; padding: 0 24px; }
-    .sec-head { margin-bottom: 28px; max-width: 620px; }
+    /* SECTIONS & GRIDS */
+    .section { max-width: 1280px; margin: 0 auto 80px; padding: 0 24px; }
+    .sec-head { margin-bottom: 32px; max-width: 600px; }
     .sec-head h2 {
-      font-size: clamp(1.5rem, 2.6vw, 2rem);
-      font-weight: 700;
-      letter-spacing: -0.025em;
+      font-size: clamp(24px, 2.8vw, 32px);
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--text);
       margin-bottom: 8px;
-      color: #fff;
     }
-    .sec-head p { color: var(--text-secondary); font-size: 0.95rem; }
+    .sec-head p { color: var(--text-secondary); font-size: 15px; }
 
     .feat-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
     }
     .feat-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 22px;
+      border-radius: 12px;
+      padding: 24px;
       display: flex;
       flex-direction: column;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
     }
-    .feat-card:hover {
-      background: var(--surface-hover);
-      border-color: var(--border-strong);
-    }
+    .feat-card:hover { background: var(--raised); border-color: var(--border-strong); }
     .feat-card[data-detail], .feat-card.clickable { cursor: pointer; }
     .feat-ico {
-      width: 38px;
-      height: 38px;
-      border-radius: 9px;
-      background: rgba(255, 255, 255, 0.05);
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--bg);
       border: 1px solid var(--border);
-      color: #c7d2fe;
+      color: var(--text-secondary);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.98rem;
-      margin-bottom: 14px;
+      font-size: 14px;
+      margin-bottom: 16px;
     }
-    .feat-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      color: #fff;
-      margin-bottom: 6px;
-    }
-    .feat-card p { font-size: 0.88rem; color: var(--text-secondary); line-height: 1.55; }
-    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+    .feat-card h3 { font-size: 15px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+    .feat-card p { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
     .mini-tag {
-      font-size: 0.73rem;
-      font-weight: 500;
+      font-family: var(--font-mono);
+      font-size: 12px;
       padding: 2px 8px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.04);
+      border-radius: 4px;
+      background: var(--bg);
       border: 1px solid var(--border);
-      color: var(--text-secondary);
+      color: var(--text-muted);
     }
     .feat-more-hint {
       margin-top: auto;
-      padding-top: 14px;
+      padding-top: 16px;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.8rem;
-      font-weight: 500;
+      gap: 8px;
+      font-size: 13px;
       color: var(--text-muted);
-      transition: color 0.15s ease;
+      transition: color 150ms var(--ease);
     }
     .feat-card:hover .feat-more-hint { color: var(--text); }
 
     /* SUBPAGE HEADER */
-    .subpage-wrap { max-width: 1200px; margin: 0 auto; padding: 36px 24px 0; }
+    .subpage-wrap { max-width: 1280px; margin: 0 auto; padding: 40px 24px 0; }
     .subpage-hero {
-      padding-bottom: 28px;
-      margin-bottom: 36px;
+      padding-bottom: 32px;
+      margin-bottom: 40px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
     }
     .subpage-back {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       align-self: flex-start;
-      font-family: inherit;
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      padding: 5px 10px;
-      border-radius: 7px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
       background: var(--surface);
       border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
       cursor: pointer;
-      transition: color 0.15s, border-color 0.15s;
+      transition: color 140ms var(--ease), border-color 140ms var(--ease);
     }
-    .subpage-back:hover { color: #fff; border-color: var(--border-strong); }
+    .subpage-back:hover { color: var(--text); border-color: var(--border-strong); }
     .subpage-hero h1 {
-      font-size: clamp(1.75rem, 3vw, 2.4rem);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-      color: #fff;
+      font-size: clamp(28px, 3.2vw, 40px);
+      font-weight: 500;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+      color: var(--text);
     }
-    .subpage-hero p { color: var(--text-secondary); max-width: 680px; font-size: 0.96rem; }
+    .subpage-hero p { color: var(--text-secondary); max-width: 640px; font-size: 15px; }
 
-    .cat-block { max-width: 1200px; margin: 0 auto 52px; padding: 0 24px; }
+    .cat-block { max-width: 1280px; margin: 0 auto 56px; padding: 0 24px; }
     .cat-title {
       display: flex;
       align-items: center;
-      gap: 9px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
       color: var(--text-muted);
       margin-bottom: 16px;
     }
@@ -517,15 +538,15 @@
     .faq-item {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
+      border-radius: 12px;
       padding: 16px 20px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .faq-item summary {
       cursor: pointer;
-      font-weight: 600;
-      font-size: 0.94rem;
-      color: #fff;
+      font-weight: 500;
+      font-size: 15px;
+      color: var(--text);
       list-style: none;
       display: flex;
       align-items: center;
@@ -533,148 +554,106 @@
       gap: 12px;
     }
     .faq-item summary::-webkit-details-marker { display: none; }
-    .faq-item p { margin-top: 10px; color: var(--text-secondary); font-size: 0.88rem; line-height: 1.6; }
+    .faq-item p { margin-top: 12px; color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
 
-    /* FEATURE DETAIL MODAL */
+    /* MODAL */
     .detail-backdrop {
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: rgba(5, 6, 9, 0.76);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(15, 15, 16, 0.78);
+      backdrop-filter: blur(4px);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 24px;
       opacity: 0;
-      transition: opacity 0.16s ease;
+      transition: opacity 160ms var(--ease);
     }
     .detail-backdrop.open { display: flex; opacity: 1; }
     .detail-modal {
       width: 100%;
-      max-width: 620px;
+      max-width: 600px;
       max-height: 88vh;
       overflow-y: auto;
-      background: var(--bg-elevated);
+      background: var(--surface);
       border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
-      padding: 28px;
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72);
-      transform: scale(0.96);
+      border-radius: 16px;
+      padding: 24px;
+      transform: translateY(8px);
       opacity: 0;
-      transition: transform 0.18s ease, opacity 0.16s ease;
+      transition: transform 200ms var(--ease), opacity 180ms var(--ease);
       position: relative;
     }
-    .detail-backdrop.open .detail-modal { transform: scale(1); opacity: 1; }
+    .detail-backdrop.open .detail-modal { transform: translateY(0); opacity: 1; }
     .detail-close {
       position: absolute;
-      top: 18px;
-      right: 18px;
-      width: 34px;
-      height: 34px;
+      top: 20px;
+      right: 20px;
+      width: 32px;
+      height: 32px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--surface);
+      background: var(--raised);
       color: var(--text-secondary);
-      font-size: 0.92rem;
+      font-size: 14px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: color 0.15s, background 0.15s;
+      transition: color 140ms var(--ease), background-color 140ms var(--ease);
     }
-    .detail-close:hover { background: var(--surface-hover); color: #fff; }
-    .detail-header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding-right: 40px;
-      margin-bottom: 16px;
-    }
-    .detail-cat {
-      font-size: 0.74rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      margin-bottom: 3px;
-    }
-    .detail-header h2 {
-      font-size: 1.28rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: #fff;
-      line-height: 1.25;
-    }
-    .detail-lead {
-      color: var(--text-secondary);
-      font-size: 0.92rem;
-      margin-bottom: 18px;
-      line-height: 1.6;
-    }
-    .detail-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
+    .detail-close:hover { color: var(--text); background: #2c2c30; }
+    .detail-header { display: flex; align-items: center; gap: 12px; padding-right: 40px; margin-bottom: 16px; }
+    .detail-cat { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; }
+    .detail-header h2 { font-size: 20px; font-weight: 500; color: var(--text); line-height: 1.25; }
+    .detail-lead { color: var(--text-secondary); font-size: 14px; margin-bottom: 16px; line-height: 1.55; }
+    .detail-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
     .detail-list li {
-      background: var(--surface);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 13px;
-      font-size: 0.87rem;
-      color: #dfe3ec;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      color: var(--text);
       display: flex;
       align-items: flex-start;
       gap: 10px;
     }
-    .detail-list li i { color: var(--ok); margin-top: 3px; font-size: 0.82rem; flex-shrink: 0; }
+    .detail-list li i { color: var(--ok); margin-top: 3px; font-size: 12px; flex-shrink: 0; }
     .detail-tip {
-      background: rgba(88, 101, 242, 0.09);
-      border: 1px solid rgba(88, 101, 242, 0.24);
-      border-radius: 9px;
-      padding: 11px 14px;
-      font-size: 0.84rem;
-      color: #c7d2fe;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 2px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--text-secondary);
       margin-bottom: 20px;
     }
-    .detail-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .detail-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
     /* CTA & FOOTER */
     .cta-box {
-      max-width: 1152px;
-      margin: 0 auto 72px;
-      padding: 40px 28px;
-      border-radius: var(--radius-lg);
+      max-width: 1232px;
+      margin: 0 auto 80px;
+      padding: 32px;
+      border-radius: 16px;
       background: var(--surface);
-      border: 1px solid var(--border-strong);
+      border: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 24px;
       flex-wrap: wrap;
     }
-    .cta-box h2 {
-      font-size: clamp(1.35rem, 2.4vw, 1.75rem);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 6px;
-      color: #fff;
-    }
-    .cta-box p { color: var(--text-secondary); font-size: 0.92rem; max-width: 540px; }
-    .cta-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+    .cta-box h2 { font-size: 24px; font-weight: 500; letter-spacing: -0.02em; margin-bottom: 4px; color: var(--text); }
+    .cta-box p { color: var(--text-secondary); font-size: 14px; max-width: 520px; }
+    .cta-btns { display: flex; gap: 12px; flex-wrap: wrap; }
 
-    .footer {
-      border-top: 1px solid var(--border);
-      padding: 28px 24px;
-      color: var(--text-muted);
-      font-size: 0.82rem;
-    }
+    .footer { border-top: 1px solid var(--border); padding: 24px; color: var(--text-muted); font-size: 13px; }
     .footer-inner {
-      max-width: 1200px;
+      max-width: 1280px;
       margin: 0 auto;
       display: flex;
       align-items: center;
@@ -682,26 +661,26 @@
       gap: 16px;
       flex-wrap: wrap;
     }
-    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
     .footer-links a:hover { color: var(--text); }
 
     @media (max-width: 980px) {
-      .hero-wrap { grid-template-columns: 1fr; padding-top: 40px; gap: 36px; }
+      .hero-wrap { grid-template-columns: 1fr; padding: 48px 24px 40px; gap: 32px; }
+      .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
-      .discord-window { grid-template-columns: 1fr; }
+      .topbar { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
+      .nav-left { gap: 12px; width: 100%; justify-content: space-between; }
+      .nav-menu { width: 100%; overflow-x: auto; }
+      .console-body { grid-template-columns: 1fr; }
       .dc-channels { display: none; }
-      .topbar { padding: 12px 16px; }
-      .nav-left { gap: 10px; width: 100%; justify-content: space-between; }
-      .nav-menu { width: 100%; gap: 4px; font-size: 0.82rem; overflow-x: auto; }
-      .subpage-wrap, .cat-block, .section { padding-left: 16px; padding-right: 16px; }
       .feat-grid { grid-template-columns: 1fr; }
+      .subpage-wrap, .cat-block, .section { padding-left: 16px; padding-right: 16px; }
     }
   </style>
 </head>
 <body>
 
-  <!-- TOP NAVIGATION -->
   <div class="topbar-wrap">
     <header class="topbar">
       <div class="nav-left">
@@ -717,9 +696,7 @@
         </nav>
       </div>
       <div class="nav-right">
-        <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">
-          Bot einladen
-        </a>
+        <a class="nav-text-link" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
         <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">
           <i class="fa-brands fa-discord"></i> Mit Discord anmelden
         </a>
@@ -727,50 +704,57 @@
     </header>
   </div>
 
-  <!-- ==================== STARTSEITE ==================== -->
+  <!-- STARTSEITE -->
   <div id="page-home" class="page-view active">
     <main class="hero-wrap">
       <div class="hero-copy">
-        <div class="eyebrow">
-          <span class="eyebrow-dot"></span>
-          <span id="heroLiveText">Online &bull; Kostenlos &amp; ohne Abo</span>
+        <div class="hero-live-line">
+          <span class="tally"></span>
+          <span id="heroLiveText">Online · Kostenlos ohne Paywall</span>
         </div>
-        <h1>Discord, Twitch und OBS in einem Dashboard.</h1>
+        <h1>Ein Steuerpult für Discord, Twitch und OBS</h1>
         <p>
-          Verwalte deinen Discord-Server, steuere deinen Twitch-Chatbot und betreibe eigene OBS-Overlays zentral über eine Oberfläche. Jedes Modul lässt sich pro Server einzeln aktivieren.
+          Verwalte Server-Rollen, Tickets, Moderation, deinen Twitch-Chatbot und eigene OBS Browser-Overlays an einem Ort. Jedes Modul bleibt pro Server einzeln schaltbar.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-lg" href="https://bot.mrmorgens.de/?login=1">
             <i class="fa-brands fa-discord"></i> Mit Discord anmelden
           </a>
           <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">
-            <i class="fa-solid fa-plus"></i> Zu Discord hinzufügen
+            Bot für Server einladen
           </a>
-        </div>
-        <div class="hero-meta">
-          <span><i class="fa-solid fa-check"></i> Keine Paywall</span>
-          <span><i class="fa-solid fa-lock"></i> HTTPS via Cloudflare</span>
-          <span><i class="fa-solid fa-sliders"></i> Über 30 Module</span>
         </div>
       </div>
 
-      <div class="mockup-col">
-        <div class="discord-window">
-          <div class="dc-channels" id="mockupChannelList">
-            <div class="dc-srv-title">Vorschau</div>
-            <div class="dc-ch active" data-scene="welcome"># willkommen</div>
-            <div class="dc-ch" data-scene="tickets"># support-tickets</div>
-            <div class="dc-ch" data-scene="twitch"># live-alerts</div>
-            <div class="dc-ch" data-scene="security"># server-log</div>
-            <div class="dc-ch" data-scene="games"># gratis-spiele</div>
-            <div class="dc-ch" data-scene="voice"># sprach-steuerung</div>
+      <div class="console-col">
+        <div class="console-frame">
+          <div class="console-bar">
+            <div class="console-bar-left">
+              <span class="tally"></span>
+              <span>morgens-bot · live-vorschau</span>
+            </div>
+            <span id="consoleSceneTag">kanal 1/6</span>
           </div>
-          <div class="dc-main">
-            <div class="dc-header" id="mockupHeader"># willkommen</div>
-            <div class="dc-chat" id="mockupChat"></div>
-            <div class="dc-input-bar">
-              <i class="fa-solid fa-circle-plus"></i>
-              <span id="mockupInputPlaceholder">Nachricht #willkommen</span>
+          <div class="console-body">
+            <div class="dc-channels" id="mockupChannelList">
+              <div class="dc-ch-group">Kanäle</div>
+              <div class="dc-ch active" data-scene="welcome"># willkommen</div>
+              <div class="dc-ch" data-scene="tickets"># support-tickets</div>
+              <div class="dc-ch" data-scene="twitch"># live-alerts</div>
+              <div class="dc-ch" data-scene="security"># server-log</div>
+              <div class="dc-ch" data-scene="games"># gratis-spiele</div>
+              <div class="dc-ch" data-scene="voice"># sprach-steuerung</div>
+            </div>
+            <div class="dc-main">
+              <div class="dc-header">
+                <span id="mockupHeader"># willkommen</span>
+                <span class="mono" style="font-size:11px;color:var(--text-muted);">bot.mrmorgens.de</span>
+              </div>
+              <div class="dc-chat" id="mockupChat"></div>
+              <div class="dc-input-bar">
+                <i class="fa-solid fa-plus" style="font-size:11px;"></i>
+                <span id="mockupInputPlaceholder">Nachricht an #willkommen</span>
+              </div>
             </div>
           </div>
         </div>
@@ -787,7 +771,7 @@
     </main>
 
     <section class="platform-strip">
-      <div class="platform-strip-title" id="stripServerCount">Unterstützte Plattformen &amp; Integrationen</div>
+      <div class="platform-strip-title" id="stripServerCount">Unterstützte Plattformen</div>
       <div class="plat-icons">
         <span class="plat-pill"><i class="fa-brands fa-discord"></i> Discord</span>
         <span class="plat-pill"><i class="fa-brands fa-twitch"></i> Twitch</span>
@@ -801,170 +785,170 @@
 
     <section class="section" id="home-preview-features">
       <div class="sec-head">
-        <h2>Modular aufgebaut, ohne Ballast</h2>
-        <p>Schalte nur die Bereiche ein, die dein Server wirklich braucht. Alle Einstellungen werden isoliert pro Server gespeichert.</p>
+        <h2>Sechs Bereiche, klar getrennt</h2>
+        <p>Schalte nur ein, was dein Server braucht. Alle Einstellungen werden isoliert pro Discord-Server gespeichert.</p>
       </div>
       <div class="feat-grid">
         <div class="feat-card clickable" onclick="openPage('obs-twitch')">
           <div class="feat-ico"><i class="fa-solid fa-tv"></i></div>
           <h3>OBS Alert-Box &amp; Multi-Chat</h3>
           <p>Eigene GIFs und Sounds für Stream-Alerts sowie eine Chat-Box mit 10 Designs für Twitch, Kick, YouTube, TikTok und Discord.</p>
-          <div class="feat-more-hint">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <div class="feat-more-hint">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('obs-twitch')">
           <div class="feat-ico"><i class="fa-brands fa-twitch"></i></div>
-          <h3>Live Twitch-Chatbot</h3>
-          <p>Befehle, bearbeitbare Timer, Watchtime, Followage, Zähler, Stream-Zeitplan (!plan) und Spamfilter mit Löschen und Timeout.</p>
-          <div class="feat-more-hint">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <h3>Twitch IRC-Chatbot</h3>
+          <p>Eigene Befehle, bearbeitbare Timer, Watchtime, Followage, Stream-Zeitplan (!plan) und Spamfilter mit Löschen und Timeout.</p>
+          <div class="feat-more-hint">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('sicherheit')">
           <div class="feat-ico"><i class="fa-solid fa-shield-halved"></i></div>
           <h3>Server-Sicherheit</h3>
           <p>Live Security-Score, Anti-Nuke, Notfall-Lockdown, Anti-Raid, Alt-Account-Prüfung, Anti-Scam-Filter und Audit-Log.</p>
-          <div class="feat-more-hint">Schutzfunktionen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <div class="feat-more-hint">Schutzfunktionen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('funktionen')">
           <div class="feat-ico"><i class="fa-solid fa-ticket"></i></div>
-          <h3>Tickets &amp; Bewerbungen</h3>
-          <p>Bis zu 10 Ticket-Kategorien mit eigenen Rollen und HTML-Transkripten sowie Team-Bewerbungen per Discord-Formular.</p>
-          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <h3>Tickets &amp; Team-Bewerbungen</h3>
+          <p>Bis zu 10 Ticket-Kategorien mit eigenen Team-Rollen und HTML-Transkripten sowie Bewerbungen per Discord-Formular.</p>
+          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('funktionen')">
           <div class="feat-ico"><i class="fa-solid fa-bullhorn"></i></div>
           <h3>11 Social Alerts &amp; Gratis-Spiele</h3>
-          <p>Automatische Stream-, Video- und Spiel-Update-Benachrichtigungen sowie 0-€-Deals mit optionaler deutscher Übersetzung.</p>
-          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <p>Stream-, Video- und Spiel-Update-Benachrichtigungen sowie 0-€-Deals mit optionaler deutscher Übersetzung.</p>
+          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('funktionen')">
           <div class="feat-ico"><i class="fa-solid fa-sliders"></i></div>
-          <h3>Community, Rollen &amp; Automatisierung</h3>
-          <p>Button- &amp; Dropdown-Rollen, Auto-Responder, Coins &amp; Rollen-Shop, Geburtstags-Bot, Musik, Temp-Voice und 14-Tage-Statistiken.</p>
-          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.74rem;"></i></div>
+          <h3>Rollen, Community &amp; Musik</h3>
+          <p>Button- &amp; Dropdown-Rollen, Auto-Responder, Coins-Shop, Geburtstags-Bot, Musik-Bot (/play), Temp-Voice und 14-Tage-Statistiken.</p>
+          <div class="feat-more-hint">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ==================== FUNKTIONEN ==================== -->
+  <!-- FUNKTIONEN -->
   <div id="page-funktionen" class="page-view">
     <div class="subpage-wrap">
       <section class="subpage-hero">
         <button type="button" class="subpage-back" onclick="openPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
         <h1>Funktionen im Überblick</h1>
-        <p>Klicke auf eine Kachel für Details, Befehle und Einrichtungshinweise. Jedes Modul ist pro Server einzeln ein- und ausschaltbar.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          <a class="btn btn-primary" href="https://bot.mrmorgens.de/"><i class="fa-solid fa-sliders"></i> Im Dashboard öffnen</a>
+        <p>Klicke auf eine Karte für Details, Befehle und Einrichtungshinweise. Jedes Modul lässt sich pro Server einzeln aktivieren.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+          <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Mit Discord anmelden</a>
           <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
         </div>
       </section>
     </div>
 
     <section class="cat-block">
-      <div class="cat-title"><i class="fa-solid fa-users"></i> Community &amp; Interaktion</div>
+      <div class="cat-title"><i class="fa-solid fa-users"></i> Community und Interaktion</div>
       <div class="feat-grid">
         <div class="feat-card" data-detail="coins">
           <div class="feat-ico"><i class="fa-solid fa-coins"></i></div>
           <h3>Server-Coins &amp; Rollen-Shop</h3>
           <p>Eigene Server-Währung beim Schreiben und über <code>/daily</code> sammeln und im <code>/shop</code> gegen echte Discord-Rollen tauschen.</p>
           <div class="tag-row"><span class="mini-tag">/coins</span><span class="mini-tag">/daily</span><span class="mini-tag">/shop</span><span class="mini-tag">/buy</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="birthdays">
           <div class="feat-ico"><i class="fa-solid fa-cake-candles"></i></div>
           <h3>Geburtstags-Bot</h3>
           <p>Mitglieder tragen ihr Datum per <code>/geburtstag</code> ein. Automatische Glückwünsche in deiner Zeitzone und optionale 24h-Rolle.</p>
           <div class="tag-row"><span class="mini-tag">/geburtstag</span><span class="mini-tag">24h-Rolle</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="levels">
           <div class="feat-ico"><i class="fa-solid fa-trophy"></i></div>
           <h3>Level, Bestenliste &amp; Mitglied der Woche</h3>
           <p>XP pro Nachricht, automatische Rollen-Belohnungen pro Level, Web-Bestenliste und wöchentliche Aktivitätsauszeichnung.</p>
           <div class="tag-row"><span class="mini-tag">/rank</span><span class="mini-tag">/leaderboard</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="welcome">
           <div class="feat-ico"><i class="fa-solid fa-sliders"></i></div>
           <h3>Button-Rollen, Willkommen &amp; Starboard</h3>
-          <p>Moderne Discord-Buttons und Dropdowns für Self-Roles ohne Nachrichten-ID, Willkommens-Embeds, Auto-Rollen und Starboard.</p>
+          <p>Discord-Buttons und Dropdowns für Self-Roles ohne Nachrichten-ID, Willkommens-Embeds, Auto-Rollen und Starboard.</p>
           <div class="tag-row"><span class="mini-tag">Buttons &amp; Dropdown</span><span class="mini-tag">Auto-Rolle</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="giveaways">
           <div class="feat-ico"><i class="fa-solid fa-gift"></i></div>
           <h3>Gewinnspiele, Umfragen &amp; Vorschlagsbox</h3>
           <p>Neustart-feste Giveaways aus dem Dashboard, Abstimmungen und Community-Vorschläge mit automatischem Diskussions-Thread.</p>
           <div class="tag-row"><span class="mini-tag">Giveaways</span><span class="mini-tag">Umfragen</span><span class="mini-tag">/vorschlag</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="music">
           <div class="feat-ico"><i class="fa-solid fa-music"></i></div>
           <h3>Musik-Bot &amp; Spotify-Rolle</h3>
           <p>YouTube und SoundCloud über <code>/play</code> mit Audio-Ringpuffer, Warteschlange, Steuer-Buttons und optionaler Spotify-Rolle.</p>
           <div class="tag-row"><span class="mini-tag">/play</span><span class="mini-tag">/queue</span><span class="mini-tag">Spotify-Rolle</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
       </div>
     </section>
 
     <section class="cat-block">
-      <div class="cat-title"><i class="fa-solid fa-screwdriver-wrench"></i> Verwaltung, Support &amp; Werkzeuge</div>
+      <div class="cat-title"><i class="fa-solid fa-screwdriver-wrench"></i> Verwaltung, Support und Werkzeuge</div>
       <div class="feat-grid">
         <div class="feat-card" data-detail="tickets">
           <div class="feat-ico"><i class="fa-solid fa-ticket"></i></div>
           <h3>Ticketsystem mit HTML-Transkripten</h3>
           <p>Bis zu 10 Kategorie-Buttons mit eigenen Team-Rollen je Button, Panel-Branding (Logo &amp; Banner) und optionalen HTML-Transkripten.</p>
           <div class="tag-row"><span class="mini-tag">10 Kategorien</span><span class="mini-tag">HTML-Transkript</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="applications">
           <div class="feat-ico"><i class="fa-solid fa-file-signature"></i></div>
           <h3>Team-Bewerbungen</h3>
           <p>Bewerbungs-Panel mit bis zu 5 eigenen Fragen im Discord-Modal. Ein Klick im Team-Kanal nimmt an, vergibt die Rolle und sendet eine DM.</p>
           <div class="tag-row"><span class="mini-tag">Discord-Modal</span><span class="mini-tag">Auto-Rolle</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="analytics">
           <div class="feat-ico"><i class="fa-solid fa-chart-column"></i></div>
           <h3>Statistiken, Zählerkanäle &amp; Invite-Tracker</h3>
           <p>Optionale 14-Tage-Diagramme für Nachrichten, Joins und Top-Kanäle, automatische Zählerkanäle und Einladungs-Tracking.</p>
           <div class="tag-row"><span class="mini-tag">14-Tage-Charts</span><span class="mini-tag">/invites</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="tempvoice">
           <div class="feat-ico"><i class="fa-solid fa-volume-high"></i></div>
           <h3>Temp-Voice mit Steuer-Panel</h3>
           <p>Join-to-Create Sprachkanäle, die sich beim Verlassen selbst aufräumen — optional mit Buttons für Name, Limit, Sperre und Kick.</p>
           <div class="tag-row"><span class="mini-tag">Join-to-Create</span><span class="mini-tag">Steuer-Panel</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="social">
           <div class="feat-ico"><i class="fa-solid fa-bullhorn"></i></div>
           <h3>11 Social Alerts, Gratis-Spiele &amp; Zeitplan</h3>
           <p>Twitch, YouTube, Kick, TikTok, Bluesky, Reddit, RSS, Steam-Patch-Notes, 0-€-Deals (mit DE-Übersetzer) und Stream-Zeitplan mit Countdown.</p>
           <div class="tag-row"><span class="mini-tag">11 Plattformen</span><span class="mini-tag">/freegames</span><span class="mini-tag">Countdown</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="tools">
           <div class="feat-ico"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
           <h3>Auto-Responder, 7TV-Emojis &amp; Backups</h3>
           <p>Automatische Chat-Antworten auf Schlüsselwörter, 7TV/BTTV-Emote-Upload (<code>/7tv</code>), Server-Backup Export/Import, Schnellsuche und 4 Themes.</p>
           <div class="tag-row"><span class="mini-tag">Auto-Responder</span><span class="mini-tag">/7tv</span><span class="mini-tag">Backup</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ==================== OBS & TWITCH ==================== -->
+  <!-- OBS & TWITCH -->
   <div id="page-obs-twitch" class="page-view">
     <div class="subpage-wrap">
       <section class="subpage-hero">
         <button type="button" class="subpage-back" onclick="openPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
         <h1>OBS Overlays &amp; Twitch-Chatbot</h1>
         <p>Direkt aus deinem eigenen Bot als OBS Browser-Quelle einbinden — ohne Wasserzeichen, ohne Drittanbieter-Konto und mit Echtzeit-WebSockets.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          <a class="btn btn-primary" href="https://bot.mrmorgens.de/"><i class="fa-brands fa-twitch"></i> Im Dashboard einrichten</a>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+          <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Im Dashboard einrichten</a>
           <a class="btn btn-secondary" href="#funktionen" onclick="openPage('funktionen'); return false;">Alle Discord-Module</a>
         </div>
       </section>
@@ -978,21 +962,21 @@
           <h3>OBS Alert-Box</h3>
           <p>Follow-, Sub-, Gift-, Raid- und Bits-Alerts mit eigenen GIFs, Bildern und MP3/WAV-Sounds, Animationen und Test-Auslöser.</p>
           <div class="tag-row"><span class="mini-tag">Eigene Medien</span><span class="mini-tag">WebSocket</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="obs_chatbox">
           <div class="feat-ico"><i class="fa-solid fa-comments"></i></div>
           <h3>Multi-Plattform Chat-Box (10 Designs)</h3>
-          <p>Vereint Twitch, Kick, YouTube, TikTok und Discord in einem Overlay — wählbar aus 10 Layouts von minimalistisch bis HUD.</p>
+          <p>Vereint Twitch, Kick, YouTube, TikTok und Discord in einem Overlay — wählbar aus 10 Layouts von schlicht bis HUD.</p>
           <div class="tag-row"><span class="mini-tag">10 Designs</span><span class="mini-tag">5 Plattformen</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="obs_badges">
           <div class="feat-ico"><i class="fa-solid fa-icons"></i></div>
           <h3>Twitch-Badges &amp; 7TV/BTTV/FFZ</h3>
           <p>Originale Twitch-Abzeichen (Broadcaster, Mod, VIP, Sub) sowie animierte Twitch-, 7TV-, BetterTTV- und FFZ-Emotes.</p>
           <div class="tag-row"><span class="mini-tag">Original-Badges</span><span class="mini-tag">7TV / BTTV / FFZ</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
       </div>
     </section>
@@ -1005,99 +989,99 @@
           <h3>Chat-Befehle &amp; 14 Module</h3>
           <p>Eigene Befehle, Gesamt-Watchtime (<code>!watchtime</code>), <code>!followage</code>, <code>!uptime</code>, <code>!plan</code> und StreamElements-Import.</p>
           <div class="tag-row"><span class="mini-tag">!watchtime</span><span class="mini-tag">!followage</span><span class="mini-tag">!plan</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="tc_timers">
           <div class="feat-ico"><i class="fa-solid fa-stopwatch"></i></div>
           <h3>Timer, Zähler &amp; Zitate</h3>
           <p>Automatische Chat-Timer direkt bearbeitbar und pausierbar, Live-Zähler (z. B. <code>!deaths</code>) und Zitate-Sammlung (<code>!quote</code>).</p>
           <div class="tag-row"><span class="mini-tag">Auto-Timer</span><span class="mini-tag">Zähler</span><span class="mini-tag">Zitate</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="tc_spam">
           <div class="feat-ico"><i class="fa-solid fa-shield-halved"></i></div>
           <h3>Twitch-Spamfilter mit Eskalation</h3>
           <p>Filtert verbotene Wörter, Links und Caps: Erstverstoß löscht und verwarnt über die Twitch-API, Wiederholung setzt einen Timeout.</p>
           <div class="tag-row"><span class="mini-tag">Löschen + Warnung</span><span class="mini-tag">Auto-Timeout</span></div>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ==================== SICHERHEIT ==================== -->
+  <!-- SICHERHEIT -->
   <div id="page-sicherheit" class="page-view">
     <div class="subpage-wrap">
       <section class="subpage-hero">
         <button type="button" class="subpage-back" onclick="openPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
         <h1>Sicherheit &amp; Datenschutz</h1>
         <p>Mehrstufiger Schutz für Discord-Server und Web-Infrastruktur — von Anti-Nuke über Phishing-Abwehr bis Cloudflare HTTPS und Fail2Ban.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          <a class="btn btn-primary" href="https://bot.mrmorgens.de/"><i class="fa-solid fa-shield-halved"></i> Security-Score prüfen</a>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+          <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Security-Score prüfen</a>
           <a class="btn btn-secondary" href="https://bot.mrmorgens.de/privacy.html">Datenschutzerklärung</a>
         </div>
       </section>
     </div>
 
     <section class="cat-block">
-      <div class="cat-title"><i class="fa-solid fa-shield-halved"></i> Schutzmodule &amp; Infrastruktur</div>
+      <div class="cat-title"><i class="fa-solid fa-shield-halved"></i> Schutzmodule und Infrastruktur</div>
       <div class="feat-grid">
         <div class="feat-card" data-detail="sec_score">
           <div class="feat-ico"><i class="fa-solid fa-gauge-high"></i></div>
           <h3>Live-Sicherheits-Check (0–100 %)</h3>
           <p>Bewertet deinen Server anhand von 10 Kriterien inklusive Bot-Berechtigungen und verlinkt direkt auf offene Punkte.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="sec_antinuke">
           <div class="feat-ico"><i class="fa-solid fa-triangle-exclamation"></i></div>
           <h3>Anti-Nuke &amp; Notfall-Lockdown</h3>
           <p>Stoppt Massen-Löschungen und Massen-Banns per Quarantäne und Owner-DM. Mit <code>/lockdown</code> sperrst du sofort alle Textkanäle.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="sec_antiraid">
           <div class="feat-ico"><i class="fa-solid fa-users-slash"></i></div>
           <h3>Anti-Raid &amp; Alt-Account-Schutz</h3>
           <p>Erkennt Bot-Beitrittswellen sowie frisch erstellte Accounts anhand des Account-Alters mit anpassbaren Schwellenwerten.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="sec_antiscam">
           <div class="feat-ico"><i class="fa-solid fa-filter"></i></div>
           <h3>Anti-Scam, Honeypot &amp; Auto-Mod</h3>
           <p>Entfernt Nitro- und Steam-Phishing-Links sofort, fängt Spam-Bots im Köder-Kanal ab und filtert Schimpfwörter und Caps.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="sec_verify">
           <div class="feat-ico"><i class="fa-solid fa-user-check"></i></div>
           <h3>Klick-Verifizierung &amp; Server-Log</h3>
           <p>Neustart-festes Verifizierungs-Panel per Button plus lückenloses Audit-Log für Banns, Kicks, Timeouts, Voice und Dashboard-Änderungen.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="sec_infra">
           <div class="feat-ico"><i class="fa-solid fa-lock"></i></div>
           <h3>Cloudflare HTTPS, OAuth2 &amp; Fail2Ban</h3>
           <p>Vollständiges HTTPS mit HSTS und CSP, strenge OAuth2-Serverprüfung, Fail2Ban bei Fehlversuchen und verschlüsselte API-Tokens.</p>
-          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.7rem;"></i></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ==================== SUPPORT ==================== -->
+  <!-- SUPPORT -->
   <div id="page-support" class="page-view">
     <div class="subpage-wrap">
       <section class="subpage-hero">
         <button type="button" class="subpage-back" onclick="openPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
         <h1>Support &amp; Häufige Fragen</h1>
         <p>Direkte Hilfe über unseren Discord-Server oder rund um die Uhr über den eingebauten Hilfe-Assistenten im Dashboard und via <code>/ask</code>.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          <a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener"><i class="fa-brands fa-discord"></i> Support-Discord</a>
-          <a class="btn btn-secondary" href="https://bot.mrmorgens.de/">Dashboard öffnen</a>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+          <a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Support-Discord</a>
+          <a class="btn btn-secondary" href="https://bot.mrmorgens.de/?login=1">Dashboard öffnen</a>
         </div>
       </section>
     </div>
 
     <section class="cat-block">
-      <div class="feat-grid" style="margin-bottom: 36px;">
+      <div class="feat-grid" style="margin-bottom: 32px;">
         <div class="feat-card">
           <div class="feat-ico"><i class="fa-brands fa-discord"></i></div>
           <h3>Support-Server</h3>
@@ -1108,7 +1092,7 @@
           <div class="feat-ico"><i class="fa-solid fa-circle-question"></i></div>
           <h3>Hilfe-Assistent (/ask)</h3>
           <p>Antwortet direkt in Discord oder im Dashboard-Chat auf Fragen zur Einrichtung, Berechtigungen und Befehlen.</p>
-          <div style="margin-top:16px;"><a class="btn btn-secondary" href="https://bot.mrmorgens.de/">Zum Dashboard</a></div>
+          <div style="margin-top:16px;"><a class="btn btn-secondary" href="https://bot.mrmorgens.de/?login=1">Zum Dashboard</a></div>
         </div>
         <div class="feat-card">
           <div class="feat-ico"><i class="fa-solid fa-scale-balanced"></i></div>
@@ -1123,19 +1107,19 @@
 
       <div class="cat-title"><i class="fa-solid fa-list-ul"></i> Häufige Fragen</div>
       <details class="faq-item" open>
-        <summary>Ist Morgens Bot dauerhaft kostenlos? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:0.8rem;"></i></summary>
+        <summary>Ist Morgens Bot dauerhaft kostenlos? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:12px;"></i></summary>
         <p>Ja. Alle Module — einschließlich OBS Alert-Box, Multi-Chat-Box, Twitch-Chatbot, Ticketsystem, Anti-Nuke, Coins-Shop, Geburtstags-Bot und Musik — sind ohne Abo nutzbar.</p>
       </details>
       <details class="faq-item">
-        <summary>Wie richte ich den Bot auf meinem Server ein? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:0.8rem;"></i></summary>
+        <summary>Wie richte ich den Bot auf meinem Server ein? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:12px;"></i></summary>
         <p>Lade den Bot über „Bot einladen“ auf deinen Server ein, öffne anschließend <strong>bot.mrmorgens.de</strong>, melde dich mit Discord an und wähle oben links deinen Server aus.</p>
       </details>
       <details class="faq-item">
-        <summary>Sind meine Server-Einstellungen von anderen getrennt? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:0.8rem;"></i></summary>
+        <summary>Sind meine Server-Einstellungen von anderen getrennt? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:12px;"></i></summary>
         <p>Ja. Jeder Server hat eine isolierte Konfiguration. Zugriff über das Dashboard erhalten nur Accounts mit der Discord-Berechtigung „Administrator“ oder „Server verwalten“.</p>
       </details>
       <details class="faq-item">
-        <summary>Warum kann der Bot eine Rolle nicht vergeben? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:0.8rem;"></i></summary>
+        <summary>Warum kann der Bot eine Rolle nicht vergeben? <i class="fa-solid fa-chevron-down" style="color:var(--text-muted);font-size:12px;"></i></summary>
         <p>In den Discord-Servereinstellungen unter <strong>Rollen</strong> muss die Rolle von <strong>Morgens Bot</strong> oberhalb der Rollen stehen, die automatisch vergeben werden sollen.</p>
       </details>
     </section>
@@ -1145,12 +1129,12 @@
   <div style="padding: 0 24px;">
     <section class="cta-box">
       <div>
-        <h2>In weniger als einer Minute einsatzbereit.</h2>
-        <p>Füge Morgens Bot hinzu und aktiviere im Dashboard genau die Module, die zu deinem Server passen.</p>
+        <h2>In unter einer Minute startklar</h2>
+        <p>Lade Morgens Bot ein und aktiviere im Dashboard genau die Module, die zu deinem Server passen.</p>
       </div>
       <div class="cta-btns">
-        <a class="btn btn-primary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
-        <a class="btn btn-secondary btn-lg" href="https://bot.mrmorgens.de/">Dashboard öffnen</a>
+        <a class="btn btn-primary btn-lg" href="https://bot.mrmorgens.de/?login=1">Mit Discord anmelden</a>
+        <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
       </div>
     </section>
   </div>
@@ -1172,17 +1156,16 @@
       <ul id="detailModalList" class="detail-list"></ul>
       <div id="detailModalTip" class="detail-tip"></div>
       <div class="detail-actions">
-        <a class="btn btn-primary" href="https://bot.mrmorgens.de/">Im Dashboard einrichten</a>
+        <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Im Dashboard einrichten</a>
         <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
         <button type="button" class="btn btn-secondary" onclick="closeFeatureDetail()">Schließen</button>
       </div>
     </div>
   </div>
 
-  <!-- FOOTER -->
   <footer class="footer">
     <div class="footer-inner">
-      <div>&copy; 2026 Morgens Bot by Mr_Morgens</div>
+      <span>&copy; 2026 Morgens Bot by Mr_Morgens</span>
       <div class="footer-links">
         <a href="https://bot.mrmorgens.de/">Dashboard</a>
         <a href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
@@ -1197,31 +1180,31 @@
     const SCENES = {
       welcome: {
         header: '# willkommen',
-        placeholder: 'Nachricht #willkommen',
+        placeholder: 'Nachricht an #willkommen',
         html: `
-          <div style="font-size:0.78rem;color:#8e96a6;margin-bottom:4px;"><strong style="color:#fff;">Alex</strong> ist dem Server beigetreten.</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;"><span style="color:var(--text);">Alex</span> ist dem Server beigetreten</div>
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 14:24</span></div>
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">14:24</span></div>
               <div class="dc-embed">
                 <div class="dc-embed-title">Willkommen auf dem Server</div>
-                <div>Hallo <span style="color:#a5b4fc;">@Alex</span>, du bist Mitglied <strong>#248</strong>. Deine Start-Rolle wurde automatisch zugewiesen.</div>
+                <div>Hallo <span style="color:var(--text);">@Alex</span>, du bist Mitglied #248. Deine Start-Rolle wurde automatisch zugewiesen.</div>
               </div>
             </div>
           </div>`
       },
       tickets: {
         header: '# support-tickets',
-        placeholder: 'Nachricht #support-tickets',
+        placeholder: 'Nachricht an #support-tickets',
         html: `
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 14:30</span></div>
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">14:30</span></div>
               <div class="dc-embed">
                 <div class="dc-embed-title">Support-Ticket erstellen</div>
-                <div>Wähle die passende Kategorie. Nur die zugewiesenen Team-Rollen erhalten Zugriff. Beim Schließen wird optional ein HTML-Transkript archiviert.</div>
+                <div>Wähle eine Kategorie. Nur zugewiesene Team-Rollen erhalten Zugriff. Beim Schließen wird optional ein HTML-Transkript archiviert.</div>
               </div>
               <div class="dc-btns">
                 <span class="dc-btn primary">Support</span>
@@ -1233,12 +1216,12 @@
       },
       twitch: {
         header: '# live-alerts',
-        placeholder: 'Nachricht #live-alerts',
+        placeholder: 'Nachricht an #live-alerts',
         html: `
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 19:00</span></div>
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">19:00</span></div>
               <div class="dc-embed" style="border-left-color:#9146FF;">
                 <div class="dc-embed-title">Mr_Morgens ist live auf Twitch</div>
                 <div>Stream-Benachrichtigung (1x pro Streamstart), OBS Alert-Box und Multi-Plattform Chat-Box sind aktiv.</div>
@@ -1248,28 +1231,28 @@
       },
       security: {
         header: '# server-log',
-        placeholder: 'Nachricht #server-log',
+        placeholder: 'Nachricht an #server-log',
         html: `
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 15:12</span></div>
-              <div class="dc-embed" style="border-left-color:#ef4444;">
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">15:12</span></div>
+              <div class="dc-embed" style="border-left-color:var(--bad);">
                 <div class="dc-embed-title">Anti-Scam ausgelöst</div>
-                <div>Phishing-Link in <strong>#allgemein</strong> entfernt und Account für 60 Minuten stummgeschaltet.</div>
+                <div>Phishing-Link in #allgemein entfernt und Account für 60 Minuten stummgeschaltet.</div>
               </div>
             </div>
           </div>`
       },
       games: {
         header: '# gratis-spiele',
-        placeholder: 'Nachricht #gratis-spiele',
+        placeholder: 'Nachricht an #gratis-spiele',
         html: `
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 17:01</span></div>
-              <div class="dc-embed" style="border-left-color:#22c55e;">
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">17:01</span></div>
+              <div class="dc-embed" style="border-left-color:var(--ok);">
                 <div class="dc-embed-title">Gratis-Spiel &amp; Steam-Updates</div>
                 <div>Neue 0-€-Aktionen von Epic, Steam und GOG sowie Patch-Notes — wahlweise automatisch auf Deutsch übersetzt.</div>
               </div>
@@ -1278,12 +1261,12 @@
       },
       voice: {
         header: '# sprach-steuerung',
-        placeholder: 'Nachricht #sprach-steuerung',
+        placeholder: 'Nachricht an #sprach-steuerung',
         html: `
           <div class="dc-msg">
             <img class="dc-avatar" src="https://bot.mrmorgens.de/icon-192.png" alt="Bot">
             <div class="dc-msg-body">
-              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">Heute um 20:15</span></div>
+              <div class="dc-author">Morgens Bot <span class="dc-app">APP</span> <span class="dc-time">20:15</span></div>
               <div class="dc-embed">
                 <div class="dc-embed-title">Sprachkanal-Steuerung</div>
                 <div>Steuere deinen temporären Sprachkanal direkt über die Buttons unten.</div>
@@ -1301,37 +1284,28 @@
 
     const sceneKeys = Object.keys(SCENES);
     let currentSceneIdx = 0;
-    let autoTimer = null;
 
-    function showScene(key, manual = false) {
+    function showScene(key) {
       const sc = SCENES[key];
       if (!sc) return;
       currentSceneIdx = Math.max(0, sceneKeys.indexOf(key));
       document.getElementById('mockupHeader').textContent = sc.header;
       document.getElementById('mockupInputPlaceholder').textContent = sc.placeholder;
-      const chat = document.getElementById('mockupChat');
-      chat.style.animation = 'none';
-      void chat.offsetWidth;
-      chat.style.animation = '';
-      chat.innerHTML = sc.html;
+      document.getElementById('mockupChat').innerHTML = sc.html;
+      const tag = document.getElementById('consoleSceneTag');
+      if (tag) tag.textContent = `kanal ${currentSceneIdx + 1}/${sceneKeys.length}`;
       document.querySelectorAll('.m-tab').forEach(b => b.classList.toggle('active', b.dataset.scene === key));
       document.querySelectorAll('.dc-ch').forEach(c => c.classList.toggle('active', c.dataset.scene === key));
-      if (manual && autoTimer) {
-        clearInterval(autoTimer);
-        autoTimer = setInterval(() => showScene(sceneKeys[(currentSceneIdx + 1) % sceneKeys.length], false), 7000);
-      }
     }
 
     document.querySelectorAll('.m-tab, .dc-ch').forEach(el => {
-      el.addEventListener('click', () => showScene(el.dataset.scene, true));
+      el.addEventListener('click', () => showScene(el.dataset.scene));
     });
-
-    showScene('welcome', false);
-    autoTimer = setInterval(() => showScene(sceneKeys[(currentSceneIdx + 1) % sceneKeys.length], false), 6500);
+    showScene('welcome');
 
     const VALID_PAGES = ['home', 'funktionen', 'obs-twitch', 'sicherheit', 'support'];
     const PAGE_TITLES = {
-      home: 'Morgens Bot — Discord, Twitch & OBS in einem System',
+      home: 'Morgens Bot — Steuerpult für Discord, Twitch und OBS',
       funktionen: 'Funktionen — Morgens Bot',
       'obs-twitch': 'OBS & Twitch — Morgens Bot',
       sicherheit: 'Sicherheit — Morgens Bot',
@@ -1691,7 +1665,6 @@
     document.querySelectorAll('.feat-card[data-detail]').forEach(card => {
       card.addEventListener('click', () => openFeatureDetail(card.dataset.detail, card));
     });
-
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeFeatureDetail();
     });
