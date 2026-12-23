@@ -406,9 +406,144 @@
     .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
     .feat-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px;
-      transition: transform 0.2s, border-color 0.2s;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+      display: flex; flex-direction: column;
     }
-    .feat-card:hover { transform: translateY(-4px); border-color: rgba(88,101,242,0.5); }
+    .feat-card:hover { transform: translateY(-4px); border-color: rgba(88,101,242,0.55); box-shadow: 0 14px 32px rgba(0,0,0,0.32); }
+    .feat-card[data-detail] { cursor: pointer; position: relative; }
+    .feat-card[data-detail]:active { transform: scale(0.99); }
+    .feat-more-hint {
+      margin-top: auto;
+      padding-top: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #93c5fd;
+      opacity: 0.88;
+      transition: opacity 0.15s, gap 0.15s;
+    }
+    .feat-card[data-detail]:hover .feat-more-hint { opacity: 1; gap: 9px; color: #fff; }
+
+    /* FEATURE DETAIL POPUP MODAL */
+    .detail-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(7, 9, 16, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .detail-backdrop.open {
+      display: flex;
+      opacity: 1;
+    }
+    .detail-modal {
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: linear-gradient(155deg, #21253a 0%, #151826 100%);
+      border: 1px solid rgba(104, 197, 255, 0.35);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255,255,255,0.05);
+      transform: scale(0.9);
+      opacity: 0;
+      transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.12), opacity 0.2s ease;
+      position: relative;
+    }
+    .detail-backdrop.open .detail-modal {
+      transform: scale(1);
+      opacity: 1;
+    }
+    .detail-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: #cbd5e1;
+      font-size: 1rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    .detail-close:hover { background: rgba(237, 66, 69, 0.25); color: #fff; border-color: rgba(237, 66, 69, 0.5); }
+    .detail-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-right: 42px;
+      margin-bottom: 16px;
+    }
+    .detail-cat {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #68c5ff;
+      margin-bottom: 4px;
+    }
+    .detail-header h2 {
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.2;
+    }
+    .detail-lead {
+      color: #d1d5db;
+      font-size: 0.96rem;
+      margin-bottom: 18px;
+      line-height: 1.6;
+    }
+    .detail-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .detail-list li {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 13px;
+      font-size: 0.9rem;
+      color: #e5e7eb;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .detail-list li i { color: #4ade80; margin-top: 3px; flex-shrink: 0; }
+    .detail-tip {
+      background: rgba(88, 101, 242, 0.14);
+      border: 1px solid rgba(104, 197, 255, 0.28);
+      border-radius: 12px;
+      padding: 12px 15px;
+      font-size: 0.86rem;
+      color: #dbeafe;
+      margin-bottom: 20px;
+    }
+    .detail-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
     .feat-ico {
       width: 46px; height: 46px; border-radius: 12px; display: inline-flex;
       align-items: center; justify-content: center; font-size: 1.2rem; margin-bottom: 14px;
@@ -660,41 +795,47 @@
     <section class="cat-block">
       <div class="cat-title"><i class="fa-solid fa-users" style="color:#68c5ff;"></i> Community, Belohnungen &amp; Spaß</div>
       <div class="feat-grid">
-        <div class="feat-card">
+        <div class="feat-card" data-detail="coins">
           <div class="feat-ico" style="background:rgba(251,191,36,0.16);color:#fbbf24;"><i class="fa-solid fa-coins"></i></div>
           <h3>🪙 Server-Coins &amp; Rollen-Shop</h3>
           <p>Mitglieder sammeln automatisch Coins beim Chatten (60s Cooldown) und per <code>/daily</code> und kaufen sich damit im <code>/shop</code> echte Discord-Rollen (<code>/buy</code>).</p>
           <div class="tag-row"><span class="mini-tag">/coins</span><span class="mini-tag">/daily</span><span class="mini-tag">/shop</span><span class="mini-tag">/buy</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="birthdays">
           <div class="feat-ico" style="background:rgba(244,114,182,0.16);color:#f472b6;"><i class="fa-solid fa-cake-candles"></i></div>
           <h3>🎂 Automatischer Geburtstags-Bot</h3>
           <p>Mitglieder tragen ihren Geburtstag per <code>/geburtstag</code> ein. Der Bot gratuliert automatisch am richtigen Tag und vergibt optional eine 24h-Geburtstags-Rolle!</p>
           <div class="tag-row"><span class="mini-tag">/geburtstag</span><span class="mini-tag">24h-Rolle</span><span class="mini-tag">Zeitzone</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="levels">
           <div class="feat-ico" style="background:rgba(88,101,242,0.18);color:#818cf8;"><i class="fa-solid fa-trophy"></i></div>
           <h3>🏆 Level-System, Bestenliste &amp; Mitglied der Woche</h3>
           <p>XP pro Nachricht, automatische Level-Up-Nachrichten, Rollen-Belohnungen pro Level, Web-Bestenliste und wöchentliche Auszeichnung der aktivsten Nutzer.</p>
           <div class="tag-row"><span class="mini-tag">/rank</span><span class="mini-tag">/leaderboard</span><span class="mini-tag">Rollen-Belohnungen</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="welcome">
           <div class="feat-ico" style="background:rgba(35,165,90,0.18);color:#4ade80;"><i class="fa-solid fa-hand-sparkles"></i></div>
           <h3>👋 Willkommen, Abschied &amp; Reaktionsrollen</h3>
           <p>Individuelle Begrüßungs- &amp; Abschieds-Embeds, automatische Start-Rolle für neue Mitglieder und Klick-Reaktionsrollen für Farben, Spiele oder Pings.</p>
           <div class="tag-row"><span class="mini-tag">Auto-Rolle</span><span class="mini-tag">Reaktionsrollen</span><span class="mini-tag">Starboard</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="giveaways">
           <div class="feat-ico" style="background:rgba(251,146,60,0.16);color:#fb923c;"><i class="fa-solid fa-gift"></i></div>
           <h3>🎉 Gewinnspiele, Umfragen &amp; Vorschlagsbox</h3>
           <p>Starte Giveaways per Klick im Dashboard mit automatischer Gewinner-Auslosung, erstelle Abstimmungen und sammle Community-Vorschläge inkl. Auto-Thread.</p>
           <div class="tag-row"><span class="mini-tag">Giveaways</span><span class="mini-tag">Umfragen</span><span class="mini-tag">/vorschlag</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="music">
           <div class="feat-ico" style="background:rgba(56,189,248,0.16);color:#38bdf8;"><i class="fa-solid fa-music"></i></div>
           <h3>🎵 Stabiler Musik-Bot &amp; Spotify-Rolle</h3>
           <p>Spiele Songs &amp; Playlists von YouTube &amp; SoundCloud mit <code>/play</code>, Warteschlange, Pause/Skip/Volume-Buttons &amp; optionaler automatischer Spotify-Hörer-Rolle.</p>
           <div class="tag-row"><span class="mini-tag">/play</span><span class="mini-tag">/queue</span><span class="mini-tag">Spotify-Rolle</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
       </div>
     </section>
@@ -702,41 +843,47 @@
     <section class="cat-block">
       <div class="cat-title"><i class="fa-solid fa-screwdriver-wrench" style="color:#a78bfa;"></i> Serververwaltung, Tickets &amp; Profi-Tools</div>
       <div class="feat-grid">
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tickets">
           <div class="feat-ico" style="background:rgba(88,101,242,0.18);color:#818cf8;"><i class="fa-solid fa-ticket"></i></div>
           <h3>🎫 Profi-Ticketsystem mit HTML-Transkripten</h3>
           <p>Bis zu 10 eigene Kategorie-Buttons (z. B. Support, Gewinn, Verbesserung), individuelle Team-Rollen je Kategorie, eigenes Panel-Logo &amp; Banner sowie optionale HTML-Chat-Transkripte beim Schließen.</p>
           <div class="tag-row"><span class="mini-tag">10 Kategorien</span><span class="mini-tag">Rollen je Button</span><span class="mini-tag">HTML-Transkript</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="applications">
           <div class="feat-ico" style="background:rgba(167,139,250,0.18);color:#c4b5fd;"><i class="fa-solid fa-file-signature"></i></div>
           <h3>📝 Team-Bewerbungs-System</h3>
           <p>Poste ein „Jetzt bewerben“-Panel mit bis zu 5 eigenen Fragen im offiziellen Discord-Formular. Eingehende Bewerbungen landen im Team-Kanal mit <strong>✅ Annehmen</strong> (auto Rolle + DM) &amp; <strong>❌ Ablehnen</strong>.</p>
           <div class="tag-row"><span class="mini-tag">Discord-Modal</span><span class="mini-tag">Auto-Rolle</span><span class="mini-tag">DM-Info</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="analytics">
           <div class="feat-ico" style="background:rgba(96,165,250,0.18);color:#60a5fa;"><i class="fa-solid fa-chart-column"></i></div>
           <h3>📊 Server-Statistiken, Zählerkanäle &amp; Invite-Tracker</h3>
           <p>Optionale 14-Tage-Verlaufsdiagramme (Nachrichten, Joins, Leaves, Top-Kanäle), automatische Mitgliederzähler-Kanäle (<code>members-112</code>) und Einladungs-Tracker.</p>
           <div class="tag-row"><span class="mini-tag">14-Tage-Charts</span><span class="mini-tag">/serverstats-setup</span><span class="mini-tag">/invites</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tempvoice">
           <div class="feat-ico" style="background:rgba(52,211,153,0.16);color:#34d399;"><i class="fa-solid fa-volume-high"></i></div>
           <h3>🔊 Temp-Voice mit Steuer-Panel</h3>
           <p>Join-to-Create Sprachkanäle, die sich automatisch erstellen &amp; beim Verlassen aufräumen – optional mit interaktiven Buttons zum Umbenennen, Limit setzen, Sperren &amp; Kicken.</p>
           <div class="tag-row"><span class="mini-tag">Join-to-Create</span><span class="mini-tag">Button-Steuerung</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="social">
           <div class="feat-ico" style="background:rgba(35,165,90,0.18);color:#4ade80;"><i class="fa-solid fa-bullhorn"></i></div>
           <h3>📡 11 Social Alerts &amp; 🎁 Gratis-Spiele (0 €)</h3>
           <p>Twitch, YouTube, TikTok, Kick, X, Bluesky, Reddit, Instagram, Podcasts, RSS, Spiel-Updates (inkl. Steam-Patch-Notes &amp; ROB RUN) und 100-%-Gratis-Spiele – auf Wunsch auf 🇩🇪 Deutsch übersetzt!</p>
           <div class="tag-row"><span class="mini-tag">11 Plattformen</span><span class="mini-tag">/freegames</span><span class="mini-tag">Auto-Übersetzer</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tools">
           <div class="feat-ico" style="background:rgba(251,191,36,0.16);color:#fbbf24;"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
           <h3>🛠️ 7TV-Emojis, Embed-Builder, Backup &amp; 4 Themes</h3>
           <p>7TV/BTTV-Emotes mit <code>/7tv</code> &amp; <code>/steal</code> direkt hochladen, eigene Embeds mit Logo &amp; Banner senden, 1-Klick Server-Backup exportieren/importieren, Schnellsuche (Strg+K) &amp; 4 Dashboard-Themes.</p>
           <div class="tag-row"><span class="mini-tag">/7tv</span><span class="mini-tag">Backup-Import</span><span class="mini-tag">4 Themes</span><span class="mini-tag">10 Sprachen</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
       </div>
     </section>
@@ -759,23 +906,26 @@
     <section class="cat-block">
       <div class="cat-title"><i class="fa-solid fa-tv" style="color:#c084fc;"></i> OBS Studio Browser-Overlays</div>
       <div class="feat-grid">
-        <div class="feat-card">
+        <div class="feat-card" data-detail="obs_alertbox">
           <div class="feat-ico" style="background:rgba(145,70,255,0.2);color:#c084fc;"><i class="fa-solid fa-bell"></i></div>
           <h3>🎬 OBS Alert-Box (Warnfeld)</h3>
           <p>Live-Alerts für <strong>Follows, Subs, Gift-Subs, Raids &amp; Bits</strong> direkt als OBS Browser-Quelle. Lade eigene GIFs, Bilder &amp; MP3/WAV-Sounds direkt hoch, passe Dauer, Animation &amp; Text an und teste alles per Klick!</p>
           <div class="tag-row"><span class="mini-tag">Eigene GIFs &amp; Sounds</span><span class="mini-tag">Echtzeit WebSocket</span><span class="mini-tag">Test-Alert</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="obs_chatbox">
           <div class="feat-ico" style="background:rgba(56,189,248,0.18);color:#38bdf8;"><i class="fa-solid fa-comments"></i></div>
           <h3>💬 Multi-Plattform OBS Chat-Box (10 Designs)</h3>
           <p>Vereine Chats von <strong>Twitch, Kick, YouTube, TikTok &amp; Discord</strong> in einer einzigen stylischen OBS-Quelle! Wähle aus 10 fertigen Designs (Neon, Glass, Gaming HUD, Retro Pixel, Cozy Pastel u. v. m.).</p>
           <div class="tag-row"><span class="mini-tag">10 Designs</span><span class="mini-tag">5 Plattformen</span><span class="mini-tag">1-Klick-Login</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="obs_badges">
           <div class="feat-ico" style="background:rgba(74,222,128,0.16);color:#4ade80;"><i class="fa-solid fa-icons"></i></div>
           <h3>🏅 Echte Twitch-Badges &amp; 7TV/BTTV/FFZ Emotes</h3>
           <p>Zeigt die originalen Twitch-Symbole (Broadcaster, Moderator, VIP, Subscriber) sowie animierte Twitch-, 7TV-, BetterTTV- und FrankerFaceZ-Emotes gestochen scharf im Stream-Chat an.</p>
           <div class="tag-row"><span class="mini-tag">Echte Twitch-Badges</span><span class="mini-tag">7TV / BTTV / FFZ</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
       </div>
     </section>
@@ -783,23 +933,26 @@
     <section class="cat-block">
       <div class="cat-title"><i class="fa-brands fa-twitch" style="color:#9146FF;"></i> Live Twitch IRC-Chatbot</div>
       <div class="feat-grid">
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tc_commands">
           <div class="feat-ico" style="background:rgba(145,70,255,0.2);color:#a78bfa;"><i class="fa-solid fa-terminal"></i></div>
           <h3>⌨️ Eigene Chat-Befehle &amp; 14 Fertig-Module</h3>
           <p>Erstelle unbegrenzte Chat-Befehle, schalte eingebaute Befehle wie <code>!watchtime</code> (gesamt in <code>3d 4h 34min</code>), <code>!followage</code>, <code>!uptime</code>, <code>!so</code>, <code>!title</code> &amp; <code>!game</code> einzeln ein/aus oder bearbeite ihre Antworten.</p>
           <div class="tag-row"><span class="mini-tag">!watchtime</span><span class="mini-tag">!followage</span><span class="mini-tag">StreamElements-Import</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tc_timers">
           <div class="feat-ico" style="background:rgba(251,191,36,0.16);color:#fbbf24;"><i class="fa-solid fa-stopwatch"></i></div>
           <h3>⏱️ Bearbeitbare Timer, Zähler &amp; Zitate</h3>
           <p>Automatische Chat-Timer (jederzeit direkt im Dashboard bearbeitbar &amp; pausierbar), Live-Zähler (z. B. <code>!deaths</code>), Zitate-Sammlung (<code>!quote</code>) und automatische Chat-Begrüßungen.</p>
           <div class="tag-row"><span class="mini-tag">Auto-Timer</span><span class="mini-tag">Zähler</span><span class="mini-tag">Zitate</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="tc_spam">
           <div class="feat-ico" style="background:rgba(237,66,69,0.16);color:#f87171;"><i class="fa-solid fa-shield-virus"></i></div>
           <h3>🚫 Intelligenter Twitch-Spamfilter</h3>
           <p>Verbotene Wörter, Link-Schutz, Caps- &amp; Symbol-Filter mit fairer Eskalation: Beim 1. Verstoß wird die Nachricht per Twitch-API gelöscht + verwarnt – bei Wiederholung gibt es automatisch einen Timeout!</p>
           <div class="tag-row"><span class="mini-tag">1. Löschen + Warnung</span><span class="mini-tag">2. Auto-Timeout</span></div>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
       </div>
     </section>
@@ -822,35 +975,41 @@
     <section class="cat-block">
       <div class="cat-title"><i class="fa-solid fa-shield-halved" style="color:#4ade80;"></i> Aktive Schutzmodule für deinen Discord-Server</div>
       <div class="feat-grid">
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_score">
           <div class="feat-ico" style="background:rgba(74,222,128,0.18);color:#4ade80;"><i class="fa-solid fa-gauge-high"></i></div>
           <h3>📊 Live-Sicherheits-Check (Score 0–100 %)</h3>
           <p>Prüft deinen Server im Dashboard in Echtzeit auf 10 Sicherheitskriterien (inkl. Bot-Rollen &amp; Berechtigungen) und zeigt dir mit Ampelfarben genau, was schon perfekt sitzt.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_antinuke">
           <div class="feat-ico" style="background:rgba(237,66,69,0.18);color:#f87171;"><i class="fa-solid fa-radiation"></i></div>
           <h3>☢️ Anti-Nuke &amp; 🔒 Notfall-Lockdown</h3>
           <p>Erkennt gehackte Admin-Accounts, die plötzlich Kanäle/Rollen löschen oder Mitglieder bannen → sofortige Quarantäne + Owner-DM! Mit <code>/lockdown</code> sperrst du im Notfall alle Textkanäle in 1 Sekunde.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_antiraid">
           <div class="feat-ico" style="background:rgba(251,191,36,0.18);color:#fbbf24;"><i class="fa-solid fa-users-slash"></i></div>
           <h3>🚨 Anti-Raid &amp; Alt-Account-Schutz</h3>
           <p>Stoppt automatisierte Bot-Beitrittswellen (Kick/Timeout) und erkennt frisch erstellte Wegwerf-Accounts anhand des Account-Alters – komplett anpassbar pro Server.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_antiscam">
           <div class="feat-ico" style="background:rgba(244,114,182,0.16);color:#f472b6;"><i class="fa-solid fa-fish-fins"></i></div>
           <h3>🎣 Anti-Scam, Honeypot &amp; Auto-Mod</h3>
           <p>Blockiert Fake-Nitro- &amp; Steam-Phishing-Links sofort, fängt Spam-Bots mit einer unsichtbaren Honeypot-Falle ab und filtert Schimpfwörter, Caps und unerwünschte Links.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_verify">
           <div class="feat-ico" style="background:rgba(56,189,248,0.16);color:#38bdf8;"><i class="fa-solid fa-user-check"></i></div>
           <h3>✅ Klick-Verifizierung &amp; 📋 Server-Log</h3>
           <p>Neue Mitglieder schalten sich per Button frei. Im Server-Protokoll werden Banns, Kicks, Timeouts, Voice-Disconnects, gelöschte Nachrichten und jede Dashboard-Änderung sauber geloggt.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
-        <div class="feat-card">
+        <div class="feat-card" data-detail="sec_infra">
           <div class="feat-ico" style="background:rgba(167,139,250,0.18);color:#c4b5fd;"><i class="fa-solid fa-lock"></i></div>
           <h3>🔐 Cloudflare HTTPS, OAuth2, Fail2Ban &amp; Verschlüsselung</h3>
           <p>Vollständige HTTPS-Verschlüsselung über Cloudflare, strikte Discord-OAuth-Serverprüfung, automatisches Fail2Ban bei Fehlversuchen, CSRF-Schutz, Least-Privilege-Rechte &amp; verschlüsselte API-Tokens.</p>
+          <div class="feat-more-hint">Mehr Infos anzeigen <i class="fa-solid fa-up-right-from-square" style="font-size:0.72rem;"></i></div>
         </div>
       </div>
     </section>
@@ -933,6 +1092,30 @@
       </div>
     </div>
   </section>
+
+  <!-- FEATURE DETAIL POPUP MODAL -->
+  <div id="featureDetailBackdrop" class="detail-backdrop" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle" onclick="if(event.target===this) closeFeatureDetail();">
+    <div class="detail-modal">
+      <button type="button" class="detail-close" onclick="closeFeatureDetail()" aria-label="Schließen">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+      <div class="detail-header">
+        <div id="detailModalIcon" class="feat-ico" style="margin-bottom:0;flex-shrink:0;"></div>
+        <div>
+          <div id="detailModalCat" class="detail-cat"></div>
+          <h2 id="detailModalTitle"></h2>
+        </div>
+      </div>
+      <p id="detailModalLead" class="detail-lead"></p>
+      <ul id="detailModalList" class="detail-list"></ul>
+      <div id="detailModalTip" class="detail-tip"></div>
+      <div class="detail-actions">
+        <a class="btn btn-discord" href="https://bot.mrmorgens.de/"><i class="fa-solid fa-sliders"></i> Im Dashboard einrichten</a>
+        <a class="btn btn-ghost" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener"><i class="fa-solid fa-plus"></i> Bot kostenlos einladen</a>
+        <button type="button" class="btn btn-ghost" onclick="closeFeatureDetail()">Schließen</button>
+      </div>
+    </div>
+  </div>
 
   <!-- FOOTER -->
   <footer class="footer">
@@ -1126,6 +1309,340 @@
     window.addEventListener('hashchange', () => openPage(resolveInitialPage(), false));
     window.addEventListener('popstate', () => openPage(resolveInitialPage(), false));
     openPage(resolveInitialPage(), false);
+
+    const FEATURE_DETAILS = {
+      coins: {
+        cat: 'Community & Belohnungen',
+        title: '🪙 Server-Coins & Rollen-Shop',
+        lead: 'Belohne aktive Mitglieder automatisch mit deiner eigenen Server-Währung – und lass sie sich damit echte Discord-Rollen im Shop freischalten!',
+        points: [
+          'Eigener Währungsname & eigenes Emoji (z. B. 🪙 Coins, 💎 Gems, ⭐ Sterne) pro Server frei einstellbar.',
+          'Automatisches Verdienen beim Schreiben im Chat (mit fairem 60-Sekunden-Cooldown gegen Spam).',
+          'Tägliche Belohnung über /daily – richtet sich automatisch nach deiner Server-Zeitzone.',
+          'Bis zu 15 eigene Rollen-Artikel im /shop anlegen – Kauf per /buy weist die Rolle sofort automatisch zu!'
+        ],
+        tip: '💡 Befehle: /coins, /daily, /shop, /buy <Nummer oder Name> • Optional pro Server unter „Grundlagen → Coins & Rollen-Shop“ aktivierbar.'
+      },
+      birthdays: {
+        cat: 'Community & Belohnungen',
+        title: '🎂 Automatischer Geburtstags-Bot',
+        lead: 'Vergiss nie wieder den Geburtstag eines Community-Mitglieds – der Bot gratuliert pünktlich und verleiht auf Wunsch eine eigene Geburtstags-Rolle!',
+        points: [
+          'Mitglieder tragen ihr Datum einfach selbst per /geburtstag <Tag> <Monat> ein (inkl. Schaltjahr 29.02.).',
+          'Austragen jederzeit mit /geburtstag-entfernen möglich.',
+          'Individuelle Glückwunsch-Nachricht mit {user}-Platzhalter in deinem Wunsch-Kanal.',
+          'Optionale 24-Stunden-Geburtstags-Rolle: wird am Geburtstag automatisch vergeben und nach 24h selbstständig entfernt!'
+        ],
+        tip: '💡 Einrichtung im Dashboard unter „Grundlagen → Geburtstage“ – prüft automatisch alle 30 Minuten in deiner Server-Zeitzone.'
+      },
+      levels: {
+        cat: 'Community & Belohnungen',
+        title: '🏆 Level-System, Bestenliste & Mitglied der Woche',
+        lead: 'Steigere die Aktivität auf deinem Server mit XP, Level-Ups, automatischen Rollen-Belohnungen und einer Live-Bestenliste!',
+        points: [
+          'Vergibt automatisch XP pro Nachricht (Cooldown-geschützt) und berechnet Level-Fortschritte.',
+          'Automatische Rollen-Belohnungen ab bestimmten Leveln (z. B. Level 5 → Stammgast, Level 20 → VIP).',
+          'Schicke Live-Bestenliste direkt im Web-Dashboard und über /rank sowie /leaderboard in Discord.',
+          'Zusätzlich: „Mitglied der Woche“ (/mitglied-der-woche) mit automatischer Auszeichnung & Rolle!'
+        ],
+        tip: '💡 Tipp: Ziehe die Bot-Rolle in Discord über deine Level-Rollen, damit Belohnungen automatisch vergeben werden können.'
+      },
+      welcome: {
+        cat: 'Community & Start',
+        title: '👋 Willkommen, Abschied, Reaktionsrollen & Starboard',
+        lead: 'Begrüße jedes neue Mitglied professionell, vergib Start-Rollen vollautomatisch und lass Nutzer ihre eigenen Rollen per Klick wählen.',
+        points: [
+          'Eigene Willkommens- & Abschieds-Embeds mit Platzhaltern ({user}, {server}, {count}) und Wunschfarbe.',
+          'Automatische Start-Rolle sofort beim Server-Beitritt (ideal für „Mitglied“-Rollen).',
+          'Reaktionsrollen: Nutzer klicken auf ein Emoji unter einer Nachricht und erhalten/entfernen automatisch ihre Rolle.',
+          'Starboard: Besonders beliebte Nachrichten ab X ⭐-Reaktionen automatisch in einen Highlight-Kanal pinnen!'
+        ],
+        tip: '💡 Hinweis für Reaktionsrollen: Um die Nachrichten-ID in Discord zu kopieren, einfach unter Einstellungen → Erweitert den Entwicklermodus aktivieren.'
+      },
+      giveaways: {
+        cat: 'Community & Events',
+        title: '🎉 Gewinnspiele, Umfragen & Vorschlagsbox',
+        lead: 'Starte professionelle Community-Aktionen in Sekunden – komplett ohne externe Bots!',
+        points: [
+          'Neustart-feste Giveaways direkt aus dem Dashboard mit Preis, Dauer, Gewinnerzahl & automatischer Auslosung.',
+          'Schicke Discord-Umfragen mit bis zu 10 Antwortmöglichkeiten und automatischen Abstimm-Reaktionen.',
+          'Vorschlagsbox (/vorschlag): Nutzer reichen Ideen ein, bekommen automatisch 👍/👎-Votes & auf Wunsch einen eigenen Diskussions-Thread.',
+          'Mods/Admins setzen den Status per /vorschlag-status einfach auf Offen, Angenommen oder Abgelehnt.'
+        ],
+        tip: '💡 Alle 3 Module findest du unter „Hilfsprogramme“ und „Serververwaltung“ im Dashboard!'
+      },
+      music: {
+        cat: 'Unterhaltung & Audio',
+        title: '🎵 Stabiler Musik-Bot & Spotify-Rolle',
+        lead: 'Genieße störungsfreie Musik von YouTube & SoundCloud direkt im Sprachkanal – inklusive Ring-Buffer gegen Geschwindigkeitssprünge!',
+        points: [
+          'Spielt einzelne Songs, Suchbegriffe & Playlists von YouTube und SoundCloud über /play.',
+          'Interaktive Steuer-Buttons direkt im Chat: Pause, Weiter, Skip, Stopp & Lautstärke (/volume 1–100 %).',
+          'Automatischer 5-Sekunden-Audio-Puffer, Auto-Resume bei Stream-Abriss & 60s Karenzzeit im leeren Sprachkanal.',
+          'Extra: Automatische Spotify-Rolle – wer gerade auf Spotify Musik hört, erhält live eine frei wählbare Rolle!'
+        ],
+        tip: '💡 Befehle: /play, /skip, /pause, /resume, /queue, /volume, /stop.'
+      },
+      tickets: {
+        cat: 'Serververwaltung',
+        title: '🎫 Profi-Ticketsystem mit Kategorien & HTML-Transkripten',
+        lead: 'Biete deiner Community professionellen Support mit privaten Kanälen, eigenen Buttons und sauberer Archivierung.',
+        points: [
+          'Bis zu 10 frei benennbare Kategorie-Buttons im Panel (z. B. Support, Gewinn abholen, Partnerschaft).',
+          'Pro Button eigene Team-Rollen zuweisbar – nur die zuständigen Rollen sehen genau dieses Ticket!',
+          'Volles Branding: eigenes Logo oben links, Thumbnail, Banner-Bild, Farbe & Footer mit 1:1-Live-Vorschau.',
+          'Optionales HTML-Chat-Transkript beim Schließen: speichert den gesamten Ticket-Verlauf als ansehnliche Webseite im Log-Kanal & optional per DM!'
+        ],
+        tip: '💡 Neustart-fest: Alle Ticket-Buttons, „Ticket übernehmen“ & „Ticket schließen“ funktionieren auch nach jedem Bot-Neustart weiter.'
+      },
+      applications: {
+        cat: 'Serververwaltung',
+        title: '📝 Team-Bewerbungs-System',
+        lead: 'Lass Bewerbungen für Moderatoren, Supporter oder Builder professionell direkt in Discord über offizielle Formulare laufen!',
+        points: [
+          'Bis zu 5 eigene Fragen frei formulierbar (werden als offizielles Discord-Popup-Formular angezeigt).',
+          'Neustart-fester „📝 Jetzt bewerben“-Button in deinem Wunsch-Bewerbungskanal.',
+          'Fertige Bewerbungen landen übersichtlich im internen Team-Prüfkanal mit ✅ Annehmen & ❌ Ablehnen.',
+          'Bei Klick auf ✅ Annehmen erhält der Bewerber automatisch die hinterlegte Team-Rolle + eine Glückwunsch-DM!'
+        ],
+        tip: '💡 Optional pro Server aktivierbar unter „Serververwaltung → Team-Bewerbungen“.'
+      },
+      analytics: {
+        cat: 'Analyse & Wachstum',
+        title: '📊 Server-Statistiken, Zählerkanäle & Invite-Tracker',
+        lead: 'Behalte das Wachstum deiner Community immer im Blick – übersichtlich visualisiert im Dashboard & direkt in Discord.',
+        points: [
+          'Optionale 14-Tage-Verlaufs-Charts im Dashboard: tägliche Nachrichten, neue Mitglieder (Joins), Leaves & Top-Kanäle.',
+          '1-Klick Statistikkanäle (/serverstats-setup): erstellt automatisch Live-Zähler wie members-112, bots-5, boosts-4.',
+          'Einladungs-Tracker (/invites): zeigt genau an, wer wie viele neue Mitglieder auf deinen Server eingeladen hat.'
+        ],
+        tip: '💡 Alle Daten werden sauber pro Server getrennt gespeichert und lassen sich jederzeit ein- oder ausschalten.'
+      },
+      tempvoice: {
+        cat: 'Sprachkanäle',
+        title: '🔊 Temporäre Sprachkanäle (Join-to-Create) + Steuer-Panel',
+        lead: 'Schluss mit 20 leeren Sprachkanälen! Nutzer betreten einen Hub-Kanal und erhalten sofort ihren eigenen Kanal.',
+        points: [
+          'Erstellt automatisch einen eigenen Sprachkanal beim Betreten des Hub-Kanals und löscht ihn, sobald er leer ist.',
+          'Eigene Namensvorlage (z. B. 🔊 {user}s Kanal) und optionales Nutzerlimit konfigurierbar.',
+          'Optionales interaktives Steuer-Panel direkt im Sprachkanal-Chat: ✏️ Umbenennen, 👥 Limit setzen, 🔒 Sperren, 🔓 Öffnen & 👢 Nutzer kicken!'
+        ],
+        tip: '💡 Das Steuer-Panel ist komplett optional und per Schalter unter „Hilfsprogramme → Temporäre Kanäle“ aktivierbar.'
+      },
+      social: {
+        cat: 'Alerts & Gaming',
+        title: '📡 11 Social Alerts & 🎁 Gratis-Spiele (0 €)',
+        lead: 'Verpasse keinen Livestream, kein Video, kein Spiel-Update und kein kostenloses 0-€-Spiel mehr!',
+        points: [
+          'Unterstützt 11 Plattformen: Twitch (exakt 1× pro Streamstart), YouTube, TikTok, Kick, X, Bluesky, Reddit, Instagram, Podcasts, RSS & Spiel-Updates.',
+          'Automatische 100-%-Gratis-Spiele (Epic Games, Steam, GOG) direkt in deinen Gaming-Kanal – oder sofort per /freegames!',
+          'Fertige Spiel-Presets inkl. ROB RUN, CS2, Fortnite, Valorant, Minecraft u. v. m. direkt auswählbar.',
+          'Eingebauter kostenloser Auto-Übersetzer: übersetzt englische Steam-Patch-Notes & Game-Updates automatisch auf 🇩🇪 Deutsch!'
+        ],
+        tip: '💡 Pro Server lassen sich bis zu 25 Social Alerts + 15 Twitch-Streams parallel überwachen.'
+      },
+      tools: {
+        cat: 'Dashboard & Werkzeuge',
+        title: '🛠️ 7TV-Emojis, Embed-Builder, Backup & 4 Dashboard-Themes',
+        lead: 'Zahlreiche Profi-Helfer für deinen Server-Alltag – alles direkt über ein blitzschnelles, modernes Dashboard bedienbar.',
+        points: [
+          '7TV / BetterTTV / Discord Emoji-Uploader: lade Emotes mit /7tv, /steal oder direkt im Dashboard als Server-Emoji hoch.',
+          'Profi-Embed-Builder mit eigenem Autor-Logo, Thumbnail, großem Banner-Bild & Live-Discord-Vorschau.',
+          '1-Klick Server-Backup Export & Import: sichere deine gesamte Konfiguration oder klone sie auf einen 2. Server!',
+          'Modernes Dashboard mit Schnellsuche (Strg+K), 4 Farb-Themes (Midnight, Twitch Purple, AMOLED, Ocean), 10 Sprachen & Handy-App (PWA).'
+        ],
+        tip: '💡 Weitere Alltags-Befehle: /clear, /lock, /unlock, /google, /wetter, /afk, /remind.'
+      },
+      obs_alertbox: {
+        cat: 'OBS Studio Overlays',
+        title: '🎬 OBS Alert-Box (Warnfeld)',
+        lead: 'Eigene Stream-Alerts komplett ohne StreamElements-Zwang – direkt über deinen eigenen HTTPS-Server in OBS Studio!',
+        points: [
+          'Unterstützt Follows, Abos (Subs), Gift-Subs, Raids & Bits – jedes Event komplett individuell anpassbar.',
+          'Lade eigene GIFs, PNGs/WebPs und MP3/WAV-Sounds direkt vom PC hoch (mit sicherer Dateiprüfung).',
+          'Frei wählbares Layout, Ein-/Ausblend-Animationen, Text-Animationen, Schriftgröße, Highlight-Farbe & Lautstärke.',
+          'Sofortige Echtzeit-Auslieferung per WebSocket inkl. „🧪 Test in OBS senden“-Button & Live-Verbindungsstatus!'
+        ],
+        tip: '💡 Einrichtung: Widget-URL im Dashboard kopieren → in OBS unter Quellen → + → Browser einfügen (z. B. 800×600) → fertig!'
+      },
+      obs_chatbox: {
+        cat: 'OBS Studio Overlays',
+        title: '💬 Multi-Plattform OBS Chat-Box (10 Designs)',
+        lead: 'Zeige alle Chat-Nachrichten deiner Plattformen vereint und gestochen scharf direkt in deinem Stream an!',
+        points: [
+          'Verbindet live Twitch, Kick, YouTube, TikTok & Discord-Kanäle in einer einzigen OBS Browser-Quelle.',
+          '10 fertige Profi-Designs: Sauber, Boxed, Twitch Classic, Sprechblasen, Neon Cyberpunk, Glasmorphismus, Gaming HUD, Minimal-Leiste, Retro Arcade & Cozy Pastell.',
+          '1-Klick-Anmelden/Verbinden-Buttons direkt auf jeder Plattform-Karte im Dashboard.',
+          'Bot-Nachrichten & Befehle (!cmd) ausblendbar, einstellbare Schriftgröße, Ausblendzeit & optionaler dezenter Chat-Ton!'
+        ],
+        tip: '💡 Perfekt für Multistreamer: Jede Nachricht zeigt optional ein sauberes Plattform-Icon (Twitch, Kick, YouTube, TikTok, Discord).'
+      },
+      obs_badges: {
+        cat: 'OBS Studio Overlays',
+        title: '🏅 Echte Twitch-Badges & 7TV/BTTV/FFZ Emotes',
+        lead: 'Dein Stream-Chat sieht aus wie ein echtes Profi-Overlay – mit allen originalen Symbolen und animierten Emotes.',
+        points: [
+          'Originale Twitch-Rollen-Icons vor dem Namen: Broadcaster, Moderator, VIP, Subscriber, Turbo, Partner u. v. m.',
+          'Unterstützt automatisch offizielle Twitch-Emotes sowie animierte 7TV-, BetterTTV- und FrankerFaceZ-Emotes!',
+          'Original Twitch-Namensfarben jedes Zuschauers werden 1:1 übernommen.'
+        ],
+        tip: '💡 Emotes & Badges lassen sich im Dashboard unter „OBS Chat-Box“ einzeln per Schalter ein- oder ausblenden.'
+      },
+      tc_commands: {
+        cat: 'Twitch Chatbot',
+        title: '⌨️ Eigene Chat-Befehle & 14 Fertig-Module',
+        lead: 'Ein vollwertiger Live Twitch IRC-Chatbot – direkt im selben Dashboard verwaltet wie dein Discord-Bot.',
+        points: [
+          'Unbegrenzt eigene Befehle (z. B. !dc, !socials, !pc) mit Global-Cooldown, Nutzer-Cooldown & Rollen-Freigabe.',
+          'Dauerhafte Gesamt-Watchtime (!watchtime im Format 3d 4h 34min + !watchtime top + StreamElements-Import)!',
+          'Echte Followage (!followage), !uptime, !so (Shoutout), !title, !game & Chat-Alerts für Follow/Sub/Raid/Bits.',
+          'Jeder einzelne Befehl lässt sich per Schalter an-/ausschalten und direkt in der Tabelle bearbeiten.'
+        ],
+        tip: '💡 1-Klick-Verbindung: Einfach unter „Twitch Chatbot → Einstellungen“ auf „Mit Twitch verbinden“ klicken!'
+      },
+      tc_timers: {
+        cat: 'Twitch Chatbot',
+        title: '⏱️ Bearbeitbare Timer, Zähler & Zitate',
+        lead: 'Halte deinen Chat lebendig – mit automatischen Hinweisen, interaktiven Zählern und deinen besten Stream-Sprüchen.',
+        points: [
+          'Automatische Chat-Timer mit einstellbarem Minuten-Intervall & Mindest-Chatzeilen (jederzeit bearbeitbar & pausierbar!).',
+          'Live-Zähler wie !deaths, !wins oder !fails – Mods können sie direkt im Chat hoch-/runterzählen.',
+          'Zitate-Sammlung (!quote / !quote add) für legendäre Stream-Momente deiner Community.'
+        ],
+        tip: '💡 Bereits gespeicherte Timer kannst du jederzeit per „✏️ Bearbeiten“ ändern, ohne sie neu anlegen zu müssen.'
+      },
+      tc_spam: {
+        cat: 'Twitch Chatbot',
+        title: '🚫 Intelligenter Twitch-Spamfilter',
+        lead: 'Schütze deinen Twitch-Chat automatisch vor Spam-Bots, Links und Beleidigungen – fair und zuverlässig über die offizielle Twitch-API.',
+        points: [
+          'Filtert verbotene Wörter, unerwünschte Links, CAPS-Spam, Symbol-Spam & überlange Nachrichten.',
+          'Smarte Eskalation: Beim 1. Verstoß wird die Nachricht per Twitch-API gelöscht + eine freundliche Warnung gesendet.',
+          'Bei erneutem Verstoß gibt es automatisch einen zeitlichen Timeout (Dauer & Verstoß-Limit frei einstellbar!).',
+          'Mods, VIPs und Abonnenten lassen sich auf Wunsch einzeln vom Filter ausnehmen.'
+        ],
+        tip: '💡 Einmalig unter „Twitch Chatbot → Einstellungen“ mit Twitch verbinden, damit der Bot Moderationsrechte hat.'
+      },
+      sec_score: {
+        cat: 'Server-Sicherheit',
+        title: '📊 Live-Sicherheits-Check (Score 0–100 %)',
+        lead: 'Sieh auf einen Blick, wie gut dein Discord-Server wirklich geschützt ist – inklusive konkreter Empfehlungen!',
+        points: [
+          'Prüft 10 echte Sicherheitskriterien in Echtzeit: HTTPS, Anti-Nuke, Anti-Raid, Anti-Scam, Alt-Account, Verifizierung, Server-Log, Auto-Mod, Honeypot & Bot-Rechte.',
+          'Farbige Fortschrittsanzeige (Grün ab 80 %, Gelb ab 55 %, Rot darunter) direkt im Dashboard & auf der Server-Übersicht.',
+          'Klick auf einen offenen Punkt springt sofort zur passenden Einstellung!'
+        ],
+        tip: '💡 Nach jedem Speichern unter „Server-Sicherheit“ aktualisiert sich dein Sicherheits-Score automatisch live.'
+      },
+      sec_antinuke: {
+        cat: 'Server-Sicherheit',
+        title: '☢️ Anti-Nuke & 🔒 Notfall-Lockdown',
+        lead: 'Die letzte Verteidigungslinie für deinen Server – schützt selbst dann, wenn ein Team-Account gehackt wird!',
+        points: [
+          'Überwacht Kanal-Löschungen, Rollen-Löschungen und Massen-Banns in Echtzeit über das Discord Audit-Log.',
+          'Schlägt sofort Alarm und greift ein (alle Rollen entziehen / Quarantäne, Kick oder Ban) + sendet dem Server-Owner sofort eine DM!',
+          'Notfall-Lockdown (/lockdown oder 1 Klick im Dashboard): sperrt sofort alle Textkanäle für @everyone.',
+          'Mit /unlockdown wird der exakt vorherige Berechtigungszustand aller Kanäle sauber wiederhergestellt!'
+        ],
+        tip: '💡 Wichtig: Platziere die Rolle von Morgens Bot möglichst weit oben in den Server-Rollen, damit Anti-Nuke sofort wirken kann.'
+      },
+      sec_antiraid: {
+        cat: 'Server-Sicherheit',
+        title: '🚨 Anti-Raid & Alt-Account-Schutz',
+        lead: 'Wehrt automatisierte Bot-Wellen und verdächtige Wegwerf-Accounts ab, bevor sie Chaos anrichten können.',
+        points: [
+          'Anti-Raid erkennt zu viele Beitritte in wenigen Sekunden (z. B. 6 Joins in 10 Sek.) und reagiert sofort (Kick, Timeout oder Log-Alarm).',
+          'Alt-Account-Schutz prüft automatisch das Erstellungsdatum jedes neuen Accounts (z. B. jünger als 7 Tage).',
+          'Verdächtige Neu-Accounts können geloggt, gekickt oder automatisch in eine Quarantäne-Rolle verschoben werden.'
+        ],
+        tip: '💡 Alle Schwellenwerte und Aktionen sind pro Server komplett individuell einstellbar.'
+      },
+      sec_antiscam: {
+        cat: 'Server-Sicherheit',
+        title: '🎣 Anti-Scam, Honeypot & Auto-Mod',
+        lead: 'Dreifacher Chat-Schutz gegen Phishing-Betrüger, Spam-Bots und toxische Nachrichten.',
+        points: [
+          'Anti-Scam erkennt typische Fake-Nitro-, Steam-Geschenk- und Phishing-Links sofort, löscht sie und gibt Timeout/Kick.',
+          'Honeypot-Spamschutz: ein für normale Nutzer markierter Köder-Kanal fängt automatisierte Spam-Bots beim ersten Post ab!',
+          'Auto-Mod filtert eigene verbotene Wörter, unerwünschte Einladungs-/Web-Links und exzessives CAPS-Schreiben.'
+        ],
+        tip: '💡 Administratoren & Moderatoren sind automatisch ausgenommen, damit die Einrichtung immer sicher bleibt.'
+      },
+      sec_verify: {
+        cat: 'Server-Sicherheit',
+        title: '✅ Klick-Verifizierung & 📋 Server-Protokoll',
+        lead: 'Behalte volle Kontrolle darüber, wer deinen Server betritt und was im Team passiert.',
+        points: [
+          'Neustart-festes Verifizierungs-Panel: neue Nutzer akzeptieren per Button die Regeln und erhalten ihre Mitglieder-Rolle.',
+          'Ausführliches Server-Protokoll (Audit-Log): loggt Banns, Kicks, Timeouts, Voice-Disconnects & gelöschte/bearbeitete Nachrichten.',
+          'Admin-Audit: protokolliert sogar, welcher Admin welche Einstellung im Web-Dashboard geändert hat!',
+          'Zusätzlich: schlichtes Join-/Leave-Protokoll für Beitritte und Server-Austritte.'
+        ],
+        tip: '💡 Alle Log-Kategorien lassen sich einzeln ein- oder ausschalten.'
+      },
+      sec_infra: {
+        cat: 'Infrastruktur & Datenschutz',
+        title: '🔐 Cloudflare HTTPS, OAuth2, Fail2Ban & Verschlüsselung',
+        lead: 'Professionelle Web-Sicherheit im Hintergrund – komplett kostenlos und auf modernstem Stand.',
+        points: [
+          '100 % HTTPS-verschlüsselter Datenverkehr über Cloudflare inkl. HSTS, Content-Security-Policy (CSP) & DDoS-Schutz.',
+          'Strenge Discord-OAuth2-Prüfung bei jedem API-Aufruf – niemand kann fremde Server einsehen oder verändern.',
+          'Eingebautes Fail2Ban sperrt Angreifer nach wiederholten Fehlversuchen automatisch für 15 Minuten aus.',
+          'Sensible API-Tokens (Twitch/Gemini) werden verschlüsselt gespeichert, Backups & Updates erfolgen atomar mit Rollback-Sicherung.'
+        ],
+        tip: '💡 Least-Privilege-Prinzip: Der Bot fordert beim Einladen nur die wirklich nötigen Berechtigungen an.'
+      }
+    };
+
+    function openFeatureDetail(key, cardEl) {
+      const info = FEATURE_DETAILS[key];
+      if (!info) return;
+      const backdrop = document.getElementById('featureDetailBackdrop');
+      const icoTarget = document.getElementById('detailModalIcon');
+      const srcIco = cardEl ? cardEl.querySelector('.feat-ico') : null;
+      if (icoTarget && srcIco) {
+        icoTarget.style.background = srcIco.style.background || 'rgba(88,101,242,0.2)';
+        icoTarget.style.color = srcIco.style.color || '#fff';
+        icoTarget.innerHTML = srcIco.innerHTML;
+      }
+      document.getElementById('detailModalCat').textContent = info.cat;
+      document.getElementById('detailModalTitle').textContent = info.title;
+      document.getElementById('detailModalLead').textContent = info.lead;
+      const ul = document.getElementById('detailModalList');
+      ul.innerHTML = '';
+      (info.points || []).forEach(pt => {
+        const li = document.createElement('li');
+        const ic = document.createElement('i');
+        ic.className = 'fa-solid fa-circle-check';
+        const sp = document.createElement('span');
+        sp.textContent = pt;
+        li.appendChild(ic);
+        li.appendChild(sp);
+        ul.appendChild(li);
+      });
+      document.getElementById('detailModalTip').textContent = info.tip || '';
+      backdrop.style.display = 'flex';
+      requestAnimationFrame(() => backdrop.classList.add('open'));
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeFeatureDetail() {
+      const backdrop = document.getElementById('featureDetailBackdrop');
+      if (!backdrop) return;
+      backdrop.classList.remove('open');
+      document.body.style.overflow = '';
+      setTimeout(() => {
+        if (!backdrop.classList.contains('open')) backdrop.style.display = 'none';
+      }, 210);
+    }
+
+    document.querySelectorAll('.feat-card[data-detail]').forEach(card => {
+      card.addEventListener('click', () => openFeatureDetail(card.dataset.detail, card));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeFeatureDetail();
+    });
 
     (async () => {
       try {
