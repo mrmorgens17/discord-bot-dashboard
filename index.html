@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.36.2">
+  <meta name="dashboard-version" content="2.37.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -1144,6 +1144,24 @@
       .ai-chat-fab { right: 14px; bottom: 14px; padding: 11px 15px; }
       .ai-chat-panel { right: 12px; bottom: 72px; width: calc(100vw - 24px); }
     }
+    @media (max-width: 768px) {
+      .content-area { padding: 14px !important; }
+      .card { padding: 16px !important; border-radius: 12px; }
+      .btn, select, input[type="text"], input[type="number"], input[type="time"] {
+        min-height: 40px;
+      }
+      .dashboard-grid, .mobile-stack-grid {
+        grid-template-columns: 1fr !important;
+      }
+      .overview-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+      }
+      .overview-kpi-value { font-size: 1.25rem !important; }
+      .status-box { flex-wrap: wrap; gap: 10px; }
+      .topbar { padding: 10px 14px !important; gap: 8px !important; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
 
     /* OBS Alert Box (Warnfeld) Editor & Live-Vorschau */
     .obs-event-tabs {
@@ -1446,6 +1464,11 @@
             <span class="social-nav-label" data-i18n="nav_customcommands">Benutzerdefinierte Befehle</span>
             <span class="alert-count-pill" id="count-customcommands"></span>
           </li>
+          <li class="social-nav-item" id="btn-tab-autoresponder" onclick="switchTab('autoresponder')">
+            <span class="status-dot" id="dot-autoresponder"></span>
+            <i class="fa-solid fa-comment-dots platform-icon" style="color: #38bdf8;"></i>
+            <span class="social-nav-label">Auto-Responder</span>
+          </li>
           <li class="social-nav-item" id="btn-tab-invites" onclick="switchTab('invites')">
             <span class="status-dot" id="dot-invites"></span>
             <i class="fa-solid fa-user-plus platform-icon"></i>
@@ -1506,6 +1529,11 @@
             <i class="fa-solid fa-stopwatch platform-icon"></i>
             <span class="social-nav-label" data-i18n="nav_reminders">Erinnerungen</span>
             <span class="alert-count-pill" id="count-reminders"></span>
+          </li>
+          <li class="social-nav-item" id="btn-tab-schedule" onclick="switchTab('schedule')">
+            <span class="status-dot" id="dot-schedule"></span>
+            <i class="fa-solid fa-calendar-days platform-icon" style="color: #c084fc;"></i>
+            <span class="social-nav-label">Stream-Zeitplan</span>
           </li>
           <li class="social-nav-item" id="btn-tab-stats" onclick="switchTab('stats')">
             <span class="status-dot" id="dot-stats"></span>
@@ -1859,7 +1887,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.36.2</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.37.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -2135,9 +2163,86 @@
 
       <!-- REAKTIONSROLLEN TAB -->
       <div id="tab-reactionroles" class="tab-pane" style="display: none;">
+        <!-- MODERNE BUTTON- & DROPDOWN-ROLLEN (OHNE NACHRICHTEN-ID!) -->
+        <div class="card" style="margin-bottom: 18px; border-color: rgba(88, 101, 242, 0.45);">
+          <div class="card-title">
+            <span><i class="fa-solid fa-sliders" style="color: #68c5ff;"></i> 🎛️ Moderne Button- &amp; Dropdown-Rollen (ohne Nachrichten-ID!)</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Empfohlen</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+            Erstelle ein fertiges Rollen-Panel mit <strong>echten Discord-Buttons</strong> oder einem <strong>Auswahlmenü (Dropdown)</strong> – ganz ohne Nachrichten-ID kopieren! Ein Klick vergibt die Rolle, nochmal klicken entfernt sie wieder (100 % neustart-fest).
+          </p>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Zielkanal für das Rollen-Panel</label>
+              <select id="rpChannelSelect"><option value="">-- Wähle einen Textkanal --</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Anzeige-Stil</label>
+              <select id="rpStyleSelect">
+                <option value="buttons" selected>🔘 Klick-Buttons (ideal für 1–10 Rollen)</option>
+                <option value="dropdown">📋 Auswahl-Dropdown-Menü (kompakt, Mehrfachauswahl)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Panel-Titel</label>
+              <input type="text" id="rpTitleInput" value="🎭 Wähle deine Rollen" maxlength="120">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Embed-Farbe</label>
+              <input type="color" id="rpColorInput" value="#5865F2" style="height: 40px;">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Panel-Beschreibung</label>
+            <textarea id="rpDescInput" rows="2" maxlength="1800">Klicke auf einen Button oder wähle im Menü unten deine gewünschten Rollen aus – nochmal klicken entfernt sie wieder!</textarea>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-bottom: 12px;">
+            <div style="font-weight: 700; margin-bottom: 8px; font-size: 0.9rem;">Rollen-Optionen hinzufügen (max. 15)</div>
+            <div class="mobile-stack-grid" style="display: grid; grid-template-columns: 1.5fr 0.7fr 1.6fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Button-/Menü-Name</label>
+                <input type="text" id="rpNewLabel" placeholder="z. B. Stream-Ping" maxlength="60">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Emoji</label>
+                <input type="text" id="rpNewEmoji" placeholder="🔔" maxlength="20">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Discord-Rolle</label>
+                <select id="rpNewRoleSelect"><option value="">-- Rolle wählen --</option></select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Button-Farbe</label>
+                <select id="rpNewBtnStyle">
+                  <option value="primary">🔵 Blau</option>
+                  <option value="success">🟢 Grün</option>
+                  <option value="secondary">⚪ Grau</option>
+                  <option value="danger">🔴 Rot</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="addRolePanelItem()">➕ Hinzufügen</button>
+            </div>
+            <div id="rpItemsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="postRolePanel()">
+              🎛️ Rollen-Panel in Discord posten
+            </button>
+            <span id="rpPostStatus" style="font-size: 0.88rem;"></span>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title">
-            <span><i class="fa-solid fa-icons" style="color: var(--primary);"></i> Reaktionsrollen verwalten</span>
+            <span><i class="fa-solid fa-icons" style="color: var(--primary);"></i> Klassische Emoji-Reaktionsrollen (per Nachrichten-ID)</span>
           </div>
 
           <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 18px;">
@@ -3762,18 +3867,201 @@
               <i class="fa-solid fa-cake-candles" style="font-size: 1.4rem; color: #f472b6;"></i>
               <div><strong>Geburtstags-Bot</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Automatische Glückwünsche &amp; Rolle</div></div>
             </div>
-            <div class="overview-quick-card" onclick="switchTab('analytics'); loadGuildAnalytics();">
-              <i class="fa-solid fa-chart-column" style="font-size: 1.4rem; color: #60a5fa;"></i>
-              <div><strong>Server-Statistiken</strong><div style="font-size: 0.78rem; color: var(--text-muted);">14-Tage-Verlauf &amp; Top-Kanäle</div></div>
+            <div class="overview-quick-card" onclick="switchTab('autoresponder')">
+              <i class="fa-solid fa-comment-dots" style="font-size: 1.4rem; color: #38bdf8;"></i>
+              <div><strong>Auto-Responder</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Automatische Antworten im Chat</div></div>
             </div>
-            <div class="overview-quick-card" onclick="switchTab('tc-obsalerts'); refreshObsLiveStatus();">
-              <i class="fa-solid fa-bell" style="font-size: 1.4rem; color: #9146FF;"></i>
-              <div><strong>OBS Alert Box</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Follow-, Sub- &amp; Raid-Alerts</div></div>
+            <div class="overview-quick-card" onclick="switchTab('schedule')">
+              <i class="fa-solid fa-calendar-days" style="font-size: 1.4rem; color: #c084fc;"></i>
+              <div><strong>Stream-Zeitplan</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Live-Countdown &amp; Twitch !plan</div></div>
             </div>
-            <div class="overview-quick-card" onclick="switchTab('tc-obs-chatbox'); refreshObsLiveStatus();">
-              <i class="fa-solid fa-comments" style="font-size: 1.4rem; color: #38bdf8;"></i>
-              <div><strong>OBS Multi-Chat-Box</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Twitch, Kick, YouTube, TikTok &amp; Discord</div></div>
+            <div class="overview-quick-card" onclick="switchTab('reactionroles')">
+              <i class="fa-solid fa-sliders" style="font-size: 1.4rem; color: #68c5ff;"></i>
+              <div><strong>Button-/Dropdown-Rollen</strong><div style="font-size: 0.78rem; color: var(--text-muted);">Self-Roles ohne Nachrichten-ID</div></div>
             </div>
+          </div>
+        </div>
+
+        <!-- BOT-LIVE-DIAGNOSE (NUR FÜR BOT-BETREIBER SICHTBAR) -->
+        <div class="card" id="ownerDiagnosticsCard" style="display: none; border-color: rgba(56, 189, 248, 0.45);">
+          <div class="card-title">
+            <span><i class="fa-solid fa-microchip" style="color: #38bdf8;"></i> 🖥️ Bot-Live-Diagnose (nur für Bot-Betreiber)</span>
+            <button type="button" class="btn btn-primary" style="padding: 5px 11px; font-size: 0.8rem;" onclick="loadBotDiagnostics()">
+              <i class="fa-solid fa-rotate"></i> Neu laden
+            </button>
+          </div>
+          <div class="overview-kpi-grid" style="margin-bottom: 0;">
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label">Discord Ping</div>
+              <div class="overview-kpi-value" id="diagPingMs" style="color: #4ade80;">—</div>
+              <small style="color: var(--text-muted);" id="diagVersionMeta">Bot-Version</small>
+            </div>
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label">Uptime (Laufzeit)</div>
+              <div class="overview-kpi-value" id="diagUptime">—</div>
+              <small style="color: var(--text-muted);" id="diagPythonVer">Python</small>
+            </div>
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label">RAM-Auslastung</div>
+              <div class="overview-kpi-value" id="diagRamMb" style="color: #60a5fa;">—</div>
+              <small style="color: var(--text-muted);">Aktueller Prozess-Speicher</small>
+            </div>
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label">Server &amp; Nutzer</div>
+              <div class="overview-kpi-value" id="diagGuilds">—</div>
+              <small style="color: var(--text-muted);" id="diagTotalMembers">Gesamt-Mitglieder</small>
+            </div>
+            <div class="overview-kpi-card">
+              <div class="overview-kpi-label">Aktive Live-Sockets</div>
+              <div class="overview-kpi-value" id="diagSockets" style="font-size: 1.15rem; margin-top: 4px; color: #c4b5fd;">—</div>
+              <small style="color: var(--text-muted);">Twitch IRC &amp; OBS Overlays</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUTO-RESPONDER TAB (OPT-IN PRO SERVER) -->
+      <div id="tab-autoresponder" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-comment-dots" style="color: #38bdf8;"></i> 💬 Auto-Responder (Automatische Chat-Antworten)</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Optional pro Server</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Antwortet automatisch im Chat, sobald jemand bestimmte Wörter oder Sätze schreibt (ohne <code>!</code> oder <code>/</code>) – z. B. für <em>„wann stream“</em>, <em>„wie ist die ip“</em> oder <em>„regeln“</em>. Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{channel}</code>.
+          </p>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>💬 Auto-Responder aktivieren</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Bot-Befehle mit Präfix werden automatisch ignoriert.</div>
+            </div>
+            <input type="checkbox" id="arEnabled">
+          </div>
+
+          <div class="form-group" style="max-width: 280px; margin-bottom: 16px;">
+            <label>Cooldown pro Regel &amp; Kanal (Sekunden)</label>
+            <input type="number" id="arCooldownSec" min="3" max="300" value="15">
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-bottom: 14px;">
+            <div style="font-weight: 700; margin-bottom: 10px;">➕ Neue Antwort-Regel anlegen (max. 30)</div>
+            <div class="dashboard-grid" style="margin-bottom: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Auslöser-Wort oder Satz</label>
+                <input type="text" id="arNewTrigger" placeholder="z. B. wann stream" maxlength="100">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Erkennungsart</label>
+                <select id="arNewMatchType">
+                  <option value="contains" selected>Enthält das Wort / den Satz</option>
+                  <option value="exact">Exakte Nachricht</option>
+                  <option value="startswith">Beginnt mit...</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label>Automatische Antwort</label>
+              <textarea id="arNewResponse" rows="2" placeholder="Hey {user}! Die aktuellen Stream-Zeiten findest du in #zeitplan 💜" maxlength="1800"></textarea>
+            </div>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; margin: 0; text-transform: none; cursor: pointer;">
+                <input type="checkbox" id="arNewAsEmbed"> Als schickes Embed senden
+              </label>
+              <input type="color" id="arNewColor" value="#5865F2" style="width: 48px; height: 34px; padding: 2px;">
+              <button type="button" class="btn btn-primary" onclick="addAutoResponderRule()">➕ Regel hinzufügen</button>
+            </div>
+            <div id="arRulesList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveAutoResponderSettings()">💾 Auto-Responder speichern</button>
+            <span id="arSaveStatus" style="font-size: 0.88rem;"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STREAM-ZEITPLAN TAB (DISCORD LIVE-COUNTDOWN + TWITCH !plan) -->
+      <div id="tab-schedule" class="tab-pane" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span><i class="fa-solid fa-calendar-days" style="color: #c084fc;"></i> 📅 Stream-Zeitplan mit Live-Countdown</span>
+            <span class="status-badge connected" style="font-size: 0.78rem;">Discord + Twitch !plan</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Trage deine festen Stream-Tage einmal ein → der Bot postet ein schickes Embed mit <strong>echtem Discord-Live-Countdown</strong> (passt sich automatisch an die Zeitzone jedes Zuschauers an!) und antwortet auf Wunsch im Twitch-Chat auf <code>!plan</code> &amp; <code>!schedule</code>!
+          </p>
+
+          <div class="toggle-row" style="margin-bottom: 10px;">
+            <div>
+              <strong>📅 Stream-Zeitplan aktivieren</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Aktiviert den Zeitplan für diesen Server &amp; Twitch-Integration.</div>
+            </div>
+            <input type="checkbox" id="schedEnabled">
+          </div>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>🟣 Automatisch als <code>!plan</code> &amp; <code>!schedule</code> im Twitch-Chat beantworten</strong>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">Wenn dein Twitch Chatbot verbunden ist, antwortet er Zuschauern direkt mit deinem Plan &amp; Countdown!</div>
+            </div>
+            <input type="checkbox" id="schedTwitchCmdEnabled" checked>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Discord-Kanal für den Zeitplan</label>
+              <select id="schedChannelSelect"><option value="">-- Wähle einen Textkanal --</option></select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Embed-Farbe</label>
+              <input type="color" id="schedColorInput" value="#9146FF" style="height: 40px;">
+            </div>
+          </div>
+
+          <div class="dashboard-grid" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Überschrift</label>
+              <input type="text" id="schedTitleInput" value="📅 Mein Stream-Zeitplan" maxlength="120">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Hinweis / Fußzeile (optional)</label>
+              <input type="text" id="schedNoteInput" value="Alle Zeiten passen sich automatisch deiner lokalen Zeitzone an – inkl. Live-Countdown!" maxlength="600">
+            </div>
+          </div>
+
+          <div style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-bottom: 14px;">
+            <div style="font-weight: 700; margin-bottom: 10px;">🗓️ Stream-Termine (max. 14)</div>
+            <div class="mobile-stack-grid" style="display: grid; grid-template-columns: 1.2fr 1fr 2fr auto; gap: 10px; align-items: end; margin-bottom: 12px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Wochentag</label>
+                <select id="schedNewWeekday">
+                  <option value="0">Montag</option>
+                  <option value="1">Dienstag</option>
+                  <option value="2">Mittwoch</option>
+                  <option value="3">Donnerstag</option>
+                  <option value="4">Freitag</option>
+                  <option value="5">Samstag</option>
+                  <option value="6">Sonntag</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Uhrzeit</label>
+                <input type="time" id="schedNewTime" value="19:00">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Spiel / Thema</label>
+                <input type="text" id="schedNewGame" placeholder="z. B. Just Chatting / ROB RUN" maxlength="80">
+              </div>
+              <button type="button" class="btn btn-primary" onclick="addScheduleSlot()">➕ Hinzufügen</button>
+            </div>
+            <div id="schedSlotsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <button type="button" class="btn btn-primary" onclick="saveScheduleSettings()">💾 Zeitplan speichern</button>
+            <button type="button" class="btn" style="background: var(--twitch); color: #fff;" onclick="postScheduleToDiscord()">📅 Zeitplan mit Live-Countdown in Discord posten</button>
+            <span id="schedSaveStatus" style="font-size: 0.88rem;"></span>
           </div>
         </div>
       </div>
@@ -6907,6 +7195,8 @@
       if (tcOwnerBox) tcOwnerBox.style.display = isOwner ? 'flex' : 'none';
       const cbGoogleBox = document.getElementById('cbOwnerGoogleOauthBox');
       if (cbGoogleBox) cbGoogleBox.style.display = isOwner ? 'block' : 'none';
+      const diagCard = document.getElementById('ownerDiagnosticsCard');
+      if (diagCard) diagCard.style.display = isOwner ? 'block' : 'none';
 
       ['botPresenceMode', 'botPresenceStatus', 'botActivityType', 'botStatusText'].forEach(id => {
         const el = document.getElementById(id);
@@ -7601,6 +7891,8 @@
       setDot('dot-applications', Boolean(document.getElementById('appEnabled')?.checked));
       setDot('dot-economy', Boolean(document.getElementById('ecoEnabled')?.checked));
       setDot('dot-birthdays', Boolean(document.getElementById('bdayEnabled')?.checked));
+      setDot('dot-autoresponder', Boolean(document.getElementById('arEnabled')?.checked));
+      setDot('dot-schedule', Boolean(document.getElementById('schedEnabled')?.checked));
       setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
       setDot('dot-auditlog', Boolean(
         (document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value) ||
@@ -9492,6 +9784,288 @@
       if (guildId) {
         loadGuildSecurityAudit();
       }
+      if (isCurrentUserBotOwner()) {
+        loadBotDiagnostics();
+      }
+    }
+
+    // --- v2.37.0: BUTTON-/DROPDOWN-ROLLEN, AUTO-RESPONDER, STREAM-ZEITPLAN & BOT-DIAGNOSE ---
+    let currentRolePanelItems = [];
+    let currentAutoResponderRules = [];
+    let currentScheduleSlots = [];
+    const WEEKDAY_NAMES_UI = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+
+    function renderRolePanelItems() {
+      const box = document.getElementById('rpItemsList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!currentRolePanelItems.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.84rem;">Noch keine Rollen im Panel. Füge oben mindestens eine Rolle hinzu!</span>';
+        return;
+      }
+      currentRolePanelItems.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'status-box';
+        row.style.margin = '0';
+        const rName = currentGuildRolesMap[String(it.role_id)] || `Rolle ${it.role_id}`;
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `${it.emoji ? it.emoji + ' ' : ''}${it.label}`;
+        const sub = document.createElement('div');
+        sub.style.fontSize = '0.8rem';
+        sub.style.color = 'var(--text-muted)';
+        sub.textContent = `Rolle: @${rName} • Stil: ${it.style || 'primary'}`;
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.padding = '5px 10px';
+        delBtn.style.fontSize = '0.8rem';
+        delBtn.textContent = '🗑️ Entfernen';
+        delBtn.onclick = () => { currentRolePanelItems.splice(idx, 1); renderRolePanelItems(); };
+
+        row.appendChild(left);
+        row.appendChild(delBtn);
+        box.appendChild(row);
+      });
+    }
+
+    function addRolePanelItem() {
+      if (currentRolePanelItems.length >= 15) return alert('Maximal 15 Rollen pro Panel erlaubt.');
+      const label = (document.getElementById('rpNewLabel')?.value || '').trim();
+      const emoji = (document.getElementById('rpNewEmoji')?.value || '').trim();
+      const roleId = document.getElementById('rpNewRoleSelect')?.value || '';
+      const style = document.getElementById('rpNewBtnStyle')?.value || 'primary';
+      if (!label) return alert('Bitte gib einen Namen für den Button / Menüpunkt ein!');
+      if (!roleId) return alert('Bitte wähle eine Discord-Rolle aus!');
+      if (currentRolePanelItems.some(x => String(x.role_id) === String(roleId))) return alert('Diese Rolle ist bereits im Panel enthalten.');
+      currentRolePanelItems.push({ label, emoji, role_id: roleId, style });
+      document.getElementById('rpNewLabel').value = '';
+      document.getElementById('rpNewEmoji').value = '';
+      renderRolePanelItems();
+    }
+
+    async function postRolePanel() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('rpPostStatus');
+      if (!guildId) return alert('Bitte wähle zuerst oben einen Server aus!');
+      const channelId = document.getElementById('rpChannelSelect')?.value || '';
+      if (!channelId) return alert('Bitte wähle zuerst einen Zielkanal aus!');
+      if (!currentRolePanelItems.length) return alert('Bitte füge mindestens eine Rolle hinzu!');
+      if (st) { st.textContent = 'Poste Rollen-Panel...'; st.style.color = '#aaa'; }
+      try {
+        const resp = await apiFetch('/api/role-panel/post', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guild_id: guildId,
+            channel_id: channelId,
+            style: document.getElementById('rpStyleSelect')?.value || 'buttons',
+            title: (document.getElementById('rpTitleInput')?.value || '🎭 Wähle deine Rollen').trim(),
+            desc: (document.getElementById('rpDescInput')?.value || '').trim(),
+            color: document.getElementById('rpColorInput')?.value || '#5865F2',
+            items: currentRolePanelItems
+          })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, 'Fehler beim Posten'));
+        if (st) { st.textContent = '✅ Rollen-Panel erfolgreich in Discord gepostet!'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = '#f87171'; }
+      }
+    }
+
+    function renderAutoResponderRules() {
+      const box = document.getElementById('arRulesList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!currentAutoResponderRules.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Auto-Responder-Regeln angelegt.</span>';
+        return;
+      }
+      const matchLabels = { contains: 'Enthält', exact: 'Exakt', startswith: 'Beginnt mit' };
+      currentAutoResponderRules.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'status-box';
+        row.style.margin = '0';
+        const left = document.createElement('div');
+        left.style.flex = '1';
+        const title = document.createElement('strong');
+        title.textContent = `${r.enabled === false ? '⏸️ ' : '💬 '}„${r.trigger}“ (${matchLabels[r.match_type] || 'Enthält'})${r.as_embed ? ' • Embed' : ''}`;
+        const sub = document.createElement('div');
+        sub.style.fontSize = '0.82rem';
+        sub.style.color = 'var(--text-muted)';
+        sub.textContent = r.response.slice(0, 140) + (r.response.length > 140 ? '…' : '');
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const actions = document.createElement('div');
+        actions.style.display = 'flex';
+        actions.style.gap = '6px';
+        const togBtn = document.createElement('button');
+        togBtn.type = 'button';
+        togBtn.className = 'btn';
+        togBtn.style.padding = '5px 9px';
+        togBtn.style.fontSize = '0.78rem';
+        togBtn.style.background = r.enabled === false ? 'rgba(148,163,184,0.18)' : 'rgba(35,165,90,0.22)';
+        togBtn.style.color = r.enabled === false ? '#cbd5e1' : '#4ade80';
+        togBtn.textContent = r.enabled === false ? 'Aus' : 'Aktiv';
+        togBtn.onclick = () => { r.enabled = (r.enabled === false); renderAutoResponderRules(); };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.padding = '5px 9px';
+        delBtn.style.fontSize = '0.78rem';
+        delBtn.textContent = '🗑️';
+        delBtn.onclick = () => { currentAutoResponderRules.splice(idx, 1); renderAutoResponderRules(); };
+
+        actions.appendChild(togBtn);
+        actions.appendChild(delBtn);
+        row.appendChild(left);
+        row.appendChild(actions);
+        box.appendChild(row);
+      });
+    }
+
+    function addAutoResponderRule() {
+      if (currentAutoResponderRules.length >= 30) return alert('Maximal 30 Regeln pro Server erlaubt.');
+      const trigger = (document.getElementById('arNewTrigger')?.value || '').trim();
+      const response = (document.getElementById('arNewResponse')?.value || '').trim();
+      if (!trigger) return alert('Bitte gib ein Auslöser-Wort oder einen Satz ein!');
+      if (!response) return alert('Bitte gib eine Antwort ein!');
+      currentAutoResponderRules.push({
+        id: `ar_${Date.now()}`,
+        trigger,
+        match_type: document.getElementById('arNewMatchType')?.value || 'contains',
+        response,
+        as_embed: Boolean(document.getElementById('arNewAsEmbed')?.checked),
+        color: document.getElementById('arNewColor')?.value || '#5865F2',
+        enabled: true
+      });
+      document.getElementById('arNewTrigger').value = '';
+      document.getElementById('arNewResponse').value = '';
+      renderAutoResponderRules();
+    }
+
+    function collectAutoResponderPayload() {
+      return {
+        enabled: Boolean(document.getElementById('arEnabled')?.checked),
+        cooldown_sec: parseInt(document.getElementById('arCooldownSec')?.value || '15', 10) || 15,
+        rules: currentAutoResponderRules.slice()
+      };
+    }
+
+    function saveAutoResponderSettings() {
+      saveSimpleModule('/api/auto-responder/save', collectAutoResponderPayload(), 'arSaveStatus', '✅ Auto-Responder gespeichert!');
+    }
+
+    function renderScheduleSlots() {
+      const box = document.getElementById('schedSlotsList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!currentScheduleSlots.length) {
+        box.innerHTML = '<span style="color: var(--text-muted); font-size: 0.85rem;">Noch keine Stream-Termine eingetragen. Füge oben deinen ersten Termin hinzu!</span>';
+        return;
+      }
+      currentScheduleSlots.sort((a, b) => (a.weekday - b.weekday) || String(a.time).localeCompare(String(b.time)));
+      currentScheduleSlots.forEach((sl, idx) => {
+        const row = document.createElement('div');
+        row.className = 'status-box';
+        row.style.margin = '0';
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = `📅 ${WEEKDAY_NAMES_UI[sl.weekday] || 'Tag'} • ${sl.time} Uhr`;
+        const sub = document.createElement('div');
+        sub.style.fontSize = '0.82rem';
+        sub.style.color = 'var(--text-muted)';
+        sub.textContent = sl.game || 'Livestream';
+        left.appendChild(title);
+        left.appendChild(sub);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger';
+        delBtn.style.padding = '5px 10px';
+        delBtn.style.fontSize = '0.8rem';
+        delBtn.textContent = '🗑️ Entfernen';
+        delBtn.onclick = () => { currentScheduleSlots.splice(idx, 1); renderScheduleSlots(); };
+
+        row.appendChild(left);
+        row.appendChild(delBtn);
+        box.appendChild(row);
+      });
+    }
+
+    function addScheduleSlot() {
+      if (currentScheduleSlots.length >= 14) return alert('Maximal 14 Stream-Termine pro Server erlaubt.');
+      const weekday = parseInt(document.getElementById('schedNewWeekday')?.value || '0', 10) || 0;
+      const timeVal = (document.getElementById('schedNewTime')?.value || '19:00').trim();
+      const game = (document.getElementById('schedNewGame')?.value || 'Livestream').trim() || 'Livestream';
+      if (!/^\d{2}:\d{2}$/.test(timeVal)) return alert('Bitte gib eine gültige Uhrzeit (HH:MM) ein!');
+      currentScheduleSlots.push({ weekday, time: timeVal, game });
+      document.getElementById('schedNewGame').value = '';
+      renderScheduleSlots();
+    }
+
+    function collectSchedulePayload() {
+      return {
+        enabled: Boolean(document.getElementById('schedEnabled')?.checked),
+        channel_id: document.getElementById('schedChannelSelect')?.value || '',
+        title: (document.getElementById('schedTitleInput')?.value || '📅 Mein Stream-Zeitplan').trim(),
+        note: (document.getElementById('schedNoteInput')?.value || '').trim(),
+        color: document.getElementById('schedColorInput')?.value || '#9146FF',
+        twitch_cmd_enabled: Boolean(document.getElementById('schedTwitchCmdEnabled')?.checked),
+        slots: currentScheduleSlots.slice()
+      };
+    }
+
+    function saveScheduleSettings() {
+      saveSimpleModule('/api/schedule/save', collectSchedulePayload(), 'schedSaveStatus', '✅ Stream-Zeitplan gespeichert!');
+    }
+
+    async function postScheduleToDiscord() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const st = document.getElementById('schedSaveStatus');
+      if (!guildId) return alert('Bitte wähle zuerst oben einen Server aus!');
+      const payload = collectSchedulePayload();
+      if (!payload.channel_id) return alert('Bitte wähle zuerst einen Discord-Kanal aus!');
+      if (!payload.slots.length) return alert('Bitte füge mindestens einen Stream-Termin hinzu!');
+      if (st) { st.textContent = 'Poste Zeitplan...'; st.style.color = '#aaa'; }
+      try {
+        const resp = await apiFetch('/api/schedule/post', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.assign({ guild_id: guildId }, payload))
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, 'Fehler beim Posten'));
+        if (document.getElementById('schedEnabled')) document.getElementById('schedEnabled').checked = true;
+        updateAllSidebarDots();
+        if (st) { st.textContent = '✅ Zeitplan mit Live-Countdown erfolgreich in Discord gepostet!'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
+      } catch (e) {
+        if (st) { st.textContent = `❌ ${e.message}`; st.style.color = '#f87171'; }
+      }
+    }
+
+    async function loadBotDiagnostics() {
+      const card = document.getElementById('ownerDiagnosticsCard');
+      if (!card || !isCurrentUserBotOwner()) return;
+      card.style.display = 'block';
+      try {
+        const resp = await apiFetch('/api/bot/diagnostics');
+        if (!resp.ok) return;
+        const d = await resp.json();
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('diagPingMs', `${d.ping_ms ?? 0} ms`);
+        setTxt('diagVersionMeta', `Bot v${d.bot_version || ''}`);
+        setTxt('diagUptime', d.uptime_text || '—');
+        setTxt('diagPythonVer', `Python ${d.python_version || ''}`);
+        setTxt('diagRamMb', d.ram_mb ? `${d.ram_mb} MB` : 'n/v');
+        setTxt('diagGuilds', `${d.guilds_count ?? 0} Server`);
+        setTxt('diagTotalMembers', `${d.total_members ?? 0} Mitglieder gesamt`);
+        setTxt('diagSockets', `🟣 ${d.active_twitch_chatbots ?? 0} Twitch • 🎬 ${(d.active_obs_alert_clients ?? 0) + (d.active_obs_chat_clients ?? 0)} OBS`);
+      } catch (_) {}
     }
 
     function collectApplicationsPayload() {
@@ -10140,6 +10714,23 @@
       renderEconomyShopItems();
       if (document.getElementById('bdayEnabled')) document.getElementById('bdayEnabled').checked = false;
       if (document.getElementById('bdayMessageInput')) document.getElementById('bdayMessageInput').value = "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉";
+      currentRolePanelItems = [];
+      renderRolePanelItems();
+      if (document.getElementById('rpTitleInput')) document.getElementById('rpTitleInput').value = "🎭 Wähle deine Rollen";
+      if (document.getElementById('rpDescInput')) document.getElementById('rpDescInput').value = "Klicke auf einen Button oder wähle im Menü unten deine gewünschten Rollen aus – nochmal klicken entfernt sie wieder!";
+      if (document.getElementById('rpStyleSelect')) document.getElementById('rpStyleSelect').value = "buttons";
+      if (document.getElementById('rpColorInput')) document.getElementById('rpColorInput').value = "#5865F2";
+      if (document.getElementById('arEnabled')) document.getElementById('arEnabled').checked = false;
+      if (document.getElementById('arCooldownSec')) document.getElementById('arCooldownSec').value = "15";
+      currentAutoResponderRules = [];
+      renderAutoResponderRules();
+      if (document.getElementById('schedEnabled')) document.getElementById('schedEnabled').checked = false;
+      if (document.getElementById('schedTwitchCmdEnabled')) document.getElementById('schedTwitchCmdEnabled').checked = true;
+      if (document.getElementById('schedTitleInput')) document.getElementById('schedTitleInput').value = "📅 Mein Stream-Zeitplan";
+      if (document.getElementById('schedNoteInput')) document.getElementById('schedNoteInput').value = "Alle Zeiten passen sich automatisch deiner lokalen Zeitzone an – inkl. Live-Countdown!";
+      if (document.getElementById('schedColorInput')) document.getElementById('schedColorInput').value = "#9146FF";
+      currentScheduleSlots = [];
+      renderScheduleSlots();
       lastLoadedGuildMemberCount = null;
       lastLoadedGuildName = "";
       if (document.getElementById('ticketTranscriptEnabled')) document.getElementById('ticketTranscriptEnabled').checked = false;
@@ -12122,7 +12713,9 @@
         document.getElementById('ticketTranscriptChannelSelect'),
         document.getElementById('appPanelChannelSelect'),
         document.getElementById('appReviewChannelSelect'),
-        document.getElementById('bdayChannelSelect')
+        document.getElementById('bdayChannelSelect'),
+        document.getElementById('rpChannelSelect'),
+        document.getElementById('schedChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -12144,7 +12737,8 @@
         document.getElementById('secAltRoleSelect'),
         document.getElementById('appAcceptRoleSelect'),
         document.getElementById('ecoNewItemRoleSelect'),
-        document.getElementById('bdayRoleSelect')
+        document.getElementById('bdayRoleSelect'),
+        document.getElementById('rpNewRoleSelect')
       ];
 
       allChannelSelects.forEach(sel => {
@@ -12551,6 +13145,34 @@
             if (document.getElementById('bdayChannelSelect')) document.getElementById('bdayChannelSelect').value = bd.channel_id || "";
             if (document.getElementById('bdayRoleSelect')) document.getElementById('bdayRoleSelect').value = bd.role_id || "";
             if (document.getElementById('bdayMessageInput')) document.getElementById('bdayMessageInput').value = bd.message || "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉";
+          }
+          if (data.config.role_panel_preset) {
+            const rp = data.config.role_panel_preset;
+            if (document.getElementById('rpChannelSelect')) document.getElementById('rpChannelSelect').value = rp.channel_id || "";
+            if (document.getElementById('rpStyleSelect')) document.getElementById('rpStyleSelect').value = rp.style || "buttons";
+            if (document.getElementById('rpTitleInput')) document.getElementById('rpTitleInput').value = rp.title || "🎭 Wähle deine Rollen";
+            if (document.getElementById('rpDescInput')) document.getElementById('rpDescInput').value = rp.desc || "";
+            if (document.getElementById('rpColorInput')) document.getElementById('rpColorInput').value = safeHexColor(rp.color, "#5865F2");
+            currentRolePanelItems = Array.isArray(rp.items) ? rp.items.map(x => Object.assign({}, x)) : [];
+            renderRolePanelItems();
+          }
+          if (data.config.auto_responder) {
+            const ar = data.config.auto_responder;
+            if (document.getElementById('arEnabled')) document.getElementById('arEnabled').checked = Boolean(ar.enabled);
+            if (document.getElementById('arCooldownSec')) document.getElementById('arCooldownSec').value = String(ar.cooldown_sec || 15);
+            currentAutoResponderRules = Array.isArray(ar.rules) ? ar.rules.map(x => Object.assign({}, x)) : [];
+            renderAutoResponderRules();
+          }
+          if (data.config.stream_schedule) {
+            const sc = data.config.stream_schedule;
+            if (document.getElementById('schedEnabled')) document.getElementById('schedEnabled').checked = Boolean(sc.enabled);
+            if (document.getElementById('schedChannelSelect')) document.getElementById('schedChannelSelect').value = sc.channel_id || "";
+            if (document.getElementById('schedTitleInput')) document.getElementById('schedTitleInput').value = sc.title || "📅 Mein Stream-Zeitplan";
+            if (document.getElementById('schedNoteInput')) document.getElementById('schedNoteInput').value = sc.note || "";
+            if (document.getElementById('schedColorInput')) document.getElementById('schedColorInput').value = safeHexColor(sc.color, "#9146FF");
+            if (document.getElementById('schedTwitchCmdEnabled')) document.getElementById('schedTwitchCmdEnabled').checked = sc.twitch_cmd_enabled !== false;
+            currentScheduleSlots = Array.isArray(sc.slots) ? sc.slots.map(x => Object.assign({}, x)) : [];
+            renderScheduleSlots();
           }
           updateAllSidebarDots();
           loadLeaderboard();
@@ -13786,6 +14408,8 @@
           role_id: document.getElementById('bdayRoleSelect')?.value || "",
           message: (document.getElementById('bdayMessageInput')?.value || "").trim()
         },
+        auto_responder: collectAutoResponderPayload(),
+        stream_schedule: collectSchedulePayload(),
         custom_commands: currentCustomCommands.slice(),
         prefix: document.getElementById('serverPrefixInput')?.value.trim() || "!",
         language: document.getElementById('serverLanguageSelect')?.value || "de",

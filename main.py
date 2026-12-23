@@ -44,9 +44,10 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.36.2"
+BOT_VERSION = "2.37.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
-BOT_BOOT_ID = str(int(time.time()))
+BOT_STARTED_AT = time.time()
+BOT_BOOT_ID = str(int(BOT_STARTED_AT))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
 DEFAULT_GITHUB_BRANCH = "main"
 AUTO_UPDATE_CHECK_MINUTES = 5
@@ -190,6 +191,7 @@ social_alerts_state = {}
 server_data_cache = {}
 xp_cooldowns = {}
 economy_msg_cooldowns = {}
+auto_responder_cooldowns = {}
 LINK_PATTERN = re.compile(r"(https?://\S+|www\.\S+|discord\.gg/\S+)", re.IGNORECASE)
 
 # OAuth-Token-Cache: sha256(token) -> {"expires_at": float, "manageable_guilds": set[str]}
@@ -839,6 +841,28 @@ def default_guild_config():
             "channel_id": "",
             "role_id": "",
             "message": "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉",
+        },
+        "role_panel_preset": {
+            "channel_id": "",
+            "title": "🎭 Wähle deine Rollen",
+            "desc": "Klicke auf einen Button oder wähle im Menü unten deine gewünschten Rollen aus – nochmal klicken entfernt sie wieder!",
+            "color": "#5865F2",
+            "style": "buttons",
+            "items": [],
+        },
+        "auto_responder": {
+            "enabled": False,
+            "cooldown_sec": 15,
+            "rules": [],
+        },
+        "stream_schedule": {
+            "enabled": False,
+            "channel_id": "",
+            "title": "📅 Mein Stream-Zeitplan",
+            "note": "Alle Zeiten passen sich automatisch deiner lokalen Zeitzone an – inkl. Live-Countdown!",
+            "color": "#9146FF",
+            "twitch_cmd_enabled": True,
+            "slots": [],
         },
         "join_leave_log": {
             "enabled": False,
@@ -7309,6 +7333,18 @@ class TwitchChatbotWorker:
             )
             return
 
+        if cmd in ("plan", "schedule", "streamplan"):
+            sched_cfg = get_guild_stream_schedule_config(self.guild_id)
+            if sched_cfg.get("enabled") and sched_cfg.get("twitch_cmd_enabled", True) and sched_cfg.get("slots"):
+                if user_level < 2 and (now - self.command_cooldowns.get("mod:schedule", 0)) < 15:
+                    return
+                self.command_cooldowns["mod:schedule"] = now
+                _, twitch_line = _build_schedule_embed_and_text(self.guild_id)
+                if twitch_line:
+                    self.commands_handled += 1
+                    await self.send_chat(twitch_line[:480])
+                return
+
         if cmd in ("followage", "followzeit", "follow") and modules.get("followage", True):
             fa_cfg = mc.get("followage", {})
             fa_cd = max(0, parse_int(fa_cfg.get("cooldown", 10)) or 0)
@@ -9089,6 +9125,9 @@ async def handle_guild_data(request):
         "applications": get_guild_applications_config(guild.id),
         "economy": get_guild_economy_config(guild.id),
         "birthdays": get_guild_birthdays_config(guild.id),
+        "role_panel_preset": get_guild_role_panel_preset(guild.id),
+        "auto_responder": get_guild_auto_responder_config(guild.id),
+        "stream_schedule": get_guild_stream_schedule_config(guild.id),
         "join_leave_log": get_guild_join_leave_config(guild.id),
         "suggestions": g_cfg.get("suggestions", {}),
         "invite_tracker": g_cfg.get("invite_tracker", {}),
@@ -10553,6 +10592,54 @@ async def handle_import_backup(request):
             }
             imported_sections.append("Geburtstage")
 
+        if isinstance(backup.get("auto_responder"), dict):
+            ar = backup["auto_responder"]
+            cleaned_rules = []
+            for idx, r in enumerate((ar.get("rules") or [])[:30]):
+                if isinstance(r, dict) and str(r.get("trigger") or "").strip() and str(r.get("response") or "").strip():
+                    mt = str(r.get("match_type") or "contains").lower()
+                    if mt not in ("contains", "exact", "startswith"):
+                        mt = "contains"
+                    cleaned_rules.append({
+                        "id": str(r.get("id") or f"ar_{idx + 1}")[:40],
+                        "trigger": str(r.get("trigger")).strip()[:100],
+                        "match_type": mt,
+                        "response": str(r.get("response")).strip()[:1800],
+                        "as_embed": bool(r.get("as_embed", False)),
+                        "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                        "enabled": r.get("enabled", True) is not False,
+                    })
+            g_cur["auto_responder"] = {
+                "enabled": bool(ar.get("enabled", False)),
+                "cooldown_sec": max(3, min(300, parse_int(ar.get("cooldown_sec")) or 15)),
+                "rules": cleaned_rules,
+            }
+            imported_sections.append("Auto-Responder")
+
+        if isinstance(backup.get("stream_schedule"), dict):
+            sc = backup["stream_schedule"]
+            cleaned_slots = []
+            for sl in (sc.get("slots") or [])[:14]:
+                if isinstance(sl, dict):
+                    wd = parse_int(sl.get("weekday"))
+                    tm = str(sl.get("time") or "").strip()
+                    if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
+                        cleaned_slots.append({
+                            "weekday": wd,
+                            "time": tm,
+                            "game": str(sl.get("game") or "Livestream").strip()[:80],
+                        })
+            g_cur["stream_schedule"] = {
+                "enabled": bool(sc.get("enabled", False)),
+                "channel_id": _valid_ch(sc.get("channel_id")),
+                "title": str(sc.get("title") or "📅 Mein Stream-Zeitplan")[:120],
+                "note": str(sc.get("note") or "")[:600],
+                "color": color_to_hex(sc.get("color", "#9146FF"), default="#9146FF"),
+                "twitch_cmd_enabled": sc.get("twitch_cmd_enabled", True) is not False,
+                "slots": cleaned_slots,
+            }
+            imported_sections.append("Stream-Zeitplan")
+
         if not imported_sections:
             return json_response({"error": "Die Datei enthält keine erkennbaren Morgens-Bot Backup-Einstellungen."}, status=400)
 
@@ -11459,6 +11546,543 @@ async def check_birthdays_loop():
             print(f"⚠️ check_birthdays_loop Fehler auf '{guild.name}': {g_err}")
     if dirty:
         save_server_data()
+
+
+# --- v2.37.0: BUTTON-/DROPDOWN-ROLLEN, AUTO-RESPONDER, STREAM-ZEITPLAN & BOT-DIAGNOSE ---
+WEEKDAY_NAMES_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+WEEKDAY_SHORT_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+
+def get_guild_role_panel_preset(guild_id):
+    defaults = default_guild_config()["role_panel_preset"]
+    raw = get_guild_config(guild_id).get("role_panel_preset")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    if merged.get("style") not in ("buttons", "dropdown"):
+        merged["style"] = "buttons"
+    items = []
+    if isinstance(merged.get("items"), list):
+        for it in merged["items"][:15]:
+            if not isinstance(it, dict):
+                continue
+            rid = str(it.get("role_id") or "").strip()
+            lbl = str(it.get("label") or "").strip()[:60]
+            if rid and lbl:
+                st = str(it.get("style") or "primary").lower()
+                if st not in ("primary", "secondary", "success", "danger"):
+                    st = "primary"
+                items.append(
+                    {
+                        "role_id": rid,
+                        "label": lbl,
+                        "emoji": str(it.get("emoji") or "").strip()[:24],
+                        "style": st,
+                    }
+                )
+    merged["items"] = items
+    return merged
+
+
+def get_guild_auto_responder_config(guild_id):
+    defaults = default_guild_config()["auto_responder"]
+    raw = get_guild_config(guild_id).get("auto_responder")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    merged["cooldown_sec"] = max(3, min(300, parse_int(merged.get("cooldown_sec")) or 15))
+    rules = []
+    if isinstance(merged.get("rules"), list):
+        for idx, r in enumerate(merged["rules"][:30]):
+            if not isinstance(r, dict):
+                continue
+            trig = str(r.get("trigger") or "").strip()[:100]
+            resp_txt = str(r.get("response") or "").strip()[:1800]
+            if not trig or not resp_txt:
+                continue
+            mt = str(r.get("match_type") or "contains").lower()
+            if mt not in ("contains", "exact", "startswith"):
+                mt = "contains"
+            rules.append(
+                {
+                    "id": str(r.get("id") or f"ar_{idx + 1}")[:40],
+                    "trigger": trig,
+                    "match_type": mt,
+                    "response": resp_txt,
+                    "as_embed": bool(r.get("as_embed", False)),
+                    "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                    "enabled": r.get("enabled", True) is not False,
+                }
+            )
+    merged["rules"] = rules
+    return merged
+
+
+def get_guild_stream_schedule_config(guild_id):
+    defaults = default_guild_config()["stream_schedule"]
+    raw = get_guild_config(guild_id).get("stream_schedule")
+    merged = dict(defaults)
+    if isinstance(raw, dict):
+        merged.update(raw)
+    slots = []
+    if isinstance(merged.get("slots"), list):
+        for sl in merged["slots"][:14]:
+            if not isinstance(sl, dict):
+                continue
+            wd = parse_int(sl.get("weekday"))
+            tm = str(sl.get("time") or "").strip()
+            if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
+                hh, mm = int(tm[:2]), int(tm[3:])
+                if 0 <= hh <= 23 and 0 <= mm <= 59:
+                    slots.append(
+                        {
+                            "weekday": wd,
+                            "time": f"{hh:02d}:{mm:02d}",
+                            "game": str(sl.get("game") or "Livestream").strip()[:80] or "Livestream",
+                        }
+                    )
+    slots.sort(key=lambda x: (x["weekday"], x["time"]))
+    merged["slots"] = slots
+    return merged
+
+
+def _build_role_panel_view(style: str, items: list):
+    view = discord.ui.View(timeout=None)
+    btn_style_map = {
+        "primary": discord.ButtonStyle.primary,
+        "secondary": discord.ButtonStyle.secondary,
+        "success": discord.ButtonStyle.success,
+        "danger": discord.ButtonStyle.danger,
+    }
+    if style == "dropdown":
+        options = []
+        for it in items[:25]:
+            opt_kw = {"label": it["label"][:100], "value": str(it["role_id"])}
+            if it.get("emoji"):
+                try:
+                    opt_kw["emoji"] = it["emoji"]
+                except Exception:
+                    pass
+            options.append(discord.SelectOption(**opt_kw))
+        sel = discord.ui.Select(
+            placeholder="Wähle hier deine Rollen aus...",
+            min_values=0,
+            max_values=max(1, len(options)),
+            options=options,
+            custom_id="role_select_menu",
+        )
+        view.add_item(sel)
+    else:
+        for it in items[:15]:
+            kw = {
+                "label": it["label"][:80],
+                "style": btn_style_map.get(it.get("style", "primary"), discord.ButtonStyle.primary),
+                "custom_id": f"role_btn:{it['role_id']}",
+            }
+            if it.get("emoji"):
+                kw["emoji"] = it["emoji"]
+            try:
+                view.add_item(discord.ui.Button(**kw))
+            except Exception:
+                kw.pop("emoji", None)
+                view.add_item(discord.ui.Button(**kw))
+    return view
+
+
+async def handle_role_button_interaction(interaction: discord.Interaction, role_id_raw: str):
+    if not interaction.guild or not isinstance(interaction.user, discord.Member):
+        return
+    rid = parse_int(role_id_raw)
+    role = interaction.guild.get_role(rid) if rid else None
+    if not role:
+        await interaction.response.send_message("❌ Diese Rolle existiert auf dem Server nicht mehr.", ephemeral=True)
+        return
+    try:
+        if role in interaction.user.roles:
+            await interaction.user.remove_roles(role, reason="Button-Rollen-Panel abgewählt")
+            await interaction.response.send_message(f"🗑️ Rolle **{role.name}** wurde entfernt.", ephemeral=True)
+        else:
+            await interaction.user.add_roles(role, reason="Button-Rollen-Panel ausgewählt")
+            await interaction.response.send_message(f"✅ Du hast jetzt die Rolle **{role.name}**!", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.response.send_message(
+            "❌ Ich kann diese Rolle nicht vergeben – bitte ziehe meine Bot-Rolle in den Server-Einstellungen über diese Rolle.",
+            ephemeral=True,
+        )
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Fehler beim Ändern der Rolle: {e}", ephemeral=True)
+
+
+async def handle_role_dropdown_interaction(interaction: discord.Interaction):
+    if not interaction.guild or not isinstance(interaction.user, discord.Member):
+        return
+    selected_ids = {str(v) for v in (interaction.data.get("values") or [])}
+    menu_role_ids = set()
+    try:
+        for row in (interaction.message.components or []):
+            for comp in getattr(row, "children", []):
+                if getattr(comp, "custom_id", "") == "role_select_menu":
+                    for opt in getattr(comp, "options", []):
+                        menu_role_ids.add(str(opt.value))
+    except Exception:
+        pass
+    menu_role_ids |= selected_ids
+
+    added, removed, failed = [], [], []
+    for rid_str in menu_role_ids:
+        rid = parse_int(rid_str)
+        role = interaction.guild.get_role(rid) if rid else None
+        if not role:
+            continue
+        want = rid_str in selected_ids
+        has = role in interaction.user.roles
+        try:
+            if want and not has:
+                await interaction.user.add_roles(role, reason="Dropdown-Rollen-Panel")
+                added.append(role.name)
+            elif not want and has:
+                await interaction.user.remove_roles(role, reason="Dropdown-Rollen-Panel")
+                removed.append(role.name)
+        except Exception:
+            failed.append(role.name)
+
+    parts = []
+    if added:
+        parts.append("✅ Hinzugefügt: " + ", ".join(f"**{n}**" for n in added))
+    if removed:
+        parts.append("🗑️ Entfernt: " + ", ".join(f"**{n}**" for n in removed))
+    if failed:
+        parts.append("⚠️ Nicht änderbar (Bot-Rolle zu tief): " + ", ".join(failed))
+    if not parts:
+        parts.append("ℹ️ Deine Rollen sind bereits unverändert.")
+    await interaction.response.send_message("\n".join(parts), ephemeral=True)
+
+
+async def handle_post_role_panel(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid = parse_int(data.get("channel_id"))
+    if not cid:
+        return json_response({"error": "Bitte wähle zuerst einen Zielkanal für das Rollen-Panel aus."}, status=400)
+    ch = await fetch_guild_text_channel(guild, cid)
+    if not ch:
+        return json_response({"error": "Zielkanal nicht gefunden."}, status=404)
+
+    raw_items = data.get("items")
+    cleaned = []
+    seen_roles = set()
+    if isinstance(raw_items, list):
+        for it in raw_items[:15]:
+            if not isinstance(it, dict):
+                continue
+            rid = parse_int(it.get("role_id"))
+            lbl = str(it.get("label") or "").strip()[:60]
+            if not rid or not lbl or str(rid) in seen_roles:
+                continue
+            if not guild.get_role(rid):
+                return json_response({"error": f"Rolle für '{lbl}' gehört nicht zu diesem Server."}, status=400)
+            st = str(it.get("style") or "primary").lower()
+            if st not in ("primary", "secondary", "success", "danger"):
+                st = "primary"
+            seen_roles.add(str(rid))
+            cleaned.append(
+                {
+                    "role_id": str(rid),
+                    "label": lbl,
+                    "emoji": str(it.get("emoji") or "").strip()[:24],
+                    "style": st,
+                }
+            )
+    if not cleaned:
+        return json_response({"error": "Bitte füge mindestens eine Rolle zum Panel hinzu."}, status=400)
+
+    style = str(data.get("style") or "buttons").lower()
+    if style not in ("buttons", "dropdown"):
+        style = "buttons"
+
+    preset = {
+        "channel_id": str(cid),
+        "title": str(data.get("title") or "🎭 Wähle deine Rollen").strip()[:120] or "🎭 Wähle deine Rollen",
+        "desc": str(data.get("desc") or "").strip()[:1800],
+        "color": color_to_hex(data.get("color", "#5865F2"), default="#5865F2"),
+        "style": style,
+        "items": cleaned,
+    }
+    await save_guild_section(guild.id, "role_panel_preset", preset)
+
+    try:
+        emb = discord.Embed(
+            title=preset["title"],
+            description=preset["desc"] or "Klicke unten auf deine gewünschten Rollen!",
+            color=parse_color(preset["color"], default=0x5865F2),
+        )
+        emb.set_footer(text=f"{guild.name} • Self-Roles ({len(cleaned)} Rollen)")
+        view = _build_role_panel_view(style, cleaned)
+        await ch.send(embed=emb, view=view)
+        asyncio.create_task(_log_dashboard_change(request, guild, "Button-/Dropdown-Rollen", f"Panel ({style}, {len(cleaned)} Rollen) in #{ch.name} gepostet."))
+        return json_response({"success": True, "role_panel_preset": preset})
+    except discord.Forbidden:
+        return json_response({"error": f"Dem Bot fehlen Berechtigungen in #{ch.name}."}, status=403)
+    except Exception as e:
+        return safe_internal_error("post_role_panel", e)
+
+
+async def handle_save_auto_responder(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cleaned_rules = []
+    raw_rules = data.get("rules")
+    if isinstance(raw_rules, list):
+        for idx, r in enumerate(raw_rules[:30]):
+            if not isinstance(r, dict):
+                continue
+            trig = str(r.get("trigger") or "").strip()[:100]
+            resp_txt = str(r.get("response") or "").strip()[:1800]
+            if not trig or not resp_txt:
+                continue
+            mt = str(r.get("match_type") or "contains").lower()
+            if mt not in ("contains", "exact", "startswith"):
+                mt = "contains"
+            cleaned_rules.append(
+                {
+                    "id": str(r.get("id") or f"ar_{idx + 1}")[:40],
+                    "trigger": trig,
+                    "match_type": mt,
+                    "response": resp_txt,
+                    "as_embed": bool(r.get("as_embed", False)),
+                    "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                    "enabled": r.get("enabled", True) is not False,
+                }
+            )
+
+    ar_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "cooldown_sec": max(3, min(300, parse_int(data.get("cooldown_sec")) or 15)),
+        "rules": cleaned_rules,
+    }
+    if not await save_guild_section(guild.id, "auto_responder", ar_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    asyncio.create_task(
+        _log_dashboard_change(request, guild, "Auto-Responder", f"Status: {'Aktiv' if ar_cfg['enabled'] else 'Aus'} ({len(cleaned_rules)} Regeln)")
+    )
+    return json_response({"success": True, "auto_responder": ar_cfg})
+
+
+def _build_schedule_embed_and_text(guild_id):
+    cfg = get_guild_stream_schedule_config(guild_id)
+    now_local = _get_guild_now(guild_id)
+    slots = cfg.get("slots") or []
+    upcoming = []
+    for sl in slots:
+        wd = int(sl["weekday"])
+        hh, mm = int(sl["time"][:2]), int(sl["time"][3:])
+        days_ahead = (wd - now_local.weekday()) % 7
+        candidate = now_local.replace(hour=hh, minute=mm, second=0, microsecond=0) + timedelta(days=days_ahead)
+        if candidate <= now_local:
+            candidate += timedelta(days=7)
+        ts = int(candidate.timestamp())
+        upcoming.append((ts, sl))
+
+    upcoming_sorted = sorted(upcoming, key=lambda x: x[0])
+    lines = []
+    twitch_parts = []
+    for ts, sl in upcoming:
+        wd_name = WEEKDAY_NAMES_DE[int(sl["weekday"])]
+        wd_short = WEEKDAY_SHORT_DE[int(sl["weekday"])]
+        lines.append(f"**{wd_name} • {sl['time']} Uhr** — {sl['game']}\n↳ <t:{ts}:F> (**<t:{ts}:R>**)")
+        twitch_parts.append(f"{wd_short} {sl['time']} ({sl['game']})")
+
+    emb = discord.Embed(
+        title=cfg.get("title") or "📅 Mein Stream-Zeitplan",
+        description="\n\n".join(lines) if lines else "Aktuell sind noch keine Stream-Termine eingetragen.",
+        color=parse_color(cfg.get("color", "#9146FF"), default=0x9146FF),
+        timestamp=datetime.now(timezone.utc),
+    )
+    if upcoming_sorted:
+        next_ts, next_sl = upcoming_sorted[0]
+        emb.add_field(
+            name="🔴 Nächster Stream",
+            value=f"**{next_sl['game']}** startet **<t:{next_ts}:R>** (<t:{next_ts}:t>)",
+            inline=False,
+        )
+    if cfg.get("note"):
+        emb.set_footer(text=str(cfg["note"])[:250])
+
+    twitch_txt = ""
+    if twitch_parts:
+        next_hint = ""
+        if upcoming_sorted:
+            diff_min = max(1, int((upcoming_sorted[0][0] - int(time.time())) // 60))
+            next_hint = f" | Nächster Stream ({upcoming_sorted[0][1]['game']}) in {format_duration_dhm(diff_min)}!"
+        twitch_txt = "📅 Stream-Plan: " + " • ".join(twitch_parts) + next_hint
+    return emb, twitch_txt
+
+
+async def handle_save_schedule(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    ch_str = str(data.get("channel_id") or "").strip()
+    if ch_str:
+        cid = parse_int(ch_str)
+        if not cid or not guild.get_channel(cid):
+            return json_response({"error": "Der ausgewählte Zeitplan-Kanal gehört nicht zu diesem Server."}, status=400)
+
+    cleaned_slots = []
+    for sl in (data.get("slots") or [])[:14]:
+        if not isinstance(sl, dict):
+            continue
+        wd = parse_int(sl.get("weekday"))
+        tm = str(sl.get("time") or "").strip()
+        if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
+            hh, mm = int(tm[:2]), int(tm[3:])
+            if 0 <= hh <= 23 and 0 <= mm <= 59:
+                cleaned_slots.append(
+                    {
+                        "weekday": wd,
+                        "time": f"{hh:02d}:{mm:02d}",
+                        "game": str(sl.get("game") or "Livestream").strip()[:80] or "Livestream",
+                    }
+                )
+    cleaned_slots.sort(key=lambda x: (x["weekday"], x["time"]))
+
+    sched_cfg = {
+        "enabled": bool(data.get("enabled", False)),
+        "channel_id": ch_str,
+        "title": str(data.get("title") or "📅 Mein Stream-Zeitplan").strip()[:120] or "📅 Mein Stream-Zeitplan",
+        "note": str(data.get("note") or "").strip()[:600],
+        "color": color_to_hex(data.get("color", "#9146FF"), default="#9146FF"),
+        "twitch_cmd_enabled": data.get("twitch_cmd_enabled", True) is not False,
+        "slots": cleaned_slots,
+    }
+    if not await save_guild_section(guild.id, "stream_schedule", sched_cfg):
+        return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
+    asyncio.create_task(
+        _log_dashboard_change(request, guild, "Stream-Zeitplan", f"Status: {'Aktiv' if sched_cfg['enabled'] else 'Aus'} ({len(cleaned_slots)} Termine)")
+    )
+    return json_response({"success": True, "stream_schedule": sched_cfg})
+
+
+async def handle_post_schedule(request):
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cur = get_guild_stream_schedule_config(guild.id)
+    cid = parse_int(data.get("channel_id") or cur.get("channel_id"))
+    if not cid:
+        return json_response({"error": "Bitte wähle zuerst einen Zielkanal für den Stream-Zeitplan aus."}, status=400)
+    ch = await fetch_guild_text_channel(guild, cid)
+    if not ch:
+        return json_response({"error": "Zielkanal nicht gefunden."}, status=404)
+
+    if isinstance(data.get("slots"), list):
+        cleaned_slots = []
+        for sl in data["slots"][:14]:
+            if isinstance(sl, dict):
+                wd = parse_int(sl.get("weekday"))
+                tm = str(sl.get("time") or "").strip()
+                if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
+                    cleaned_slots.append({"weekday": wd, "time": tm, "game": str(sl.get("game") or "Livestream").strip()[:80] or "Livestream"})
+        cleaned_slots.sort(key=lambda x: (x["weekday"], x["time"]))
+        cur["slots"] = cleaned_slots
+    cur["enabled"] = True
+    cur["channel_id"] = str(cid)
+    if data.get("title"):
+        cur["title"] = str(data["title"]).strip()[:120]
+    if data.get("note") is not None:
+        cur["note"] = str(data["note"]).strip()[:600]
+    if data.get("color"):
+        cur["color"] = color_to_hex(data["color"], default="#9146FF")
+    cur["twitch_cmd_enabled"] = data.get("twitch_cmd_enabled", cur.get("twitch_cmd_enabled", True)) is not False
+    if not cur.get("slots"):
+        return json_response({"error": "Bitte füge zuerst mindestens einen Stream-Termin hinzu."}, status=400)
+
+    await save_guild_section(guild.id, "stream_schedule", cur)
+    emb, _ = _build_schedule_embed_and_text(guild.id)
+    try:
+        await ch.send(embed=emb)
+        asyncio.create_task(_log_dashboard_change(request, guild, "Stream-Zeitplan", f"Zeitplan in #{ch.name} gepostet."))
+        return json_response({"success": True})
+    except discord.Forbidden:
+        return json_response({"error": f"Dem Bot fehlen Berechtigungen in #{ch.name}."}, status=403)
+    except Exception as e:
+        return safe_internal_error("post_schedule", e)
+
+
+def _get_process_ram_mb() -> float:
+    try:
+        if os.path.exists("/proc/self/status"):
+            with open("/proc/self/status", "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    if line.startswith("VmRSS:"):
+                        parts = line.split()
+                        if len(parts) >= 2 and parts[1].isdigit():
+                            return round(int(parts[1]) / 1024.0, 1)
+    except Exception:
+        pass
+    try:
+        import resource
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return round(rss / (1024.0 * 1024.0) if sys.platform == "darwin" else rss / 1024.0, 1)
+    except Exception:
+        return 0.0
+
+
+async def handle_bot_diagnostics(request):
+    """Nur für Bot-Betreiber: Live-System-Diagnose (Ping, Uptime, RAM, aktive Sockets)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf die System-Diagnose einsehen."}, status=403)
+
+    uptime_sec = max(0, int(time.time() - BOT_STARTED_AT))
+    ping_ms = round((bot.latency or 0.0) * 1000) if bot.is_ready() else 0
+    obs_alerts_ws = sum(len(s) for s in obs_alert_ws_clients.values())
+    obs_chat_ws = sum(len(s) for s in obs_chatbox_ws_clients.values())
+    active_tc = sum(1 for w in twitch_chatbots.values() if getattr(w, "connected", False))
+    total_members = sum((g.member_count or len(g.members)) for g in bot.guilds)
+
+    return json_response(
+        {
+            "bot_version": BOT_VERSION,
+            "ping_ms": ping_ms,
+            "uptime_seconds": uptime_sec,
+            "uptime_text": format_duration_dhm(uptime_sec // 60) if uptime_sec >= 60 else f"{uptime_sec}s",
+            "ram_mb": _get_process_ram_mb(),
+            "guilds_count": len(bot.guilds),
+            "total_members": total_members,
+            "active_twitch_chatbots": active_tc,
+            "active_obs_alert_clients": obs_alerts_ws,
+            "active_obs_chat_clients": obs_chat_ws,
+            "python_version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        }
+    )
 
 
 async def handle_save_stat_channels(request):
@@ -15359,6 +15983,16 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/economy/save", handle_save_economy)
     app.router.add_route("POST", "/api/birthdays/save", handle_save_birthdays)
     app.router.add_route("OPTIONS", "/api/birthdays/save", handle_save_birthdays)
+    app.router.add_route("POST", "/api/role-panel/post", handle_post_role_panel)
+    app.router.add_route("OPTIONS", "/api/role-panel/post", handle_post_role_panel)
+    app.router.add_route("POST", "/api/auto-responder/save", handle_save_auto_responder)
+    app.router.add_route("OPTIONS", "/api/auto-responder/save", handle_save_auto_responder)
+    app.router.add_route("POST", "/api/schedule/save", handle_save_schedule)
+    app.router.add_route("OPTIONS", "/api/schedule/save", handle_save_schedule)
+    app.router.add_route("POST", "/api/schedule/post", handle_post_schedule)
+    app.router.add_route("OPTIONS", "/api/schedule/post", handle_post_schedule)
+    app.router.add_route("GET", "/api/bot/diagnostics", handle_bot_diagnostics)
+    app.router.add_route("OPTIONS", "/api/bot/diagnostics", handle_bot_diagnostics)
     app.router.add_route("POST", "/api/backup/import", handle_import_backup)
     app.router.add_route("OPTIONS", "/api/backup/import", handle_import_backup)
     app.router.add_route("POST", "/api/send-message", handle_send_message)
@@ -15686,6 +16320,10 @@ async def on_interaction(interaction: discord.Interaction):
             await handle_application_decision_interaction(interaction, "accept", custom_id.split(":", 1)[1].strip())
         elif isinstance(custom_id, str) and custom_id.startswith("app_deny:"):
             await handle_application_decision_interaction(interaction, "deny", custom_id.split(":", 1)[1].strip())
+        elif isinstance(custom_id, str) and custom_id.startswith("role_btn:"):
+            await handle_role_button_interaction(interaction, custom_id.split(":", 1)[1].strip())
+        elif custom_id == "role_select_menu":
+            await handle_role_dropdown_interaction(interaction)
         elif isinstance(custom_id, str) and custom_id.startswith("tv_ctrl:"):
             await handle_temp_voice_control_interaction(interaction, custom_id.split(":", 1)[1].strip())
         elif isinstance(custom_id, str) and custom_id.startswith("persistent_ticket_cat:"):
@@ -15991,6 +16629,52 @@ async def on_message(message):
             uid_eco = str(message.author.id)
             bals[uid_eco] = int(bals.get(uid_eco, 0) or 0) + int(eco_cfg["msg_coins"])
             data_dirty = True
+
+    # 3c) Optional: Auto-Responder (automatische Antworten auf Schlüsselwörter im Chat)
+    ar_cfg = get_guild_auto_responder_config(message.guild.id)
+    if ar_cfg.get("enabled") and ar_cfg.get("rules") and message.content:
+        msg_low = message.content.strip().lower()
+        prefix_now = str(g_cfg.get("prefix") or "!")
+        if msg_low and not msg_low.startswith(prefix_now):
+            ar_cd = max(3, int(ar_cfg.get("cooldown_sec") or 15))
+            now_ar = time.time()
+            for rule in ar_cfg["rules"]:
+                if not rule.get("enabled", True):
+                    continue
+                trig_low = str(rule.get("trigger") or "").strip().lower()
+                if not trig_low:
+                    continue
+                mt = rule.get("match_type", "contains")
+                matched = (
+                    (mt == "exact" and msg_low == trig_low)
+                    or (mt == "startswith" and msg_low.startswith(trig_low))
+                    or (mt == "contains" and trig_low in msg_low)
+                )
+                if not matched:
+                    continue
+                cd_key = (message.guild.id, message.channel.id, rule.get("id", trig_low))
+                if now_ar - auto_responder_cooldowns.get(cd_key, 0) < ar_cd:
+                    break
+                auto_responder_cooldowns[cd_key] = now_ar
+                _prune_cooldown_dict(auto_responder_cooldowns, now_ar)
+                reply_txt = (
+                    str(rule.get("response") or "")
+                    .replace("{user}", message.author.mention)
+                    .replace("{server}", message.guild.name)
+                    .replace("{channel}", message.channel.mention)
+                )[:1900]
+                try:
+                    if rule.get("as_embed"):
+                        ar_emb = discord.Embed(
+                            description=reply_txt,
+                            color=parse_color(rule.get("color", "#5865F2"), default=0x5865F2),
+                        )
+                        await message.channel.send(embed=ar_emb)
+                    else:
+                        await message.channel.send(reply_txt)
+                except Exception:
+                    pass
+                break
 
     if data_dirty:
         save_server_data()
