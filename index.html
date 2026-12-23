@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.38.0">
+  <meta name="dashboard-version" content="2.39.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -1402,9 +1402,410 @@
     .cb-theme-retro_pixel .cb-p-user { margin-right: 7px; }
     .cb-theme-cozy_pastel .cb-p-item { background: rgba(34,27,52,0.9); border: 1.5px solid rgba(216,180,254,0.55); border-radius: 16px; padding: 8px 13px; }
     .cb-theme-cozy_pastel .cb-p-user { margin-right: 7px; }
+
+    /* ==================== PUBLIC LANDING PAGE (LOGGED-OUT GATE) ==================== */
+    #publicLandingView { display: none; min-height: 100vh; background: #0b0c10; color: #f1f3f5; }
+    body.logged-out {
+      display: block !important;
+      height: auto !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      background: #0b0c10 !important;
+    }
+    body.logged-out #mainSidebar,
+    body.logged-out .main-content,
+    body.logged-out #mobileSidebarBackdrop,
+    body.logged-out #aiChatFab,
+    body.logged-out #aiChatPanel {
+      display: none !important;
+    }
+    body.logged-out #publicLandingView { display: block; }
+
+    .lp-topbar-wrap {
+      position: sticky; top: 0; z-index: 200;
+      background: rgba(11, 12, 16, 0.86);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .lp-topbar {
+      max-width: 1200px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .lp-nav-left { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+    .lp-brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-weight: 700; font-size: 1.02rem; letter-spacing: -0.02em; color: #f1f3f5; text-decoration: none; cursor: pointer;
+    }
+    .lp-brand img { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); }
+    .lp-nav-menu { display: flex; align-items: center; gap: 4px; font-size: 0.88rem; color: #a1a8b8; font-weight: 500; }
+    .lp-nav-menu a {
+      padding: 6px 12px; border-radius: 8px; text-decoration: none; color: inherit; cursor: pointer;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .lp-nav-menu a:hover { color: #f1f3f5; background: rgba(255,255,255,0.05); }
+    .lp-nav-menu a.active { color: #fff; background: rgba(255,255,255,0.09); }
+    .lp-nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .lp-page { display: none; animation: lpFade 0.18s ease; }
+    .lp-page.active { display: block; }
+    @keyframes lpFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .lp-hero {
+      max-width: 1200px; margin: 0 auto; padding: 60px 24px 52px;
+      display: grid; grid-template-columns: minmax(290px, 1fr) minmax(360px, 1.35fr); gap: 44px; align-items: center;
+    }
+    .lp-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.78rem; font-weight: 600; color: #a1a8b8;
+      padding: 5px 11px; border-radius: 999px;
+      background: #141720; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 18px;
+    }
+    .lp-eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+    .lp-hero h1 {
+      font-size: clamp(2.05rem, 3.5vw, 3.05rem); font-weight: 800; line-height: 1.1;
+      letter-spacing: -0.03em; margin-bottom: 16px; color: #fff;
+    }
+    .lp-hero p { color: #a1a8b8; font-size: 0.98rem; line-height: 1.6; margin-bottom: 26px; max-width: 460px; }
+    .lp-hero-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+    .lp-hero-meta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 0.82rem; color: #70788a; }
+    .lp-hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
+    .lp-hero-meta i { color: #a1a8b8; font-size: 0.78rem; }
+
+    .lp-dc-win {
+      background: #1b1d22; border: 1px solid rgba(255,255,255,0.13); border-radius: 16px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.48); overflow: hidden;
+      display: grid; grid-template-columns: 150px 1fr; min-height: 350px;
+    }
+    .lp-dc-chs {
+      background: #16181d; padding: 14px 10px; display: flex; flex-direction: column; gap: 3px;
+      border-right: 1px solid rgba(255,255,255,0.07);
+    }
+    .lp-dc-ch {
+      padding: 7px 9px; border-radius: 6px; font-size: 0.8rem; color: #8e96a6;
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: background 0.12s, color 0.12s;
+    }
+    .lp-dc-ch:hover { background: rgba(255,255,255,0.04); color: #d5d9e2; }
+    .lp-dc-ch.active { background: rgba(255,255,255,0.09); color: #fff; font-weight: 600; }
+    .lp-dc-main { background: #1f2128; display: flex; flex-direction: column; justify-content: space-between; padding: 14px 18px; min-width: 0; }
+    .lp-dc-head { font-size: 0.84rem; font-weight: 600; color: #eceef2; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .lp-dc-chat { flex: 1; padding: 16px 0; display: flex; flex-direction: column; gap: 12px; }
+    .lp-dc-msg { display: flex; gap: 11px; align-items: flex-start; }
+    .lp-dc-av { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; object-fit: cover; border: 1px solid rgba(255,255,255,0.1); }
+    .lp-dc-emb { background: #17191f; border-left: 3px solid #5865F2; border-radius: 6px; padding: 11px 13px; font-size: 0.82rem; color: #cfd4de; margin-top: 5px; }
+    .lp-dc-in { background: #282b34; border-radius: 8px; padding: 9px 12px; font-size: 0.78rem; color: #848c9c; display: flex; align-items: center; gap: 8px; }
+    .lp-m-tabs { display: flex; gap: 6px; overflow-x: auto; padding-top: 10px; scrollbar-width: none; }
+    .lp-m-tab {
+      background: transparent; border: 1px solid transparent; color: #70788a; font-size: 0.79rem; font-weight: 500;
+      cursor: pointer; padding: 6px 11px; border-radius: 7px; white-space: nowrap;
+    }
+    .lp-m-tab:hover { color: #f1f3f5; background: rgba(255,255,255,0.04); }
+    .lp-m-tab.active { color: #fff; background: #141720; border-color: rgba(255,255,255,0.14); }
+
+    .lp-strip {
+      max-width: 1200px; margin: 0 auto 60px; padding: 20px 24px;
+      border-top: 1px solid rgba(255,255,255,0.08); border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+    }
+    .lp-section { max-width: 1200px; margin: 0 auto 64px; padding: 0 24px; }
+    .lp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .lp-card {
+      background: #141720; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 22px;
+      display: flex; flex-direction: column; cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .lp-card:hover { background: #1a1e2a; border-color: rgba(255,255,255,0.16); }
+    .lp-ico {
+      width: 38px; height: 38px; border-radius: 9px; background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08); color: #c7d2fe;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 0.96rem; margin-bottom: 14px;
+    }
+    .lp-card h3 { font-size: 1rem; font-weight: 600; color: #fff; margin-bottom: 6px; letter-spacing: -0.01em; }
+    .lp-card p { font-size: 0.87rem; color: #a1a8b8; line-height: 1.55; }
+    .lp-more { margin-top: auto; padding-top: 14px; font-size: 0.8rem; font-weight: 500; color: #70788a; display: inline-flex; align-items: center; gap: 6px; }
+    .lp-card:hover .lp-more { color: #f1f3f5; }
+    .lp-sub-head { max-width: 1200px; margin: 0 auto; padding: 34px 24px 26px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 32px; display: flex; flex-direction: column; gap: 12px; }
+    .lp-sub-head h1 { font-size: clamp(1.7rem, 3vw, 2.35rem); font-weight: 800; letter-spacing: -0.03em; color: #fff; }
+    .lp-sub-head p { color: #a1a8b8; max-width: 680px; font-size: 0.95rem; }
+    .lp-cat { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #70788a; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+    .lp-cta {
+      max-width: 1152px; margin: 0 auto 64px; padding: 36px 28px; border-radius: 16px;
+      background: #141720; border: 1px solid rgba(255,255,255,0.12);
+      display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+    }
+    .lp-footer { border-top: 1px solid rgba(255,255,255,0.08); padding: 26px 24px; color: #70788a; font-size: 0.82rem; }
+    .lp-footer-in { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .lp-footer a { color: #8b93a6; text-decoration: none; }
+    .lp-footer a:hover { color: #fff; }
+    .lp-modal-bg {
+      position: fixed; inset: 0; z-index: 10000; background: rgba(5,6,9,0.78);
+      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lp-modal-bg.open { display: flex; }
+    .lp-modal {
+      width: 100%; max-width: 580px; max-height: 86vh; overflow-y: auto;
+      background: #11131a; border: 1px solid rgba(255,255,255,0.14); border-radius: 16px;
+      padding: 26px; position: relative; box-shadow: 0 24px 80px rgba(0,0,0,0.72);
+    }
+    @media (max-width: 960px) { .lp-hero { grid-template-columns: 1fr; padding-top: 36px; gap: 32px; } }
+    @media (max-width: 640px) { .lp-dc-win { grid-template-columns: 1fr; } .lp-dc-chs { display: none; } .lp-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
+  <script>
+    (function () {
+      try {
+        var h = window.location.hash || "";
+        var hasDc = Boolean(sessionStorage.getItem("discord_token")) || (h.indexOf("access_token=") !== -1 && h.indexOf("state=twitch") === -1 && h.indexOf("state=yt_") === -1);
+        if (!hasDc) document.body.classList.add("logged-out");
+      } catch (_) {}
+    })();
+  </script>
+
+  <!-- ==================== PUBLIC LANDING PAGE (WIRD VOR DEM DISCORD-LOGIN ANGEZEIGT) ==================== -->
+  <div id="publicLandingView">
+    <div class="lp-topbar-wrap">
+      <header class="lp-topbar">
+        <div class="lp-nav-left">
+          <a class="lp-brand" onclick="openPublicLandingPage('home')">
+            <img src="./icon-192.png" alt="Morgens Bot">
+            <span>Morgens Bot</span>
+          </a>
+          <nav class="lp-nav-menu" id="lpTopNavMenu">
+            <a data-lpnav="funktionen" onclick="openPublicLandingPage('funktionen')">Funktionen</a>
+            <a data-lpnav="obs-twitch" onclick="openPublicLandingPage('obs-twitch')">OBS &amp; Twitch</a>
+            <a data-lpnav="sicherheit" onclick="openPublicLandingPage('sicherheit')">Sicherheit</a>
+            <a data-lpnav="support" onclick="openPublicLandingPage('support')">Support</a>
+          </nav>
+        </div>
+        <div class="lp-nav-right">
+          <a class="btn btn-subtle" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">
+            Bot einladen
+          </a>
+          <button type="button" class="btn btn-primary" onclick="connectDiscord()">
+            <i class="fa-brands fa-discord"></i> Mit Discord anmelden
+          </button>
+        </div>
+      </header>
+    </div>
+
+    <!-- LP: STARTSEITE -->
+    <div id="lp-page-home" class="lp-page active">
+      <section class="lp-hero">
+        <div>
+          <div class="lp-eyebrow"><span class="lp-eyebrow-dot"></span><span id="lpHeroLiveText">Online · Kostenlos &amp; ohne Abo</span></div>
+          <h1>Discord, Twitch und OBS in einem Dashboard.</h1>
+          <p>Verwalte deinen Discord-Server, steuere deinen Twitch-Chatbot und betreibe eigene OBS-Overlays zentral über eine Oberfläche. Jedes Modul lässt sich pro Server einzeln aktivieren.</p>
+          <div class="lp-hero-actions">
+            <button type="button" class="btn btn-primary" style="padding: 11px 20px; font-size: 0.92rem;" onclick="connectDiscord()">
+              <i class="fa-brands fa-discord"></i> Mit Discord anmelden
+            </button>
+            <a class="btn btn-subtle" style="padding: 11px 18px; font-size: 0.92rem;" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">
+              <i class="fa-solid fa-plus"></i> Bot für Server einladen
+            </a>
+          </div>
+          <div class="lp-hero-meta">
+            <span><i class="fa-solid fa-check"></i> Keine Paywall</span>
+            <span><i class="fa-solid fa-lock"></i> HTTPS via Cloudflare</span>
+            <span><i class="fa-solid fa-sliders"></i> Über 30 Module</span>
+          </div>
+        </div>
+        <div>
+          <div class="lp-dc-win">
+            <div class="lp-dc-chs">
+              <div style="font-size:0.72rem;font-weight:700;color:#70788a;text-transform:uppercase;letter-spacing:0.05em;padding:4px 8px 10px;">Vorschau</div>
+              <div class="lp-dc-ch active" data-lpscene="welcome" onclick="showLpScene('welcome')"># willkommen</div>
+              <div class="lp-dc-ch" data-lpscene="tickets" onclick="showLpScene('tickets')"># support-tickets</div>
+              <div class="lp-dc-ch" data-lpscene="twitch" onclick="showLpScene('twitch')"># live-alerts</div>
+              <div class="lp-dc-ch" data-lpscene="security" onclick="showLpScene('security')"># server-log</div>
+              <div class="lp-dc-ch" data-lpscene="games" onclick="showLpScene('games')"># gratis-spiele</div>
+              <div class="lp-dc-ch" data-lpscene="voice" onclick="showLpScene('voice')"># sprach-steuerung</div>
+            </div>
+            <div class="lp-dc-main">
+              <div class="lp-dc-head" id="lpMockupHead"># willkommen</div>
+              <div class="lp-dc-chat" id="lpMockupChat"></div>
+              <div class="lp-dc-in"><i class="fa-solid fa-circle-plus"></i><span id="lpMockupPlaceholder">Nachricht #willkommen</span></div>
+            </div>
+          </div>
+          <div class="lp-m-tabs">
+            <button type="button" class="lp-m-tab active" data-lpscene="welcome" onclick="showLpScene('welcome')">Willkommen</button>
+            <button type="button" class="lp-m-tab" data-lpscene="tickets" onclick="showLpScene('tickets')">Tickets</button>
+            <button type="button" class="lp-m-tab" data-lpscene="twitch" onclick="showLpScene('twitch')">Twitch &amp; OBS</button>
+            <button type="button" class="lp-m-tab" data-lpscene="security" onclick="showLpScene('security')">Sicherheit</button>
+            <button type="button" class="lp-m-tab" data-lpscene="games" onclick="showLpScene('games')">Gratis-Spiele</button>
+            <button type="button" class="lp-m-tab" data-lpscene="voice" onclick="showLpScene('voice')">Temp-Voice</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="lp-strip">
+        <span style="font-size:0.85rem;color:#70788a;" id="lpStripMeta">Unterstützte Plattformen &amp; Integrationen</span>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:0.84rem;color:#a1a8b8;">
+          <span><i class="fa-brands fa-discord"></i> Discord</span>
+          <span><i class="fa-brands fa-twitch"></i> Twitch</span>
+          <span><i class="fa-solid fa-k"></i> Kick</span>
+          <span><i class="fa-brands fa-youtube"></i> YouTube</span>
+          <span><i class="fa-brands fa-tiktok"></i> TikTok</span>
+          <span><i class="fa-solid fa-tv"></i> OBS Studio</span>
+          <span><i class="fa-brands fa-steam"></i> Steam</span>
+        </div>
+      </div>
+
+      <section class="lp-section">
+        <div style="margin-bottom:24px;max-width:600px;">
+          <h2 style="font-size:clamp(1.45rem,2.5vw,1.95rem);font-weight:700;letter-spacing:-0.025em;color:#fff;margin-bottom:8px;">Modular aufgebaut, ohne Ballast</h2>
+          <p style="color:#a1a8b8;font-size:0.94rem;">Aktiviere nur die Module, die dein Server wirklich braucht. Alle Einstellungen werden isoliert pro Server gespeichert.</p>
+        </div>
+        <div class="lp-grid">
+          <div class="lp-card" onclick="openPublicLandingPage('obs-twitch')">
+            <div class="lp-ico"><i class="fa-solid fa-tv"></i></div>
+            <h3>OBS Alert-Box &amp; Multi-Chat</h3>
+            <p>Eigene GIFs und Sounds für Stream-Alerts sowie eine Chat-Box mit 10 Designs für Twitch, Kick, YouTube, TikTok und Discord.</p>
+            <span class="lp-more">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+          <div class="lp-card" onclick="openPublicLandingPage('obs-twitch')">
+            <div class="lp-ico"><i class="fa-brands fa-twitch"></i></div>
+            <h3>Live Twitch-Chatbot</h3>
+            <p>Befehle, bearbeitbare Timer, Watchtime, Followage, Stream-Zeitplan (!plan) und Spamfilter mit Löschen und Timeout.</p>
+            <span class="lp-more">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+          <div class="lp-card" onclick="openPublicLandingPage('sicherheit')">
+            <div class="lp-ico"><i class="fa-solid fa-shield-halved"></i></div>
+            <h3>Server-Sicherheit</h3>
+            <p>Live Security-Score, Anti-Nuke, Notfall-Lockdown, Anti-Raid, Alt-Account-Schutz, Anti-Scam-Filter und Audit-Log.</p>
+            <span class="lp-more">Schutzfunktionen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+          <div class="lp-card" onclick="openPublicLandingPage('funktionen')">
+            <div class="lp-ico"><i class="fa-solid fa-ticket"></i></div>
+            <h3>Tickets &amp; Team-Bewerbungen</h3>
+            <p>Bis zu 10 Ticket-Kategorien mit eigenen Team-Rollen und HTML-Transkripten sowie Bewerbungen per Discord-Formular.</p>
+            <span class="lp-more">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+          <div class="lp-card" onclick="openPublicLandingPage('funktionen')">
+            <div class="lp-ico"><i class="fa-solid fa-bullhorn"></i></div>
+            <h3>11 Social Alerts &amp; Gratis-Spiele</h3>
+            <p>Stream-, Video- und Spiel-Update-Benachrichtigungen sowie 0-€-Deals mit optionaler deutscher Übersetzung.</p>
+            <span class="lp-more">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+          <div class="lp-card" onclick="openPublicLandingPage('funktionen')">
+            <div class="lp-ico"><i class="fa-solid fa-sliders"></i></div>
+            <h3>Rollen, Community &amp; Musik</h3>
+            <p>Button- &amp; Dropdown-Rollen, Auto-Responder, Coins-Shop, Geburtstags-Bot, Musik-Bot (/play), Temp-Voice und 14-Tage-Statistiken.</p>
+            <span class="lp-more">Alle Funktionen <i class="fa-solid fa-arrow-right" style="font-size:0.72rem;"></i></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- LP: FUNKTIONEN -->
+    <div id="lp-page-funktionen" class="lp-page">
+      <div class="lp-sub-head">
+        <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
+        <h1>Funktionen im Überblick</h1>
+        <p>Klicke auf eine Kachel für Details, Befehle und Hinweise. Alle Module sind pro Server einzeln ein- und ausschaltbar.</p>
+      </div>
+      <section class="lp-section">
+        <div class="lp-cat"><i class="fa-solid fa-users"></i> Community, Rollen &amp; Verwaltung</div>
+        <div class="lp-grid">
+          <div class="lp-card" onclick="openLpDetail('tickets')"><div class="lp-ico"><i class="fa-solid fa-ticket"></i></div><h3>Ticketsystem &amp; HTML-Transkripte</h3><p>Bis zu 10 Kategorie-Buttons mit eigenen Team-Rollen je Button, Branding (Logo &amp; Banner) und HTML-Transkripten.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('roles')"><div class="lp-ico"><i class="fa-solid fa-sliders"></i></div><h3>Button- &amp; Dropdown-Rollen</h3><p>Moderne Self-Roles per Discord-Buttons oder Auswahlmenü — ganz ohne Nachrichten-ID kopieren.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('applications')"><div class="lp-ico"><i class="fa-solid fa-file-signature"></i></div><h3>Team-Bewerbungen</h3><p>Discord-Formular mit bis zu 5 eigenen Fragen plus 1-Klick Annehmen (automatische Rolle &amp; DM) im Team-Kanal.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('coins')"><div class="lp-ico"><i class="fa-solid fa-coins"></i></div><h3>Server-Coins &amp; Rollen-Shop</h3><p>Eigene Server-Währung beim Chatten &amp; via /daily sammeln und im /shop gegen echte Discord-Rollen tauschen.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('birthdays')"><div class="lp-ico"><i class="fa-solid fa-cake-candles"></i></div><h3>Geburtstags-Bot</h3><p>Automatische Glückwünsche in deiner Zeitzone per /geburtstag inklusive optionaler 24-Stunden-Geburtstags-Rolle.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('autoresponder')"><div class="lp-ico"><i class="fa-solid fa-comment-dots"></i></div><h3>Auto-Responder &amp; Zeitplan</h3><p>Automatische Antworten auf Schlüsselwörter im Chat sowie ein Stream-Zeitplan mit lokalisiertem Discord-Countdown.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('music')"><div class="lp-ico"><i class="fa-solid fa-music"></i></div><h3>Musik-Bot &amp; Temp-Voice</h3><p>Stabiler Musik-Bot (/play) für YouTube &amp; SoundCloud sowie Join-to-Create Sprachkanäle mit Button-Steuerung.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('social')"><div class="lp-ico"><i class="fa-solid fa-bullhorn"></i></div><h3>11 Social Alerts &amp; Gratis-Spiele</h3><p>Twitch, YouTube, Kick, TikTok, Bluesky, Reddit, RSS, Steam-Patch-Notes &amp; 0-€-Deals mit DE-Übersetzer.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('analytics')"><div class="lp-ico"><i class="fa-solid fa-chart-column"></i></div><h3>Statistiken, Level &amp; Backups</h3><p>14-Tage-Activity-Charts, XP-Bestenliste, 7TV-Emoji-Uploader (/7tv) und 1-Klick Server-Backup Export/Import.</p><span class="lp-more">Details anzeigen</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- LP: OBS & TWITCH -->
+    <div id="lp-page-obs-twitch" class="lp-page">
+      <div class="lp-sub-head">
+        <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
+        <h1>OBS Overlays &amp; Twitch-Chatbot</h1>
+        <p>Direkt als OBS Browser-Quelle einbinden — ohne Wasserzeichen, ohne Drittanbieter-Konto und mit Echtzeit-WebSockets.</p>
+      </div>
+      <section class="lp-section">
+        <div class="lp-grid">
+          <div class="lp-card" onclick="openLpDetail('obs_alert')"><div class="lp-ico"><i class="fa-solid fa-bell"></i></div><h3>OBS Alert-Box</h3><p>Follow-, Sub-, Gift-, Raid- und Bits-Alerts mit eigenen GIFs, Bildern und MP3/WAV-Sounds sowie Live-Test.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('obs_chat')"><div class="lp-ico"><i class="fa-solid fa-comments"></i></div><h3>Multi-Plattform Chat-Box (10 Designs)</h3><p>Twitch, Kick, YouTube, TikTok und Discord vereint in einem Overlay — inklusive echter Twitch-Badges &amp; 7TV/BTTV/FFZ Emotes.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('twitch_bot')"><div class="lp-ico"><i class="fa-brands fa-twitch"></i></div><h3>Twitch IRC-Chatbot</h3><p>Eigene Befehle, Gesamt-Watchtime (!watchtime), !followage, !plan, bearbeitbare Timer, Zähler und Spamfilter mit Timeout.</p><span class="lp-more">Details anzeigen</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- LP: SICHERHEIT -->
+    <div id="lp-page-sicherheit" class="lp-page">
+      <div class="lp-sub-head">
+        <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
+        <h1>Sicherheit &amp; Datenschutz</h1>
+        <p>Mehrstufiger Schutz für Discord-Server und Web-Infrastruktur — transparent, überprüfbar und ohne unnötige Rechte.</p>
+      </div>
+      <section class="lp-section">
+        <div class="lp-grid">
+          <div class="lp-card" onclick="openLpDetail('sec_nuke')"><div class="lp-ico"><i class="fa-solid fa-triangle-exclamation"></i></div><h3>Anti-Nuke &amp; Notfall-Lockdown</h3><p>Stoppt Massen-Löschungen und Massen-Banns per Quarantäne + Owner-DM. Mit /lockdown sind sofort alle Textkanäle gesperrt.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('sec_raid')"><div class="lp-ico"><i class="fa-solid fa-shield-halved"></i></div><h3>Anti-Raid, Alt-Account &amp; Anti-Scam</h3><p>Wehrt Bot-Wellen ab, prüft das Account-Alter und entfernt Nitro-/Steam-Phishing-Links sofort automatisch.</p><span class="lp-more">Details anzeigen</span></div>
+          <div class="lp-card" onclick="openLpDetail('sec_infra')"><div class="lp-ico"><i class="fa-solid fa-lock"></i></div><h3>Security-Score, Audit-Log &amp; HTTPS</h3><p>Live Security-Score (0–100 %), Klick-Verifizierung, Server-Log, Cloudflare HTTPS, Discord-OAuth2 und Fail2Ban.</p><span class="lp-more">Details anzeigen</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- LP: SUPPORT -->
+    <div id="lp-page-support" class="lp-page">
+      <div class="lp-sub-head">
+        <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
+        <h1>Support &amp; Hilfe</h1>
+        <p>Hilfe bei der Einrichtung über unseren Support-Discord oder direkt in Discord über den Befehl <code>/ask</code>.</p>
+      </div>
+      <section class="lp-section">
+        <div class="lp-grid">
+          <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-brands fa-discord"></i></div><h3>Support-Server</h3><p>Ticket eröffnen, Fehler melden oder neue Funktionen vorschlagen.</p><div style="margin-top:16px;"><a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Discord beitreten</a></div></div>
+          <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-solid fa-sliders"></i></div><h3>Direkt loslegen</h3><p>Mit Discord anmelden, Server auswählen und gewünschte Module aktivieren.</p><div style="margin-top:16px;"><button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button></div></div>
+          <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-solid fa-scale-balanced"></i></div><h3>Rechtliches</h3><p>Transparente Informationen zu Datenschutz und Nutzungsbedingungen.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;"><a class="btn btn-subtle" href="./terms.html">Nutzungsbedingungen</a><a class="btn btn-subtle" href="./privacy.html">Datenschutz</a></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div style="padding: 0 24px;">
+      <section class="lp-cta">
+        <div>
+          <h2 style="font-size:1.5rem;font-weight:700;letter-spacing:-0.02em;color:#fff;margin-bottom:6px;">Bereit für deinen Server?</h2>
+          <p style="color:#a1a8b8;font-size:0.92rem;">Lade Morgens Bot ein und melde dich mit Discord an, um deine Module einzurichten.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-subtle" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+          <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="lp-footer">
+      <div class="lp-footer-in">
+        <span>&copy; 2026 Morgens Bot by Mr_Morgens</span>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;">
+          <a href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+          <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Support</a>
+          <a href="./terms.html">Nutzungsbedingungen</a>
+          <a href="./privacy.html">Datenschutz</a>
+        </div>
+      </div>
+    </footer>
+
+    <div id="lpDetailModalBg" class="lp-modal-bg" onclick="if(event.target===this) closeLpDetail();">
+      <div class="lp-modal">
+        <button type="button" class="btn btn-subtle" style="position:absolute;top:16px;right:16px;padding:6px 10px;" onclick="closeLpDetail()" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
+        <h2 id="lpDetailTitle" style="font-size:1.25rem;font-weight:700;color:#fff;margin-bottom:8px;padding-right:40px;"></h2>
+        <p id="lpDetailLead" style="color:#a1a8b8;font-size:0.9rem;margin-bottom:16px;line-height:1.6;"></p>
+        <ul id="lpDetailList" style="list-style:none;display:flex;flex-direction:column;gap:8px;margin-bottom:18px;"></ul>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button>
+          <button type="button" class="btn btn-subtle" onclick="closeLpDetail()">Schließen</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="mobileSidebarBackdrop" class="mobile-backdrop" onclick="closeMobileSidebar()"></div>
 
@@ -1928,7 +2329,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.38.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.39.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -7861,6 +8262,10 @@
         updatePersonalizerPreview();
         badge.className = 'status-badge connected';
         badge.innerText = `🟢 ${info.bot_name || 'Bot'} online • ${info.guild_count ?? 0} Server`;
+        const lpLive = document.getElementById('lpHeroLiveText');
+        if (lpLive) lpLive.textContent = `Online · Aktiv auf ${info.guild_count ?? 1} Servern · v${info.bot_version || ''}`;
+        const lpStrip = document.getElementById('lpStripMeta');
+        if (lpStrip) lpStrip.textContent = `Aktiv auf ${info.guild_count ?? 1} Discord-Servern · Unterstützte Plattformen`;
         if (info.client_id && !localStorage.getItem("discord_client_id")) {
           const cidEl = document.getElementById('discordClientId');
           if (cidEl) cidEl.value = info.client_id;
@@ -12637,11 +13042,104 @@
         } catch (e) {
           console.error("Discord Login-Fehler:", e);
           sessionStorage.removeItem("discord_token");
+          document.body.classList.add("logged-out");
+          initPublicLandingView();
+        }
+      } else {
+        document.body.classList.add("logged-out");
+        initPublicLandingView();
+        if (new URLSearchParams(window.location.search).get('login') === '1') {
+          connectDiscord();
         }
       }
     });
 
+    const LP_SCENES = {
+      welcome: { head: '# willkommen', ph: 'Nachricht #willkommen', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb"><strong style="color:#fff;">Willkommen auf dem Server</strong><div style="margin-top:4px;">Hallo <span style="color:#a5b4fc;">@Alex</span>, du bist Mitglied <strong>#248</strong>. Deine Start-Rolle wurde automatisch vergeben.</div></div></div></div>' },
+      tickets: { head: '# support-tickets', ph: 'Nachricht #support-tickets', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb"><strong style="color:#fff;">Support-Ticket erstellen</strong><div style="margin-top:4px;">Bis zu 10 Kategorien mit eigenen Team-Rollen und optionalen HTML-Transkripten beim Schließen.</div></div></div></div>' },
+      twitch: { head: '# live-alerts', ph: 'Nachricht #live-alerts', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb" style="border-left-color:#9146FF;"><strong style="color:#fff;">Mr_Morgens ist live auf Twitch</strong><div style="margin-top:4px;">Live-Alert (1x pro Streamstart), OBS Alert-Box und Multi-Plattform Chat-Box sind aktiv.</div></div></div></div>' },
+      security: { head: '# server-log', ph: 'Nachricht #server-log', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb" style="border-left-color:#ef4444;"><strong style="color:#fff;">Anti-Scam ausgelöst</strong><div style="margin-top:4px;">Phishing-Link in <strong>#allgemein</strong> entfernt und Account für 60 Minuten stummgeschaltet.</div></div></div></div>' },
+      games: { head: '# gratis-spiele', ph: 'Nachricht #gratis-spiele', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb" style="border-left-color:#22c55e;"><strong style="color:#fff;">Gratis-Spiele &amp; Steam-Updates</strong><div style="margin-top:4px;">Automatische 0-€-Deals (Epic, Steam, GOG) &amp; Patch-Notes — wahlweise auf Deutsch übersetzt.</div></div></div></div>' },
+      voice: { head: '# sprach-steuerung', ph: 'Nachricht #sprach-steuerung', html: '<div class="lp-dc-msg"><img class="lp-dc-av" src="./icon-192.png" alt="Bot"><div style="flex:1;"><div style="font-size:0.82rem;font-weight:600;">Morgens Bot <span class="bot-tag">APP</span></div><div class="lp-dc-emb"><strong style="color:#fff;">Sprachkanal-Steuerung</strong><div style="margin-top:4px;">Temporäre Sprachkanäle direkt per Button umbenennen, begrenzen, sperren oder öffnen.</div></div></div></div>' }
+    };
+
+    const LP_DETAILS = {
+      tickets: { title: 'Ticketsystem & HTML-Transkripte', lead: 'Strukturierter Support mit privaten Kanälen, Kategorien und Archivierung.', points: ['Bis zu 10 Kategorie-Buttons mit eigenen Team-Rollen je Kategorie.', 'Eigenes Panel-Logo, Thumbnail, Banner-Bild und Live-Vorschau.', 'Optionales HTML-Chat-Transkript beim Schließen im Log-Kanal oder per DM.'] },
+      roles: { title: 'Button- & Dropdown-Rollen', lead: 'Moderne Self-Roles ohne Nachrichten-ID kopieren.', points: ['Wahlweise echte Discord-Buttons (4 Farben) oder kompaktes Mehrfach-Dropdown.', 'Ein Klick vergibt die Rolle, erneutes Klicken entfernt sie (neustart-fest).', 'Klassische Emoji-Reaktionsrollen stehen weiterhin zusätzlich bereit.'] },
+      applications: { title: 'Team-Bewerbungen', lead: 'Bewerbungen direkt über offizielle Discord-Formulare.', points: ['Bis zu 5 eigene Fragen im Discord-Popup (Modal).', 'Eingehende Bewerbungen landen im Team-Prüfkanal mit Annehmen/Ablehnen.', 'Annahme vergibt automatisch die Team-Rolle und sendet eine DM.'] },
+      coins: { title: 'Server-Coins & Rollen-Shop', lead: 'Eigene Server-Währung für aktive Mitglieder.', points: ['Eigener Name & Symbol, Coins pro Nachricht (60s Cooldown) und /daily.', 'Bis zu 15 Rollen-Artikel im /shop anlegbar.', '/buy zieht Coins ab und weist die Discord-Rolle direkt zu.'] },
+      birthdays: { title: 'Automatischer Geburtstags-Bot', lead: 'Pünktliche Glückwünsche in deiner Server-Zeitzone.', points: ['Mitglieder speichern ihr Datum via /geburtstag <Tag> <Monat>.', 'Automatische Glückwunsch-Nachricht im Wunsch-Kanal.', 'Optionale 24-Stunden-Geburtstags-Rolle mit automatischem Entfernen.'] },
+      autoresponder: { title: 'Auto-Responder & Stream-Zeitplan', lead: 'Automatische Antworten und lokalisierte Stream-Countdowns.', points: ['Auto-Responder reagiert auf Schlüsselwörter als Text oder Embed mit Cooldown.', 'Stream-Zeitplan zeigt in Discord einen echten Live-Countdown pro Zeitzone.', 'Auf Wunsch automatisch als !plan / !schedule im Twitch-Chat abrufbar.'] },
+      music: { title: 'Musik-Bot & Temp-Voice', lead: 'Audio & Sprachkanäle ohne Aussetzer.', points: ['YouTube & SoundCloud via /play mit Ringpuffer und Steuer-Buttons.', 'Join-to-Create Sprachkanäle mit optionalem Button-Steuerpanel.', 'Optionale automatische Spotify-Rolle für aktive Hörer.'] },
+      social: { title: '11 Social Alerts & Gratis-Spiele', lead: 'Keine Streams, Videos, Updates oder 0-€-Deals mehr verpassen.', points: ['Twitch, YouTube, Kick, TikTok, X, Bluesky, Reddit, Instagram, Podcast, RSS & Spiel-Updates.', '100-%-Gratis-Spiele (Epic, Steam, GOG) automatisch oder per /freegames.', 'Kostenlose automatische Übersetzung englischer Patch-Notes ins Deutsche.'] },
+      analytics: { title: 'Statistiken, Level & Backups', lead: 'Wachstum verfolgen und Server-Einstellungen sichern.', points: ['Optionale 14-Tage-Diagramme für Nachrichten, Joins, Leaves & Top-Kanäle.', 'XP-Level-System mit Rollen-Belohnungen & 7TV/BTTV-Emoji-Uploader.', '1-Klick Server-Backup als JSON exportieren & wiederherstellen.'] },
+      obs_alert: { title: 'OBS Alert-Box', lead: 'Echtzeit-Stream-Alerts direkt in OBS Studio.', points: ['Follow, Sub, Gift, Raid & Bits mit eigenen GIFs, Bildern und MP3/WAV-Sounds.', 'Freie Layout-, Animations-, Schrift- & Lautstärke-Einstellungen.', 'Sofortiger Test-Button & Live-Verbindungsanzeige per WebSocket.'] },
+      obs_chat: { title: 'Multi-Plattform OBS Chat-Box', lead: 'Alle Live-Chats vereint in 10 Designs.', points: ['Unterstützt Twitch, Kick, YouTube, TikTok und Discord.', 'Originale Twitch-Badges sowie 7TV-, BetterTTV- & FFZ-Emotes.', '1-Klick-Verbinden pro Plattform direkt im Dashboard.'] },
+      twitch_bot: { title: 'Live Twitch IRC-Chatbot', lead: 'Vollwertiger Chatbot direkt neben deinen Discord-Modulen.', points: ['Eigene Befehle, Gesamt-Watchtime (!watchtime), !followage, !uptime & !plan.', 'Bearbeitbare Auto-Timer, Live-Zähler und Zitate-Sammlung.', 'Spamfilter mit Eskalation: Erstverstoß löschen + verwarnen, dann Auto-Timeout.'] },
+      sec_nuke: { title: 'Anti-Nuke & Notfall-Lockdown', lead: 'Notbremse gegen gehackte Admin-Accounts & Angriffe.', points: ['Erkennt Massen-Löschungen und Massen-Banns über das Audit-Log.', 'Automatische Quarantäne (Rollen entziehen) + sofortige Owner-DM.', '/lockdown sperrt alle Textkanäle; /unlockdown stellt den alten Stand wieder her.'] },
+      sec_raid: { title: 'Anti-Raid, Alt-Account & Anti-Scam', lead: 'Schutz vor Bot-Wellen und Phishing-Links.', points: ['Anti-Raid blockiert verdächtige Beitrittswellen automatisch.', 'Alt-Account-Schutz prüft das Account-Alter neuer Mitglieder.', 'Anti-Scam & Honeypot fangen Phishing-Links und Spam-Bots sofort ab.'] },
+      sec_infra: { title: 'Security-Score, Audit-Log & HTTPS', lead: 'Transparenz und saubere Web-Absicherung.', points: ['Live-Sicherheits-Check (0–100 %) prüft 10 Kriterien inkl. Bot-Rechten.', 'Klick-Verifizierung & ausführliches Server-Log (inkl. Dashboard-Admin-Audit).', 'Cloudflare HTTPS, HSTS, OAuth2-Prüfung, Fail2Ban & verschlüsselte Secrets.'] }
+    };
+
+    function showLpScene(key) {
+      const sc = LP_SCENES[key];
+      if (!sc) return;
+      const hd = document.getElementById('lpMockupHead');
+      const ch = document.getElementById('lpMockupChat');
+      const ph = document.getElementById('lpMockupPlaceholder');
+      if (hd) hd.textContent = sc.head;
+      if (ch) ch.innerHTML = sc.html;
+      if (ph) ph.textContent = sc.ph;
+      document.querySelectorAll('#publicLandingView [data-lpscene]').forEach(el => {
+        el.classList.toggle('active', el.dataset.lpscene === key);
+      });
+    }
+
+    function openPublicLandingPage(page) {
+      const valid = ['home', 'funktionen', 'obs-twitch', 'sicherheit', 'support'];
+      const target = valid.includes(page) ? page : 'home';
+      document.querySelectorAll('#publicLandingView .lp-page').forEach(p => {
+        p.classList.toggle('active', p.id === `lp-page-${target}`);
+      });
+      document.querySelectorAll('#lpTopNavMenu a[data-lpnav]').forEach(a => {
+        a.classList.toggle('active', a.dataset.lpnav === target);
+      });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function openLpDetail(key) {
+      const info = LP_DETAILS[key];
+      if (!info) return;
+      document.getElementById('lpDetailTitle').textContent = info.title;
+      document.getElementById('lpDetailLead').textContent = info.lead;
+      const ul = document.getElementById('lpDetailList');
+      ul.innerHTML = '';
+      (info.points || []).forEach(pt => {
+        const li = document.createElement('li');
+        li.style.cssText = 'background:#141720;border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:10px 12px;font-size:0.86rem;color:#dfe3ec;display:flex;gap:9px;align-items:flex-start;';
+        li.innerHTML = '<i class="fa-solid fa-check" style="color:#22c55e;margin-top:3px;"></i>';
+        const sp = document.createElement('span');
+        sp.textContent = pt;
+        li.appendChild(sp);
+        ul.appendChild(li);
+      });
+      document.getElementById('lpDetailModalBg').classList.add('open');
+    }
+
+    function closeLpDetail() {
+      const bg = document.getElementById('lpDetailModalBg');
+      if (bg) bg.classList.remove('open');
+    }
+
+    function initPublicLandingView() {
+      showLpScene('welcome');
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLpDetail();
+    });
+
     function setDiscordConnected(user, token) {
+      document.body.classList.remove("logged-out");
       connectedDiscordUserId = user && user.id ? String(user.id) : null;
       updateBotOwnerVisibility();
       loadBotInfo();
