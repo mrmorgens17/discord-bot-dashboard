@@ -37,7 +37,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.28.0"
+BOT_VERSION = "2.29.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -761,7 +761,13 @@ def default_twitch_chatbot_config():
             "exempt_mods": True,
             "exempt_vips": True,
             "exempt_subs": False,
-            "warning_message": "@{user}, bitte halte dich an die Chat-Regeln ({reason})!",
+            "delete_message": True,
+            "timeout_on_repeat": True,
+            "warnings_before_timeout": 1,
+            "timeout_duration": 300,
+            "strike_reset_minutes": 30,
+            "warning_message": "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.",
+            "timeout_message": "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!",
         },
         "banned_words": [],
         "banned_words_warning": "@{user}, dieses Wort ist im Chat nicht erlaubt!",
@@ -5408,6 +5414,8 @@ class TwitchChatbotWorker:
         self._seen_follower_ids = set()
         self._followers_seeded = False
         self._recent_mass_gifts = {}  # gifter_lower -> (expires_at, remaining_count)
+        self.user_strikes = {}        # username_lower -> {"count": int, "last_at": float}
+        self._mod_scope_warned = False
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -5526,6 +5534,153 @@ class TwitchChatbotWorker:
             except Exception:
                 pass
         return headers, self._helix_user_ids
+
+    @staticmethod
+    def _format_timeout_duration(seconds: int) -> str:
+        s = max(1, int(seconds))
+        if s >= 3600 and s % 3600 == 0:
+            hrs = s // 3600
+            return f"{hrs} Std."
+        if s >= 60 and s % 60 == 0:
+            mins = s // 60
+            return f"{mins} Min."
+        return f"{s} Sek."
+
+    async def _helix_delete_message(self, msg_id: str, room_id: str = ""):
+        """Löscht eine einzelne Twitch-Chatnachricht via Twitch Helix API (Scope: moderator:manage:chat_messages)."""
+        if not msg_id or not self.channel or not self.bot_username:
+            return False, "missing_params"
+        headers, ids = await self._get_helix_headers_and_ids([self.channel, self.bot_username])
+        if not headers:
+            return False, "no_token"
+        bid = str(room_id or "").strip() or ids.get(self.channel)
+        mid = ids.get(self.bot_username)
+        if not bid or not mid:
+            return False, "missing_ids"
+        try:
+            async with aiohttp.ClientSession() as session:
+                url = (
+                    "https://api.twitch.tv/helix/moderation/chat"
+                    f"?broadcaster_id={quote(str(bid))}&moderator_id={quote(str(mid))}&message_id={quote(str(msg_id))}"
+                )
+                async with session.delete(url, headers=headers, timeout=aiohttp.ClientTimeout(total=6)) as resp:
+                    if resp.status in (200, 204):
+                        return True, ""
+                    if resp.status in (401, 403):
+                        if not self._mod_scope_warned:
+                            self._mod_scope_warned = True
+                            self._log("⚠️ Löschen/Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
+                        return False, "missing_scope"
+                    return False, f"http_{resp.status}"
+        except Exception as e:
+            return False, str(e)
+
+    async def _helix_timeout_user(self, target_user_id: str, target_login: str, duration_sec: int, reason: str, room_id: str = ""):
+        """Verhängt einen Twitch-Timeout via Helix API (Scope: moderator:manage:banned_users)."""
+        if not self.channel or not self.bot_username:
+            return False, "missing_params"
+        need_logins = [self.channel, self.bot_username]
+        if not target_user_id and target_login:
+            need_logins.append(target_login)
+        headers, ids = await self._get_helix_headers_and_ids(need_logins)
+        if not headers:
+            return False, "no_token"
+        bid = str(room_id or "").strip() or ids.get(self.channel)
+        mid = ids.get(self.bot_username)
+        uid = str(target_user_id or "").strip() or (ids.get(target_login.lower()) if target_login else "")
+        if not bid or not mid or not uid:
+            return False, "missing_ids"
+        dur = max(1, min(1209600, int(duration_sec or 300)))
+        payload = {
+            "data": {
+                "user_id": str(uid),
+                "duration": dur,
+                "reason": str(reason or "Spamfilter")[:500],
+            }
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                url = (
+                    "https://api.twitch.tv/helix/moderation/bans"
+                    f"?broadcaster_id={quote(str(bid))}&moderator_id={quote(str(mid))}"
+                )
+                async with session.post(
+                    url,
+                    headers=dict(headers, **{"Content-Type": "application/json"}),
+                    json=payload,
+                    timeout=aiohttp.ClientTimeout(total=6),
+                ) as resp:
+                    if resp.status in (200, 204):
+                        return True, ""
+                    if resp.status in (401, 403):
+                        if not self._mod_scope_warned:
+                            self._mod_scope_warned = True
+                            self._log("⚠️ Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
+                        return False, "missing_scope"
+                    return False, f"http_{resp.status}"
+        except Exception as e:
+            return False, str(e)
+
+    async def _enforce_chat_rule(self, username: str, display_name: str, user_level: int, tags: dict, reason: str, warn_tpl: str, sf: dict):
+        """Eskalation: 1. Verstoß = Nachricht löschen + Verwarnen -> Wiederholung = Timeout!"""
+        now = time.time()
+        reset_mins = max(5, min(1440, parse_int(sf.get("strike_reset_minutes", 30)) or 30))
+        warn_limit = max(1, min(5, parse_int(sf.get("warnings_before_timeout", 1)) or 1))
+        do_delete = bool(sf.get("delete_message", True))
+        do_timeout = bool(sf.get("timeout_on_repeat", True))
+        timeout_dur = max(10, min(86400, parse_int(sf.get("timeout_duration", 300)) or 300))
+
+        prev = self.user_strikes.get(username)
+        if not prev or (now - float(prev.get("last_at", 0))) > (reset_mins * 60):
+            strikes = 1
+        else:
+            strikes = int(prev.get("count", 0)) + 1
+        self.user_strikes[username] = {"count": strikes, "last_at": now}
+
+        msg_id = str(tags.get("id") or "").strip()
+        room_id = str(tags.get("room-id") or "").strip()
+        target_uid = str(tags.get("user-id") or "").strip()
+
+        # Wiederholter Verstoß -> Timeout (Broadcaster & Mods können technisch nicht getimeoutet werden)
+        if do_timeout and strikes > warn_limit and user_level < 2:
+            ok_to, to_err = await self._helix_timeout_user(target_uid, username, timeout_dur, reason, room_id=room_id)
+            if not ok_to and do_delete and msg_id:
+                await self._helix_delete_message(msg_id, room_id=room_id)
+            # Zähler auf warn_limit belassen, damit ein weiterer Spam nach dem Timeout erneut direkt greift
+            self.user_strikes[username] = {"count": warn_limit, "last_at": now}
+            dur_txt = self._format_timeout_duration(timeout_dur)
+            if now - self.user_warn_cooldowns.get(username, 0) >= 3:
+                self.user_warn_cooldowns[username] = now
+                to_tpl = sf.get("timeout_message") or "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!"
+                await self.send_chat(
+                    to_tpl
+                    .replace("{user}", display_name)
+                    .replace("{reason}", reason)
+                    .replace("{duration}", dur_txt)
+                    .replace("{channel}", self.channel)
+                )
+            if ok_to:
+                self._log(f"⏱️ Timeout ({dur_txt}) für {display_name} ({reason}) [Verstoß #{strikes}]")
+            else:
+                self._log(f"⚠️ Timeout für {display_name} fehlgeschlagen ({to_err}) [Verstoß #{strikes}]")
+            return
+
+        # Erster Verstoß (oder noch innerhalb der Verwarnungs-Anzahl) -> Nachricht löschen + Verwarnen
+        del_ok = False
+        if do_delete and msg_id and user_level < 2:
+            del_ok, _ = await self._helix_delete_message(msg_id, room_id=room_id)
+        if now - self.user_warn_cooldowns.get(username, 0) >= 3:
+            self.user_warn_cooldowns[username] = now
+            await self.send_chat(
+                warn_tpl
+                .replace("{user}", display_name)
+                .replace("{reason}", reason)
+                .replace("{channel}", self.channel)
+                .replace("{strikes}", str(strikes))
+                .replace("{max_warnings}", str(warn_limit))
+            )
+        del_suffix = " + Nachricht gelöscht" if del_ok else ""
+        self._log(f"🛡️ Verwarnung #{strikes}/{warn_limit}{del_suffix} bei {display_name} ({reason})")
 
     async def _fetch_helix_chatters(self) -> set:
         """Ruft alle anwesenden Zuschauer (inkl. stiller Lurker) über Twitch Helix Chatters ab."""
@@ -6170,21 +6325,20 @@ class TwitchChatbotWorker:
             self._log(f"💎 Bits-Alert ({cheer_bits} Bits) für {display_name}")
 
         # 1) Verbotene Wörter (Broadcaster & Mods ausgenommen)
+        sf = cfg.get("spam_filter", {})
         if user_level < 2:
             banned = cfg.get("banned_words", [])
             text_lower = text.lower()
             for bw in banned:
                 bw_clean = str(bw or "").strip().lower()
                 if bw_clean and bw_clean in text_lower:
-                    if now - self.user_warn_cooldowns.get(username, 0) >= 8:
-                        self.user_warn_cooldowns[username] = now
-                        warn_tpl = cfg.get("banned_words_warning") or "@{user}, dieses Wort ist im Chat nicht erlaubt!"
-                        await self.send_chat(warn_tpl.replace("{user}", display_name).replace("{channel}", self.channel))
-                    self._log(f"🚫 Wortfilter ausgelöst bei {display_name}")
+                    warn_tpl = cfg.get("banned_words_warning") or "@{user}, dieses Wort ist im Chat nicht erlaubt!"
+                    await self._enforce_chat_rule(
+                        username, display_name, user_level, tags, "Verbotenes Wort", warn_tpl, sf
+                    )
                     return
 
         # 2) Spamfilter (Links, Caps, Symbole, Überlänge)
-        sf = cfg.get("spam_filter", {})
         is_exempt = (
             user_level >= 3
             or (user_level == 2 and sf.get("exempt_mods", True))
@@ -6209,13 +6363,10 @@ class TwitchChatbotWorker:
                     violation = f"Nachricht zu lang (max. {max_len} Zeichen)"
 
             if violation:
-                if now - self.user_warn_cooldowns.get(username, 0) >= 8:
-                    self.user_warn_cooldowns[username] = now
-                    warn_tpl = sf.get("warning_message") or "@{user}, bitte halte dich an die Chat-Regeln ({reason})!"
-                    await self.send_chat(
-                        warn_tpl.replace("{user}", display_name).replace("{reason}", violation).replace("{channel}", self.channel)
-                    )
-                self._log(f"🛡️ Spamfilter ({violation}) bei {display_name}")
+                warn_tpl = sf.get("warning_message") or "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
+                await self._enforce_chat_rule(
+                    username, display_name, user_level, tags, violation, warn_tpl, sf
+                )
                 return
 
         if not text.startswith(prefix):
@@ -9902,7 +10053,19 @@ async def handle_save_twitch_chatbot(request):
             "exempt_mods": bool(sf_in.get("exempt_mods", True)),
             "exempt_vips": bool(sf_in.get("exempt_vips", True)),
             "exempt_subs": bool(sf_in.get("exempt_subs", False)),
-            "warning_message": str(sf_in.get("warning_message") or "@{user}, bitte halte dich an die Chat-Regeln ({reason})!").strip()[:250],
+            "delete_message": bool(sf_in.get("delete_message", True)),
+            "timeout_on_repeat": bool(sf_in.get("timeout_on_repeat", True)),
+            "warnings_before_timeout": max(1, min(5, parse_int(sf_in.get("warnings_before_timeout", 1)) or 1)),
+            "timeout_duration": max(10, min(86400, parse_int(sf_in.get("timeout_duration", 300)) or 300)),
+            "strike_reset_minutes": max(5, min(1440, parse_int(sf_in.get("strike_reset_minutes", 30)) or 30)),
+            "warning_message": str(
+                sf_in.get("warning_message")
+                or "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
+            ).strip()[:250],
+            "timeout_message": str(
+                sf_in.get("timeout_message")
+                or "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!"
+            ).strip()[:250],
         }
 
     if "banned_words" in data and isinstance(data["banned_words"], list):

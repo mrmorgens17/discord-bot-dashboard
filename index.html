@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.28.0">
+  <meta name="dashboard-version" content="2.29.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1662,7 +1662,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.28.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.29.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -4291,9 +4291,68 @@
             </label>
           </div>
 
+          <div style="background: rgba(145,70,255,0.08); border: 1px solid rgba(145,70,255,0.28); border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+            <div style="font-weight: 700; font-size: 0.92rem; margin-bottom: 10px;">⚖️ Straf-Eskalation: Erst Verwarnen &amp; Löschen → bei Wiederholung Timeout</div>
+
+            <div class="toggle-row" style="margin-bottom: 10px;">
+              <div>
+                <strong>🗑️ Nachricht bei Verstoß sofort löschen</strong>
+                <div style="font-size: 0.82rem; color: var(--text-muted);">Löscht die verbotene Nachricht direkt im Twitch-Chat (gilt auch für Verbotene Wörter).</div>
+              </div>
+              <input type="checkbox" id="tcSpamDeleteMsg" checked>
+            </div>
+
+            <div class="toggle-row" style="margin-bottom: 12px;">
+              <div>
+                <strong>⏱️ Bei Wiederholung automatisch Timeout geben</strong>
+                <div style="font-size: 0.82rem; color: var(--text-muted);">1. Verstoß = Nachricht löschen &amp; verwarnen → passiert es nochmal, erhält der Schreiber automatisch einen Timeout!</div>
+              </div>
+              <input type="checkbox" id="tcSpamTimeoutRepeat" checked>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 12px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Verwarnungen vor Timeout</label>
+                <select id="tcSpamWarnCount">
+                  <option value="1" selected>1× Verwarnen (2. Mal = Timeout)</option>
+                  <option value="2">2× Verwarnen (3. Mal = Timeout)</option>
+                  <option value="3">3× Verwarnen (4. Mal = Timeout)</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Timeout-Dauer</label>
+                <select id="tcSpamTimeoutDur">
+                  <option value="60">1 Minute (60 Sek.)</option>
+                  <option value="180">3 Minuten</option>
+                  <option value="300" selected>5 Minuten (Empfohlen)</option>
+                  <option value="600">10 Minuten</option>
+                  <option value="1800">30 Minuten</option>
+                  <option value="3600">1 Stunde</option>
+                  <option value="86400">24 Stunden</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Verstoß-Zähler Reset (Min.)</label>
+                <input type="number" id="tcSpamStrikeReset" min="5" max="1440" value="30">
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: rgba(0,0,0,0.22); border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; color: var(--text-muted);">
+              <span>🔑 <strong>Wichtig für Löschen &amp; Timeout:</strong> Klicke einmal auf „Mit Twitch verbinden“, um die Moderations-Rechte zu erteilen (falls eigener Bot-Account: im Chat <code>/mod BotName</code> eingeben).</span>
+              <button type="button" class="btn" style="background: var(--twitch); color: #fff; padding: 6px 12px; font-size: 0.8rem;" onclick="connectTwitchChatbot()">
+                <i class="fa-brands fa-twitch"></i> Rechte jetzt aktualisieren
+              </button>
+            </div>
+          </div>
+
           <div class="form-group">
-            <label>Warn-Nachricht im Chat (Platzhalter: {user}, {reason})</label>
-            <input type="text" id="tcSpamWarningMsg" value="@{user}, bitte halte dich an die Chat-Regeln ({reason})!">
+            <label>Warn-Nachricht beim 1. Verstoß (Platzhalter: {user}, {reason}, {strikes}, {max_warnings})</label>
+            <input type="text" id="tcSpamWarningMsg" value="⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.">
+          </div>
+
+          <div class="form-group">
+            <label>Timeout-Nachricht bei Wiederholung (Platzhalter: {user}, {reason}, {duration})</label>
+            <input type="text" id="tcSpamTimeoutMsg" value="⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!">
           </div>
 
           <div style="display: flex; align-items: center; gap: 12px;">
@@ -8435,7 +8494,7 @@
       modules: { uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true },
       timers: [],
       counters: [],
-      spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" },
+      spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, delete_message: true, timeout_on_repeat: true, warnings_before_timeout: 1, timeout_duration: 300, strike_reset_minutes: 30, warning_message: "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.", timeout_message: "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!" },
       banned_words: [],
       banned_words_warning: "@{user}, dieses Wort ist im Chat nicht erlaubt!",
       quotes: [],
@@ -8448,7 +8507,7 @@
         commands: [],
         modules: { uptime: true, shoutout: true, eightball: true, dice: true, lurk: true, commands_list: true, quotes_enabled: true },
         timers: [], counters: [],
-        spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" },
+        spam_filter: { block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, delete_message: true, timeout_on_repeat: true, warnings_before_timeout: 1, timeout_duration: 300, strike_reset_minutes: 30, warning_message: "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.", timeout_message: "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!" },
         banned_words: [],
         banned_words_warning: "@{user}, dieses Wort ist im Chat nicht erlaubt!",
         quotes: [],
@@ -8470,7 +8529,7 @@
       }, tc.modules || {});
       tcState.module_configs = mergeBuiltinModuleConfigs(tc.module_configs);
       tcState.custom_modules = Array.isArray(tc.custom_modules) ? tc.custom_modules : [];
-      tcState.spam_filter = Object.assign({ block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, warning_message: "@{user}, bitte halte dich an die Chat-Regeln ({reason})!" }, tc.spam_filter || {});
+      tcState.spam_filter = Object.assign({ block_links: false, block_caps: false, block_symbols: false, max_message_length: 0, exempt_mods: true, exempt_vips: true, exempt_subs: false, delete_message: true, timeout_on_repeat: true, warnings_before_timeout: 1, timeout_duration: 300, strike_reset_minutes: 30, warning_message: "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.", timeout_message: "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!" }, tc.spam_filter || {});
       tcState.runtime = tc.runtime || tcState.runtime || {};
 
       // Einstellungen-Felder füllen
@@ -8512,7 +8571,13 @@
       setChk('tcSpamExemptMods', tcState.spam_filter.exempt_mods);
       setChk('tcSpamExemptVips', tcState.spam_filter.exempt_vips);
       setChk('tcSpamExemptSubs', tcState.spam_filter.exempt_subs);
-      setVal('tcSpamWarningMsg', tcState.spam_filter.warning_message || "@{user}, bitte halte dich an die Chat-Regeln ({reason})!");
+      setChk('tcSpamDeleteMsg', tcState.spam_filter.delete_message !== false);
+      setChk('tcSpamTimeoutRepeat', tcState.spam_filter.timeout_on_repeat !== false);
+      setVal('tcSpamWarnCount', String(tcState.spam_filter.warnings_before_timeout || 1));
+      setVal('tcSpamTimeoutDur', String(tcState.spam_filter.timeout_duration || 300));
+      setVal('tcSpamStrikeReset', tcState.spam_filter.strike_reset_minutes || 30);
+      setVal('tcSpamWarningMsg', tcState.spam_filter.warning_message || "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.");
+      setVal('tcSpamTimeoutMsg', tcState.spam_filter.timeout_message || "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!");
 
       // Verbotene Wörter Warnung
       setVal('tcBannedWordsWarning', tcState.banned_words_warning || "@{user}, dieses Wort ist im Chat nicht erlaubt!");
@@ -9621,7 +9686,13 @@
           exempt_mods: document.getElementById('tcSpamExemptMods').checked,
           exempt_vips: document.getElementById('tcSpamExemptVips').checked,
           exempt_subs: document.getElementById('tcSpamExemptSubs').checked,
-          warning_message: document.getElementById('tcSpamWarningMsg').value.trim()
+          delete_message: Boolean(document.getElementById('tcSpamDeleteMsg')?.checked),
+          timeout_on_repeat: Boolean(document.getElementById('tcSpamTimeoutRepeat')?.checked),
+          warnings_before_timeout: parseInt(document.getElementById('tcSpamWarnCount')?.value, 10) || 1,
+          timeout_duration: parseInt(document.getElementById('tcSpamTimeoutDur')?.value, 10) || 300,
+          strike_reset_minutes: parseInt(document.getElementById('tcSpamStrikeReset')?.value, 10) || 30,
+          warning_message: document.getElementById('tcSpamWarningMsg').value.trim(),
+          timeout_message: (document.getElementById('tcSpamTimeoutMsg')?.value || "").trim()
         }
       }, 'tcSpamSaveStatus', '✅ Spamfilter gespeichert!');
     }
@@ -9762,7 +9833,7 @@
       sessionStorage.setItem("last_selected_guild_id", guildId);
 
       const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      const scope = encodeURIComponent("chat:read chat:edit moderator:read:followers moderator:read:chatters");
+      const scope = encodeURIComponent("chat:read chat:edit moderator:read:followers moderator:read:chatters moderator:manage:chat_messages moderator:manage:banned_users");
 
       if (isHttpsOrLocal) {
         const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
