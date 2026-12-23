@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.33.0">
+  <meta name="dashboard-version" content="2.33.1">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
@@ -1667,7 +1667,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.33.0</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.33.1</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -6322,6 +6322,9 @@
     let botGoogleClientId = "";
     const TWITCH_OAUTH_HTTPS_BRIDGE = "https://mrmorgens17.github.io/discord-bot-dashboard/";
     const TWITCH_OAUTH_ALLOWED_ORIGINS = [
+      "https://bot.mrmorgens.de",
+      "https://mrmorgens.de",
+      "https://www.mrmorgens.de",
       "https://mrmorgens17.github.io",
       "http://fi17.bot-hosting.cloud:25184",
       "https://fi17.bot-hosting.cloud:25184",

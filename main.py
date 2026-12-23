@@ -39,7 +39,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.33.0"
+BOT_VERSION = "2.33.1"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -86,6 +86,9 @@ SENSITIVE_RATE_LIMIT_PATHS = {
 }
 
 DEFAULT_ALLOWED_CORS_ORIGINS = {
+    "https://bot.mrmorgens.de",
+    "https://mrmorgens.de",
+    "https://www.mrmorgens.de",
     "https://mrmorgens17.github.io",
     "http://fi17.bot-hosting.cloud:25184",
     "https://fi17.bot-hosting.cloud:25184",
@@ -290,9 +293,34 @@ def safe_json_for_script(obj) -> str:
     )
 
 
+CLOUDFLARE_IP_NETWORKS = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+        "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+    )
+)
+
+
+def _is_cloudflare_ip(ip_str: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return any(ip_obj in net for net in CLOUDFLARE_IP_NETWORKS)
+
+
 def get_real_client_ip(request) -> str:
-    """Liefert die echte Client-IP und ignoriert gefälschte X-Forwarded-For-Header (Anti-IP-Spoofing)."""
+    """Liefert die echte Client-IP: vertraut CF-Connecting-IP/XFF nur bei echten Cloudflare- oder lokalen Proxy-IPs."""
     remote_ip = str(request.remote or "unknown").strip()
+    if _is_cloudflare_ip(remote_ip):
+        cf_ip = (request.headers.get("CF-Connecting-IP") or "").strip()
+        if cf_ip:
+            return cf_ip
     trusted_proxies = {"127.0.0.1", "::1", "localhost"}
     env_trusted = os.environ.get("TRUSTED_PROXIES", "")
     for item in env_trusted.split(","):
