@@ -37,7 +37,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.30.0"
+BOT_VERSION = "2.31.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_BOOT_ID = str(int(time.time()))
 DEFAULT_GITHUB_REPO = "mrmorgens17/discord-bot-dashboard"
@@ -57,11 +57,16 @@ MAX_BLOCKED_WORDS_PER_GUILD = 200
 MAX_CUSTOM_COMMANDS_PER_GUILD = 50
 MAX_SCHEDULED_MESSAGES_PER_GUILD = 15
 MAX_ACTIVE_GIVEAWAYS_PER_GUILD = 10
+MAX_OBS_MEDIA_FILES_PER_GUILD = 40
+MAX_OBS_MEDIA_BYTES_PER_GUILD = 50 * 1024 * 1024
+MAX_OBS_WS_CLIENTS_PER_GUILD = 10
 MAX_API_BODY_BYTES = 256 * 1024
 
 RATE_LIMIT_WINDOW_SECONDS = 60
 RATE_LIMIT_GENERAL_MAX = 60
 RATE_LIMIT_SENSITIVE_MAX = 15
+RATE_LIMIT_OBS_INGEST_MAX = 120
+RATE_LIMIT_OBS_PAGE_MAX = 40
 SENSITIVE_RATE_LIMIT_PATHS = {
     "/api/send-message",
     "/api/send-poll",
@@ -242,12 +247,70 @@ def get_allowed_cors_origins():
     return origins
 
 
+def safe_json_for_script(obj) -> str:
+    """Serialisiert JSON sicher für <script>-Tags (verhindert </script>-XSS-Ausbrüche)."""
+    return (
+        json.dumps(obj)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def get_real_client_ip(request) -> str:
+    """Liefert die echte Client-IP und ignoriert gefälschte X-Forwarded-For-Header (Anti-IP-Spoofing)."""
+    remote_ip = str(request.remote or "unknown").strip()
+    trusted_proxies = {"127.0.0.1", "::1", "localhost"}
+    env_trusted = os.environ.get("TRUSTED_PROXIES", "")
+    for item in env_trusted.split(","):
+        if item.strip():
+            trusted_proxies.add(item.strip())
+    if remote_ip in trusted_proxies:
+        xff = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        if xff:
+            return xff
+    return remote_ip
+
+
+def _verify_uploaded_media_magic(ext: str, raw_bytes: bytes) -> bool:
+    """Prüft die echten Datei-Header (Magic Bytes), damit keine getarnten Dateien hochgeladen werden können."""
+    if not raw_bytes or len(raw_bytes) < 4:
+        return False
+    e = str(ext or "").lower()
+    if e == "png":
+        return raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    if e in ("jpg", "jpeg"):
+        return raw_bytes.startswith(b"\xff\xd8\xff")
+    if e == "gif":
+        return raw_bytes.startswith((b"GIF87a", b"GIF89a"))
+    if e == "webp":
+        return len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP"
+    if e == "wav":
+        return len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WAVE"
+    if e == "ogg":
+        return raw_bytes.startswith(b"OggS")
+    if e == "mp3":
+        return raw_bytes.startswith(b"ID3") or (raw_bytes[0] == 0xFF and (raw_bytes[1] & 0xE0) == 0xE0)
+    return False
+
+
 def _check_rate_limit(client_ip: str, path: str) -> bool:
     """Gibt True zurück, wenn Anfrage erlaubt ist, sonst False (HTTP 429)."""
     now = time.monotonic()
-    is_sensitive = path in SENSITIVE_RATE_LIMIT_PATHS
-    bucket_name = "sensitive" if is_sensitive else "general"
-    max_req = RATE_LIMIT_SENSITIVE_MAX if is_sensitive else RATE_LIMIT_GENERAL_MAX
+    if path.startswith("/obs/") and path.endswith("/ingest"):
+        bucket_name = "obs_ingest"
+        max_req = RATE_LIMIT_OBS_INGEST_MAX
+    elif path.startswith("/obs/"):
+        bucket_name = "obs_page"
+        max_req = RATE_LIMIT_OBS_PAGE_MAX
+    elif path in SENSITIVE_RATE_LIMIT_PATHS:
+        bucket_name = "sensitive"
+        max_req = RATE_LIMIT_SENSITIVE_MAX
+    else:
+        bucket_name = "general"
+        max_req = RATE_LIMIT_GENERAL_MAX
     key = (client_ip, bucket_name)
 
     if len(api_rate_limit_buckets) > 2000:
@@ -279,9 +342,9 @@ async def security_and_ratelimit_middleware(request, handler):
     if origin and (origin in allowed_origins or origin in (same_origin_http, same_origin_https)):
         cors_allow = origin
 
-    # Rate-Limiting für alle /api/ Aufrufe (außer OPTIONS Preflight)
-    if request.path.startswith("/api/") and request.method != "OPTIONS":
-        client_ip = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or (request.remote or "unknown")
+    # Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
+    if (request.path.startswith("/api/") or request.path.startswith("/obs/")) and request.method != "OPTIONS":
+        client_ip = get_real_client_ip(request)
         if not _check_rate_limit(client_ip, request.path):
             resp = web.json_response(
                 {"error": "Zu viele Anfragen in kurzer Zeit. Bitte warte kurz und versuche es erneut."},
@@ -1442,10 +1505,33 @@ def save_config(new_config):
         return False
 
     tmp_file = f"{CONFIG_FILE}.tmp"
+    bak_file = f"{CONFIG_FILE}.bak"
     try:
+        if os.path.exists(CONFIG_FILE):
+            try:
+                shutil.copy2(CONFIG_FILE, bak_file)
+                if os.name == "posix":
+                    os.chmod(bak_file, 0o600)
+            except Exception:
+                pass
         with open(tmp_file, "w", encoding="utf-8") as f:
             json.dump(new_config, f, indent=4, ensure_ascii=False)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except Exception:
+                pass
+        if os.name == "posix":
+            try:
+                os.chmod(tmp_file, 0o600)
+            except Exception:
+                pass
         os.replace(tmp_file, CONFIG_FILE)
+        if os.name == "posix":
+            try:
+                os.chmod(CONFIG_FILE, 0o600)
+            except Exception:
+                pass
         config_cache = dict(new_config)
         config_loaded_ok = True
         return True
@@ -8302,7 +8388,7 @@ async def handle_ai_assistant(request):
         return err
     question = str(data.get("question") or "").strip()
     history = data.get("history") if isinstance(data.get("history"), list) else []
-    client_ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote or "anon"
+    client_ip = get_real_client_ip(request)
     res = await answer_bot_help_question(question, history=history, client_key=f"web:{client_ip}")
     if res.get("error"):
         return json_response({"error": res["error"]}, status=429)
@@ -10746,7 +10832,7 @@ async def handle_obs_alertbox_page(request):
     gid = _find_guild_id_by_obs_token(token)
     if not gid:
         return web.Response(text="Ungültige oder abgelaufene OBS Widget-URL.", status=404, content_type="text/plain", charset="utf-8")
-    page = OBS_ALERTBOX_HTML.replace("__TOKEN_JSON__", json.dumps(token))
+    page = OBS_ALERTBOX_HTML.replace("__TOKEN_JSON__", safe_json_for_script(token))
     return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
 
 
@@ -10756,9 +10842,15 @@ async def handle_obs_alertbox_ws(request):
     if not gid:
         return web.Response(status=404, text="Invalid token")
 
+    existing_ws = obs_alert_ws_clients.setdefault(gid, set())
+    for dead_ws in [w for w in list(existing_ws) if w.closed]:
+        existing_ws.discard(dead_ws)
+    if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
+        return web.Response(status=429, text="Zu viele gleichzeitige OBS Alert-Verbindungen.")
+
     ws = web.WebSocketResponse(heartbeat=25)
     await ws.prepare(request)
-    obs_alert_ws_clients.setdefault(gid, set()).add(ws)
+    existing_ws.add(ws)
     try:
         await ws.send_json({"type": "hello", "connected": True})
         async for msg in ws:
@@ -10953,15 +11045,61 @@ async def handle_upload_obs_media(request):
         raw_bytes = b"".join(chunks)
         if not raw_bytes:
             return json_response({"error": "Leere Datei."}, status=400)
+        if not _verify_uploaded_media_magic(ext, raw_bytes):
+            return json_response(
+                {"error": f"Dateiinhalt passt nicht zum Format .{ext} (Sicherheitsprüfung fehlgeschlagen)."},
+                status=400,
+            )
 
-        gdir = os.path.join(OBS_MEDIA_DIR, str(parse_int(guild_id_str)))
+        gid_int = parse_int(guild_id_str)
+        gdir = os.path.join(OBS_MEDIA_DIR, str(gid_int))
         os.makedirs(gdir, exist_ok=True)
+
+        # Speicher-Quota pro Server prüfen (max. 40 Dateien / 50 MB)
+        existing_entries = []
+        total_dir_bytes = 0
+        try:
+            for entry_name in os.listdir(gdir):
+                ep = os.path.join(gdir, entry_name)
+                if os.path.isfile(ep):
+                    st = os.stat(ep)
+                    total_dir_bytes += st.st_size
+                    existing_entries.append((st.st_mtime, st.st_size, entry_name, ep))
+        except Exception:
+            pass
+
+        if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
+            # Alte, nicht mehr referenzierte Dateien dieses Servers automatisch bereinigen
+            cfg_blob = json.dumps(get_guild_config(gid_int))
+            existing_entries.sort(key=lambda x: x[0])
+            for _, fsize, ename, epath in list(existing_entries):
+                if len(existing_entries) < MAX_OBS_MEDIA_FILES_PER_GUILD and (total_dir_bytes + len(raw_bytes)) <= MAX_OBS_MEDIA_BYTES_PER_GUILD:
+                    break
+                if ename not in cfg_blob:
+                    try:
+                        os.remove(epath)
+                        total_dir_bytes = max(0, total_dir_bytes - fsize)
+                        existing_entries = [x for x in existing_entries if x[2] != ename]
+                    except Exception:
+                        pass
+
+        if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
+            return json_response(
+                {
+                    "error": (
+                        f"Medien-Speicherlimit für diesen Server erreicht "
+                        f"(max. {MAX_OBS_MEDIA_FILES_PER_GUILD} Dateien / {MAX_OBS_MEDIA_BYTES_PER_GUILD // (1024 * 1024)} MB)."
+                    )
+                },
+                status=400,
+            )
+
         fname = f"{media_kind}_{secrets.token_hex(8)}.{ext}"
         fpath = os.path.join(gdir, fname)
         with open(fpath, "wb") as f:
             f.write(raw_bytes)
 
-        rel_url = f"/obs-media/{parse_int(guild_id_str)}/{fname}"
+        rel_url = f"/obs-media/{gid_int}/{fname}"
         return json_response({"success": True, "url": rel_url, "filename": orig_name})
     except Exception as e:
         return json_response({"error": f"Upload fehlgeschlagen: {e}"}, status=500)
@@ -12022,8 +12160,8 @@ async def handle_obs_chatbox_page(request):
     init_cfg["twitch_badges"] = await fetch_twitch_badge_urls(gid)
     page = (
         OBS_CHATBOX_HTML
-        .replace("__TOKEN_JSON__", json.dumps(token))
-        .replace("__INIT_CFG_JSON__", json.dumps(init_cfg))
+        .replace("__TOKEN_JSON__", safe_json_for_script(token))
+        .replace("__INIT_CFG_JSON__", safe_json_for_script(init_cfg))
     )
     return web.Response(text=page, content_type="text/html", charset="utf-8", headers={"Cache-Control": "no-cache"})
 
@@ -12033,9 +12171,14 @@ async def handle_obs_chatbox_ws(request):
     gid = _find_guild_id_by_obs_chat_token(token)
     if not gid:
         return web.Response(status=404, text="Invalid token")
+    existing_ws = obs_chatbox_ws_clients.setdefault(gid, set())
+    for dead_ws in [w for w in list(existing_ws) if w.closed]:
+        existing_ws.discard(dead_ws)
+    if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
+        return web.Response(status=429, text="Zu viele gleichzeitige OBS Chat-Verbindungen.")
     ws = web.WebSocketResponse(heartbeat=25)
     await ws.prepare(request)
-    obs_chatbox_ws_clients.setdefault(gid, set()).add(ws)
+    existing_ws.add(ws)
     try:
         await ws.send_json({"type": "hello", "connected": True})
         async for msg in ws:

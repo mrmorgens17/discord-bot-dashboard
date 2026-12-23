@@ -1,5 +1,7 @@
 # Sensible Konfiguration (enthält den geheimen Bot-Token)
 config.json
+config.json.bak
+config.json.tmp
 
 # Laufzeit-Statusdateien (werden automatisch vom Bot erzeugt)
 twitch_state.json
