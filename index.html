@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.33.1">
-  <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
+  <meta name="dashboard-version" content="2.35.0">
+  <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://bot.mrmorgens.de/">
   <meta property="og:title" content="Morgens Bot – 100 % Kostenloser All-in-One Discord, Twitch &amp; OBS Bot">
-  <meta property="og:description" content="OBS Alert Box &amp; 10-Design Multi-Plattform Chat-Box (Twitch/Kick/YT/TikTok/Discord), Twitch Chatbot, Gratis-Spiele (0 €), 11 Social Alerts, Tickets, Server-Log, 7TV-Emojis, Spotify-Rolle, Musik &amp; KI-Hilfe – komplett kostenlos!">
-  <meta property="og:image" content="https://mrmorgens17.github.io/discord-bot-dashboard/icon-512.png">
+  <meta property="og:description" content="OBS Alert Box &amp; 10-Design Multi-Plattform Chat-Box (Twitch/Kick/YT/TikTok/Discord), Twitch Chatbot, Gratis-Spiele (0 €), 11 Social Alerts, Tickets, Anti-Nuke &amp; Anti-Raid, Server-Log, 7TV-Emojis, Spotify-Rolle, Musik &amp; KI-Hilfe – komplett kostenlos!">
+  <meta property="og:image" content="https://bot.mrmorgens.de/icon-512.png">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Morgens Bot – Discord, Twitch &amp; OBS Dashboard">
-  <meta name="twitter:description" content="Discord Bot, Twitch Chatbot, OBS Alert Box &amp; 10-Design Multi-Plattform Chat-Box, Gratis-Spiele, Tickets, Server-Log &amp; KI-Hilfe – 100 % kostenlos!">
-  <meta name="twitter:image" content="https://mrmorgens17.github.io/discord-bot-dashboard/icon-512.png">
+  <meta name="twitter:description" content="Discord Bot, Twitch Chatbot, OBS Alert Box &amp; 10-Design Multi-Plattform Chat-Box, Gratis-Spiele, Tickets, Server-Sicherheit &amp; KI-Hilfe – 100 % kostenlos!">
+  <meta name="twitter:image" content="https://bot.mrmorgens.de/icon-512.png">
   <meta name="theme-color" content="#5865F2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1292,6 +1293,11 @@
             <i class="fa-solid fa-lock platform-icon" style="color: #4ade80;"></i>
             <span class="social-nav-label">Server-Sicherheit</span>
           </li>
+          <li class="social-nav-item" id="btn-tab-analytics" onclick="switchTab('analytics'); loadGuildAnalytics();">
+            <span class="status-dot" id="dot-analytics"></span>
+            <i class="fa-solid fa-chart-column platform-icon" style="color: #60a5fa;"></i>
+            <span class="social-nav-label">Server-Statistiken</span>
+          </li>
           <li class="social-nav-item" id="btn-tab-suggestions" onclick="switchTab('suggestions')">
             <span class="status-dot" id="dot-suggestions"></span>
             <i class="fa-solid fa-lightbulb platform-icon"></i>
@@ -1516,6 +1522,10 @@
           <i class="fa-solid fa-mobile-screen-button"></i> <span data-i18n="top_install_app">App installieren</span>
         </button>
         <button class="btn btn-primary" onclick="exportConfig()"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="top_backup">Server-Backup</span></button>
+        <label class="btn" style="background: rgba(35,165,90,0.18); color: #4ade80; border: 1px solid rgba(35,165,90,0.4); margin: 0; text-transform: none; letter-spacing: 0; cursor: pointer;" title="Gesichertes Server-Backup wiederherstellen oder auf einen 2. Server klonen">
+          <i class="fa-solid fa-file-import"></i> Backup importieren
+          <input type="file" accept=".json,application/json" style="display: none;" onchange="importServerBackupFile(this)">
+        </label>
       </div>
     </header>
 
@@ -1633,7 +1643,7 @@
             <div style="margin-top: 16px;">
               <div class="form-group">
                 <label>Bot API Host-Adresse / URL (bot-hosting.net)</label>
-                <input type="text" id="botApiHost" placeholder="z. B. https://dein-bot.beispiel.de" value="http://fi17.bot-hosting.cloud:25184" oninput="saveApiHost(); checkMixedContent(); loadBotInfo();">
+                <input type="text" id="botApiHost" placeholder="z. B. https://bot.mrmorgens.de" value="https://bot.mrmorgens.de" oninput="saveApiHost(); checkMixedContent(); loadBotInfo();">
                 <small style="color: var(--text-muted);">Lädt alle Rollen, Textkanäle und Server-Einstellungen direkt über den Bot.</small>
               </div>
 
@@ -1667,7 +1677,7 @@
                   <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
                   </button>
-                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.33.1</span>
+                  <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.35.0</span>
                 </div>
                 <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
               </div>
@@ -2293,6 +2303,30 @@
                 <div style="font-size: 0.82rem; color: var(--text-muted);">Erwähnt die ausgewählten Team-Rollen automatisch im neuen Ticket-Kanal.</div>
               </div>
               <input type="checkbox" id="ticketPingSupportRoles" checked>
+            </div>
+
+            <div style="background: rgba(88,101,242,0.07); border: 1px solid rgba(88,101,242,0.22); border-radius: 10px; padding: 14px; margin-top: 14px;">
+              <div style="font-weight: 700; font-size: 0.9rem; margin-bottom: 10px;">📄 Automatische HTML-Ticket-Transkripte (Optional)</div>
+              <div class="toggle-row" style="margin-bottom: 10px;">
+                <div>
+                  <strong>HTML-Transkript beim Schließen erstellen</strong>
+                  <div style="font-size: 0.8rem; color: var(--text-muted);">Speichert beim Schließen den gesamten Ticket-Chatverlauf als übersichtliche HTML-Datei.</div>
+                </div>
+                <input type="checkbox" id="ticketTranscriptEnabled">
+              </div>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label>Transkript-Zielkanal (Optional – leer = Server-Log)</label>
+                <select id="ticketTranscriptChannelSelect">
+                  <option value="">-- Automatisch ins Server-Log senden --</option>
+                </select>
+              </div>
+              <div class="toggle-row" style="margin-bottom: 0;">
+                <div>
+                  <strong>Transkript auch per DM an den Ticket-Ersteller senden</strong>
+                  <div style="font-size: 0.8rem; color: var(--text-muted);">Schickt dem Nutzer zusätzlich eine Kopie seines eigenen Ticket-Verlaufs.</div>
+                </div>
+                <input type="checkbox" id="ticketTranscriptSendDm">
+              </div>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
@@ -3753,6 +3787,67 @@
         </div>
       </div>
 
+      <!-- SERVER-STATISTIKEN / ANALYTICS TAB -->
+      <div id="tab-analytics" class="tab-pane" style="display: none;">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">
+            <span><i class="fa-solid fa-chart-column" style="color: #60a5fa;"></i> 📊 Server-Statistiken &amp; Aktivitäts-Charts</span>
+            <button type="button" class="btn" style="background: #232736; color: #fff; padding: 6px 12px; font-size: 0.82rem;" onclick="loadGuildAnalytics()">
+              <i class="fa-solid fa-rotate"></i> Aktualisieren
+            </button>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
+            Sieh dir die tägliche Nachrichten-Aktivität, Mitglieder-Beitritte vs. Austritte der letzten 14 Tage sowie deine aktivsten Kanäle an – komplett optional ein- und ausschaltbar!
+          </p>
+
+          <div class="toggle-row">
+            <div>
+              <strong>📊 Server-Statistiken für diesen Server aktivieren</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Zählt anonymisierte Tageswerte (Nachrichten, Beitritte, Austritte &amp; aktive Kanäle). Aus = keinerlei Erfassung.</div>
+            </div>
+            <input type="checkbox" id="analyticsEnabled" onchange="saveAnalyticsSettings()">
+          </div>
+          <div id="analyticsSaveStatus" style="font-size: 0.85rem; margin-top: 6px;"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px;">
+          <div class="card" style="padding: 16px; text-align: center;">
+            <div style="font-size: 1.7rem; font-weight: 800; color: #60a5fa;" id="anKpiMsgs">0</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">💬 Nachrichten (14 Tage)</div>
+          </div>
+          <div class="card" style="padding: 16px; text-align: center;">
+            <div style="font-size: 1.7rem; font-weight: 800; color: #4ade80;" id="anKpiJoins">0</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">📥 Beitritte (14 Tage)</div>
+          </div>
+          <div class="card" style="padding: 16px; text-align: center;">
+            <div style="font-size: 1.7rem; font-weight: 800; color: #f87171;" id="anKpiLeaves">0</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">📤 Austritte (14 Tage)</div>
+          </div>
+          <div class="card" style="padding: 16px; text-align: center;">
+            <div style="font-size: 1.7rem; font-weight: 800; color: #c084fc;" id="anKpiMembers">–</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">👥 Mitglieder gesamt</div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid" style="margin-bottom: 18px;">
+          <div class="card">
+            <div class="card-title"><span>💬 Nachrichten pro Tag (14 Tage)</span></div>
+            <div id="anMsgsChart" style="display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 22px;"></div>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>📈 Beitritte (Grün) vs. Austritte (Rot)</span></div>
+            <div id="anMembersChart" style="display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 22px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>🔥 Aktivste Kanäle (Top 8)</span></div>
+          <div id="anTopChannelsList" style="display: flex; flex-direction: column; gap: 10px;">
+            <span style="color: var(--text-muted); font-size: 0.86rem;">Aktiviere oben die Server-Statistiken, um Live-Daten zu sammeln.</span>
+          </div>
+        </div>
+      </div>
+
       <!-- VORSCHLAGSBOX TAB -->
       <div id="tab-suggestions" class="tab-pane" style="display: none;">
         <div class="card">
@@ -3994,6 +4089,14 @@
               <label>Nutzerlimit (0 = unbegrenzt)</label>
               <input type="number" id="tempVoiceUserLimit" min="0" max="99" value="0">
             </div>
+          </div>
+
+          <div class="toggle-row" style="margin-bottom: 14px;">
+            <div>
+              <strong>🎛️ Interaktives Steuerungs-Panel im neuen Sprachkanal posten (Optional)</strong>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">Sendet automatisch Buttons direkt in den Sprachkanal-Chat: <em>Umbenennen, Limit setzen, Sperren, Öffnen &amp; Nutzer trennen</em> (nur für Kanal-Ersteller &amp; Admins).</div>
+            </div>
+            <input type="checkbox" id="tempVoiceControlPanel">
           </div>
 
           <div style="display: flex; align-items: center; gap: 12px;">
@@ -6260,7 +6363,7 @@
       if (isServedDirectlyByBot()) {
         return window.location.origin.replace(/\/$/, "");
       }
-      const host = document.getElementById('botApiHost')?.value.trim() || localStorage.getItem("bot_api_host") || "http://fi17.bot-hosting.cloud:25184";
+      const host = document.getElementById('botApiHost')?.value.trim() || localStorage.getItem("bot_api_host") || "https://bot.mrmorgens.de";
       return host.replace(/\/$/, "");
     }
 
@@ -7031,6 +7134,7 @@
 
       setDot('dot-stats', Boolean(document.getElementById('statsEnabled')?.checked));
       setDot('dot-tempvoice', Boolean(document.getElementById('tempVoiceEnabled')?.checked));
+      setDot('dot-analytics', Boolean(document.getElementById('analyticsEnabled')?.checked));
       setDot('dot-afk', Boolean(document.getElementById('afkEnabled')?.checked));
       setDot('dot-auditlog', Boolean(
         (document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value) ||
@@ -7343,8 +7447,140 @@
         enabled: document.getElementById('tempVoiceEnabled').checked,
         hub_channel_id: document.getElementById('tempVoiceHubSelect').value,
         name_template: document.getElementById('tempVoiceNameTemplate').value,
-        user_limit: parseInt(document.getElementById('tempVoiceUserLimit').value, 10) || 0
+        user_limit: parseInt(document.getElementById('tempVoiceUserLimit').value, 10) || 0,
+        control_panel_enabled: Boolean(document.getElementById('tempVoiceControlPanel')?.checked)
       }, 'tempVoiceSaveStatus', '✅ Temporäre Kanäle gespeichert!');
+    }
+
+    async function saveAnalyticsSettings() {
+      const enabled = Boolean(document.getElementById('analyticsEnabled')?.checked);
+      await saveSimpleModule('/api/analytics/save', { enabled }, 'analyticsSaveStatus', enabled ? '✅ Server-Statistiken aktiviert!' : 'ℹ️ Server-Statistiken deaktiviert.');
+      updateAllSidebarDots();
+      if (enabled) loadGuildAnalytics();
+    }
+
+    async function loadGuildAnalytics() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      if (!guildId) return;
+      try {
+        const resp = await apiFetch(`/api/guild/${guildId}/analytics`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = Boolean(data.enabled);
+        updateAllSidebarDots();
+
+        const tot = data.totals || {};
+        const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+        setT('anKpiMsgs', tot.messages_14d ?? 0);
+        setT('anKpiJoins', tot.joins_14d ?? 0);
+        setT('anKpiLeaves', tot.leaves_14d ?? 0);
+        setT('anKpiMembers', tot.members ?? '–');
+
+        const days = Array.isArray(data.days) ? data.days : [];
+        const msgBox = document.getElementById('anMsgsChart');
+        if (msgBox) {
+          msgBox.innerHTML = "";
+          const maxM = Math.max(1, ...days.map(d => d.messages || 0));
+          days.forEach(d => {
+            const col = document.createElement('div');
+            col.style.cssText = 'flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; min-width: 0;';
+            const pct = Math.max(4, Math.round(((d.messages || 0) / maxM) * 100));
+            col.title = `${d.label}: ${d.messages || 0} Nachrichten`;
+            col.innerHTML = `
+              <span style="font-size: 0.68rem; color: var(--text-muted);">${d.messages || 0}</span>
+              <div style="width: 100%; max-width: 28px; height: ${pct}%; background: linear-gradient(180deg, #60a5fa, #5865F2); border-radius: 5px 5px 2px 2px;"></div>
+              <span style="font-size: 0.65rem; color: var(--text-muted); white-space: nowrap;">${d.label}</span>
+            `;
+            msgBox.appendChild(col);
+          });
+        }
+
+        const memBox = document.getElementById('anMembersChart');
+        if (memBox) {
+          memBox.innerHTML = "";
+          const maxJ = Math.max(1, ...days.map(d => Math.max(d.joins || 0, d.leaves || 0)));
+          days.forEach(d => {
+            const col = document.createElement('div');
+            col.style.cssText = 'flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; min-width: 0;';
+            const jPct = Math.max(4, Math.round(((d.joins || 0) / maxJ) * 100));
+            const lPct = Math.max(4, Math.round(((d.leaves || 0) / maxJ) * 100));
+            col.title = `${d.label}: +${d.joins || 0} Beitritte / -${d.leaves || 0} Austritte`;
+            col.innerHTML = `
+              <div style="display: flex; align-items: flex-end; gap: 2px; height: 100%; width: 100%; justify-content: center;">
+                <div style="width: 42%; max-width: 12px; height: ${jPct}%; background: #4ade80; border-radius: 4px 4px 2px 2px;"></div>
+                <div style="width: 42%; max-width: 12px; height: ${lPct}%; background: #f87171; border-radius: 4px 4px 2px 2px;"></div>
+              </div>
+              <span style="font-size: 0.65rem; color: var(--text-muted); white-space: nowrap;">${d.label}</span>
+            `;
+            memBox.appendChild(col);
+          });
+        }
+
+        const topBox = document.getElementById('anTopChannelsList');
+        if (topBox) {
+          topBox.innerHTML = "";
+          const tops = Array.isArray(data.top_channels) ? data.top_channels : [];
+          if (!tops.length) {
+            topBox.innerHTML = `<span style="color: var(--text-muted); font-size: 0.86rem;">${data.enabled ? 'Noch keine Kanal-Daten gesammelt – schreibe ein paar Nachrichten in Discord!' : 'Server-Statistiken sind aktuell ausgeschaltet. Schalte sie oben ein, um Live-Charts zu sammeln.'}</span>`;
+          } else {
+            const maxC = Math.max(1, tops[0].count || 1);
+            tops.forEach((ch, idx) => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
+              const pct = Math.max(4, Math.round(((ch.count || 0) / maxC) * 100));
+              const head = document.createElement('div');
+              head.style.cssText = 'display: flex; justify-content: space-between; font-size: 0.86rem;';
+              const left = document.createElement('strong');
+              left.textContent = `#${idx + 1}  #${ch.name}`;
+              const right = document.createElement('span');
+              right.style.color = 'var(--text-muted)';
+              right.textContent = `${ch.count} Nachrichten`;
+              head.append(left, right);
+              const barWrap = document.createElement('div');
+              barWrap.style.cssText = 'height: 8px; background: #14161f; border-radius: 6px; overflow: hidden;';
+              const bar = document.createElement('div');
+              bar.style.cssText = `height: 100%; width: ${pct}%; background: linear-gradient(90deg, #5865F2, #9146FF); border-radius: 6px;`;
+              barWrap.appendChild(bar);
+              row.append(head, barWrap);
+              topBox.appendChild(row);
+            });
+          }
+        }
+      } catch (e) {
+        console.warn("Konnte Analytics nicht laden:", e);
+      }
+    }
+
+    async function importServerBackupFile(fileInputEl) {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const file = fileInputEl?.files?.[0];
+      if (!file) return;
+      if (!guildId) {
+        fileInputEl.value = "";
+        return alert("Bitte wähle zuerst oben einen Ziel-Server aus!");
+      }
+      if (!confirm(`Möchtest du das Backup „${file.name}“ wirklich in den aktuell ausgewählten Server importieren? (Bestehende Texte/Regeln werden überschrieben – Kanäle/Rollen fremder Server werden sicher übersprungen.)`)) {
+        fileInputEl.value = "";
+        return;
+      }
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const resp = await apiFetch('/api/backup/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, backup: parsed })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, "Import fehlgeschlagen"));
+        const data = await resp.json();
+        const listTxt = Array.isArray(data.imported) ? data.imported.join(', ') : 'Einstellungen';
+        alert(`✅ Backup erfolgreich importiert!\nÜbernommen: ${listTxt}\n\nDas Dashboard lädt jetzt die neuen Einstellungen.`);
+        onServerChange();
+      } catch (e) {
+        alert(`❌ Backup-Import fehlgeschlagen: ${e.message}`);
+      } finally {
+        fileInputEl.value = "";
+      }
     }
 
     function saveAfkSettings() {
@@ -9094,6 +9330,10 @@
       document.getElementById('tempVoiceEnabled').checked = false;
       document.getElementById('tempVoiceNameTemplate').value = "🔊 {user}s Kanal";
       document.getElementById('tempVoiceUserLimit').value = 0;
+      if (document.getElementById('tempVoiceControlPanel')) document.getElementById('tempVoiceControlPanel').checked = false;
+      if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = false;
+      if (document.getElementById('ticketTranscriptEnabled')) document.getElementById('ticketTranscriptEnabled').checked = false;
+      if (document.getElementById('ticketTranscriptSendDm')) document.getElementById('ticketTranscriptSendDm').checked = false;
       document.getElementById('afkEnabled').checked = true;
 
       document.getElementById('serverPrefixInput').value = "!";
@@ -10839,7 +11079,11 @@
       }
       updateInviteLink();
 
-      const savedApiHost = localStorage.getItem("bot_api_host");
+      let savedApiHost = localStorage.getItem("bot_api_host");
+      if (savedApiHost && /^http:\/\/fi17\.bot-hosting\.cloud:25184\/?$/i.test(savedApiHost.trim())) {
+        savedApiHost = "https://bot.mrmorgens.de";
+        localStorage.setItem("bot_api_host", savedApiHost);
+      }
       if (isServedDirectlyByBot()) {
         document.getElementById('botApiHost').value = window.location.origin;
       } else if (savedApiHost) {
@@ -11055,7 +11299,8 @@
         document.getElementById('auditLogChannelSelect'),
         document.getElementById('joinLeaveChannelSelect'),
         document.getElementById('cbDiscordChannelSelect'),
-        document.getElementById('secVerifyChannelSelect')
+        document.getElementById('secVerifyChannelSelect'),
+        document.getElementById('ticketTranscriptChannelSelect')
       ];
       const voiceChannelSelects = [
         document.getElementById('tempVoiceHubSelect')
@@ -11289,6 +11534,11 @@
             document.getElementById('tempVoiceHubSelect').value = tv.hub_channel_id || "";
             if (tv.name_template) document.getElementById('tempVoiceNameTemplate').value = tv.name_template;
             if (tv.user_limit !== undefined) document.getElementById('tempVoiceUserLimit').value = tv.user_limit;
+            if (document.getElementById('tempVoiceControlPanel')) document.getElementById('tempVoiceControlPanel').checked = Boolean(tv.control_panel_enabled);
+          }
+
+          if (data.config.analytics) {
+            if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = Boolean(data.config.analytics.enabled);
           }
 
           if (data.config.afk_settings) {
@@ -11406,6 +11656,15 @@
             currentTicketSupportRoles = Array.isArray(t.support_role_ids) ? t.support_role_ids.map(String) : [];
             if (document.getElementById('ticketPingSupportRoles')) {
               document.getElementById('ticketPingSupportRoles').checked = t.ping_support_roles !== false;
+            }
+            if (document.getElementById('ticketTranscriptEnabled')) {
+              document.getElementById('ticketTranscriptEnabled').checked = Boolean(t.transcript_enabled);
+            }
+            if (document.getElementById('ticketTranscriptChannelSelect')) {
+              document.getElementById('ticketTranscriptChannelSelect').value = t.transcript_channel_id || "";
+            }
+            if (document.getElementById('ticketTranscriptSendDm')) {
+              document.getElementById('ticketTranscriptSendDm').checked = Boolean(t.transcript_send_dm);
             }
             currentTicketButtons = (Array.isArray(t.panel_buttons) && t.panel_buttons.length)
               ? t.panel_buttons.map(b => Object.assign({}, b))
@@ -12308,6 +12567,9 @@
         embed_color: document.getElementById('ticketEmbedColor').value,
         support_role_ids: currentTicketSupportRoles.slice(),
         ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked),
+        transcript_enabled: Boolean(document.getElementById('ticketTranscriptEnabled')?.checked),
+        transcript_channel_id: document.getElementById('ticketTranscriptChannelSelect')?.value || "",
+        transcript_send_dm: Boolean(document.getElementById('ticketTranscriptSendDm')?.checked),
         panel_buttons: currentTicketButtons.slice()
       };
 
@@ -12369,6 +12631,9 @@
             embed_color: embedColor,
             support_role_ids: currentTicketSupportRoles.slice(),
             ping_support_roles: Boolean(document.getElementById('ticketPingSupportRoles')?.checked),
+            transcript_enabled: Boolean(document.getElementById('ticketTranscriptEnabled')?.checked),
+            transcript_channel_id: document.getElementById('ticketTranscriptChannelSelect')?.value || "",
+            transcript_send_dm: Boolean(document.getElementById('ticketTranscriptSendDm')?.checked),
             panel_buttons: currentTicketButtons.slice()
           })
         });
@@ -12627,9 +12892,29 @@
           panel_banner_url: document.getElementById('ticketBannerUrl')?.value.trim() || "",
           panel_footer: document.getElementById('ticketFooterText')?.value.trim() || "",
           show_media_in_open_ticket: Boolean(document.getElementById('ticketShowMediaInOpen')?.checked),
+          transcript_enabled: Boolean(document.getElementById('ticketTranscriptEnabled')?.checked),
+          transcript_channel_id: document.getElementById('ticketTranscriptChannelSelect')?.value || "",
+          transcript_send_dm: Boolean(document.getElementById('ticketTranscriptSendDm')?.checked),
+          panel_buttons: currentTicketButtons.slice(),
           open_message: document.getElementById('ticketOpenMsg')?.value || "",
           embed_color: document.getElementById('ticketEmbedColor')?.value || "#23a55a"
         },
+        goodbye: {
+          enabled: Boolean(document.getElementById('goodbyeEnabled')?.checked),
+          channel_id: document.getElementById('goodbyeChannelSelect')?.value || "",
+          title: document.getElementById('goodbyeTitle')?.value.trim() || "",
+          message: document.getElementById('goodbyeMessage')?.value || "",
+          color: document.getElementById('goodbyeColor')?.value || "#ED4245"
+        },
+        automod_settings: {
+          block_links: Boolean(document.getElementById('automodBlockLinks')?.checked),
+          block_caps: Boolean(document.getElementById('automodBlockCaps')?.checked)
+        },
+        security: collectSecurityPayload(),
+        custom_commands: currentCustomCommands.slice(),
+        prefix: document.getElementById('serverPrefixInput')?.value.trim() || "!",
+        language: document.getElementById('serverLanguageSelect')?.value || "de",
+        default_embed_color: document.getElementById('defaultEmbedColor')?.value || "#5865F2",
         reaction_roles: currentConfig.reaction_roles || [],
         blocked_words: currentConfig.blocked_words || []
       };
