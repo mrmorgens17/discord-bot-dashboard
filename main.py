@@ -5310,6 +5310,9 @@ BOT_AI_SYSTEM_PROMPT = (
     "- Hilfsprogramme: Emojis von Discord/7TV/BetterTTV kopieren & hochladen (/steal, /7tv oder im Dashboard unter 'Emojis'), Kanal sperren/entsperren (/lock, /unlock oder Dashboard), Nachrichten löschen (/clear 1-100), Google-Suche (/google), Live-Wetter (/wetter), Automatische Spotify-Rolle (im Tab 'Hilfsprogramme', benötigt Presence Intent im Discord Developer Portal).\n"
     "- Anpassung: 10 Sprachen, Zeitzone & Standard-Embed-Farbe unter 'Einstellungen'; Bot-Spitzname & Akzentfarbe unter 'Bot Personalizer'.\n"
     "- App & Updates: PC-/Handy-App inkl. QR-Code über 'App installieren'; Updates über 'Nach Update suchen' oder /update (Owner).\n"
+    "- Nachrichten-ID / Kanal-ID / Entwicklermodus in Discord: Um eine Nachrichten-ID (z. B. für Reaktionsrollen oder /vorschlag-status) sehen und kopieren zu können, MUSS in Discord zuerst der Entwicklermodus aktiviert werden! So geht's:\n"
+    "  PC/Web: 1. Unten links auf das Zahnrad (Benutzereinstellungen) klicken -> 2. Links auf 'Erweitert' (unter App-Einstellungen) -> 3. Den Schalter 'Entwicklermodus' aktivieren -> 4. Danach einfach Rechtsklick auf eine Nachricht -> 'Nachrichten-ID kopieren' (oder auf die drei Punkte '...' oben rechts an der Nachricht klicken).\n"
+    "  Handy (iOS/Android): 1. Unten rechts auf dein Profilbild -> 2. Oben rechts auf das Zahnrad (Einstellungen) -> 3. 'Erweitert' antippen -> 4. 'Entwicklermodus' einschalten -> 5. Danach lange auf eine Nachricht drücken -> ganz unten 'Nachrichten-ID kopieren'.\n"
     f"- Persönliche Hilfe / Bug / Ticket: Offizieller Support-Discord {SUPPORT_SERVER_URL}.\n"
     "Erfinde keine nicht existierenden Befehle. Wenn ein Problem nur direkt im Team lösbar ist, verweise freundlich auf den Support-Discord."
 )
@@ -5341,12 +5344,46 @@ BOT_AI_KB = [
         ),
     },
     {
-        "tab": "reaction",
+        "tab": "reactionroles",
+        "tab_label": "Reaktionsrollen",
+        "keywords": [
+            "nachrichten-id",
+            "nachrichten id",
+            "nachricht id",
+            "message id",
+            "id kopieren",
+            "id finden",
+            "id sehen",
+            "wo finde ich die id",
+            "entwicklermodus",
+            "entwickler modus",
+            "developer mode",
+            "kanal-id",
+            "rollen-id",
+            "server-id",
+        ],
+        "answer": (
+            "🆔 **So siehst & kopierst du eine Nachrichten-ID in Discord (Entwicklermodus aktivieren):**\n"
+            "Damit dir Discord Nachrichten-IDs (z. B. für **Reaktionsrollen** oder `/vorschlag-status`) anzeigt, musst du zuerst einmalig den **Entwicklermodus** einschalten:\n\n"
+            "💻 **Am PC / im Browser:**\n"
+            "1. Klicke in Discord unten links auf das **⚙️ Zahnrad** (*Benutzereinstellungen*).\n"
+            "2. Scrolle links herunter zu *App-Einstellungen* → **Erweitert**.\n"
+            "3. Schalte dort **„Entwicklermodus“** ein.\n"
+            "4. Schließe die Einstellungen und mache **Rechtsklick auf die gewünschte Nachricht** (oder klicke auf **⋯** rechts an der Nachricht) → **„Nachrichten-ID kopieren“**!\n\n"
+            "📱 **Am Handy (Android / iOS):**\n"
+            "1. Tippe unten rechts auf dein **Profilbild** → oben rechts auf das **⚙️ Zahnrad**.\n"
+            "2. Tippe auf **Erweitert** → aktiviere **„Entwicklermodus“**.\n"
+            "3. Halte danach einfach lange auf die gewünschte Nachricht gedrückt → tippe ganz unten auf **„Nachrichten-ID kopieren“**."
+        ),
+    },
+    {
+        "tab": "reactionroles",
         "tab_label": "Reaktionsrollen",
         "keywords": ["reaktionsrolle", "reaktion", "rolle wird nicht", "rollen", "berechtigung", "hierarchie", "auto-rolle", "willkommensrolle"],
         "answer": (
             "🎭 **Reaktionsrollen & Rollen-Probleme lösen:**\n"
-            "• Öffne **Reaktionsrollen**, wähle Kanal, Nachrichten-ID, Emoji & Rolle und speichere.\n"
+            "• Öffne **Reaktionsrollen**, wähle Kanal, **Nachrichten-ID**, Emoji & Rolle und speichere.\n"
+            "• **Nachrichten-ID nicht sichtbar?** Aktiviere zuerst in Discord unter *⚙️ Benutzereinstellungen → Erweitert* den **Entwicklermodus** → danach per **Rechtsklick auf die Nachricht → „Nachrichten-ID kopieren“**!\n"
             "• **Falls eine Rolle nicht vergeben wird:** Öffne in Discord deine *Servereinstellungen → Rollen* und **ziehe die Rolle des Bots über die Rolle**, die er vergeben soll! Discord erlaubt Bots nur Rollen unterhalb ihrer eigenen Position zu vergeben."
         ),
     },
@@ -8733,7 +8770,14 @@ async def handle_dashboard_index(request):
     """Liefert index.html (Dashboard) bzw. auf der Root-Domain mrmorgens.de die Profi-Landing-Page (landing.html) aus."""
     req_host = (request.host or "").split(":")[0].strip().lower()
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    want_landing = req_host in ("mrmorgens.de", "www.mrmorgens.de") or request.path in ("/home", "/landing.html")
+    want_landing = req_host in ("mrmorgens.de", "www.mrmorgens.de") or request.path in (
+        "/home",
+        "/landing.html",
+        "/funktionen",
+        "/obs-twitch",
+        "/sicherheit",
+        "/support",
+    )
     target_file = "landing.html" if want_landing else "index.html"
     html_path = os.path.join(script_dir, target_file)
     if not os.path.exists(html_path):
@@ -15203,6 +15247,10 @@ async def start_api_server():
     app.router.add_route("GET", "/", handle_dashboard_index)
     app.router.add_route("GET", "/home", handle_dashboard_index)
     app.router.add_route("GET", "/landing.html", handle_dashboard_index)
+    app.router.add_route("GET", "/funktionen", handle_dashboard_index)
+    app.router.add_route("GET", "/obs-twitch", handle_dashboard_index)
+    app.router.add_route("GET", "/sicherheit", handle_dashboard_index)
+    app.router.add_route("GET", "/support", handle_dashboard_index)
     app.router.add_route("GET", "/index.html", handle_dashboard_redirect)
     app.router.add_route("GET", "/manifest.json", handle_pwa_static)
     app.router.add_route("GET", "/sw.js", handle_pwa_static)
