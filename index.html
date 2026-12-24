@@ -9084,19 +9084,33 @@
         </svg>`;
     }
 
-    async function loadHubActivityChart(guildId) {
+    let _hubChartLastGuild = "";
+    let _hubChartLastTs = 0;
+    let _hubChartInFlight = "";
+
+    async function loadHubActivityChart(guildId, force = false) {
       const totalEl = document.getElementById('hubChartTotalMsgs');
       const trendEl = document.getElementById('hubChartTrend');
       if (!guildId) {
+        _hubChartLastGuild = "";
+        _hubChartLastTs = 0;
         if (totalEl) totalEl.textContent = '0';
         if (trendEl) trendEl.innerHTML = '<span class="pos">Bereit</span><span>Wähle oben einen Server für Live-Daten</span>';
         renderEmberActivitySvg(null);
         return;
       }
+      const nowTs = Date.now();
+      if (!force && (_hubChartInFlight === guildId || (_hubChartLastGuild === guildId && (nowTs - _hubChartLastTs) < 15000))) {
+        return;
+      }
+      _hubChartInFlight = guildId;
       try {
         const resp = await apiFetch(`/api/guild/${guildId}/analytics`);
         if (!resp.ok) throw new Error();
         const data = await resp.json();
+        if (document.getElementById('serverSelect')?.value !== guildId) return;
+        _hubChartLastGuild = guildId;
+        _hubChartLastTs = Date.now();
         const days = Array.isArray(data.days) ? data.days : [];
         const totalMsgs = Number(data.totals?.messages_14d || 0);
         const totalJoins = Number(data.totals?.joins_14d || 0);
@@ -9109,6 +9123,8 @@
         renderEmberActivitySvg(data.enabled && totalMsgs > 0 ? days : null);
       } catch (_) {
         renderEmberActivitySvg(null);
+      } finally {
+        if (_hubChartInFlight === guildId) _hubChartInFlight = "";
       }
     }
 
@@ -11013,15 +11029,18 @@
       }
     }
 
+    let _secAuditSeq = 0;
+
     async function loadGuildSecurityAudit() {
+      const reqSeq = ++_secAuditSeq;
       const guildId = document.getElementById('serverSelect')?.value;
       const badge = document.getElementById('secAuditScoreBadge');
       const fill = document.getElementById('secAuditBarFill');
       const list = document.getElementById('secAuditChecksList');
       const ovScore = document.getElementById('ovKpiSecurityScore');
       const ovGrade = document.getElementById('ovKpiSecurityGrade');
-      parkAllSecurityPanels();
       if (!guildId) {
+        parkAllSecurityPanels();
         if (badge) { badge.textContent = "Kein Server"; badge.className = "status-badge disconnected"; }
         if (fill) { fill.style.width = "0%"; }
         if (list) list.textContent = "Wähle oben links einen Server aus, um den Live-Sicherheits-Check auszuführen.";
@@ -11030,8 +11049,10 @@
       if (badge) { badge.textContent = "Prüfe..."; badge.className = "status-badge disconnected"; }
       try {
         const resp = await apiFetch(`/api/guild/${guildId}/security-audit`);
+        if (reqSeq !== _secAuditSeq) return;
         if (!resp.ok) throw new Error(await extractApiError(resp, "Sicherheits-Check fehlgeschlagen"));
         const data = await resp.json();
+        if (reqSeq !== _secAuditSeq) return;
         const score = Number(data.score || 0);
         const color = score >= 80 ? "#23a55a" : (score >= 55 ? "#f0b232" : "#ed4245");
         if (badge) {
@@ -11172,12 +11193,12 @@
       const stEl = document.getElementById('ovKpiStreamStatus');
       const subEl = document.getElementById('ovKpiObsSub');
       if (stEl) {
-        stEl.textContent = tcDotActive ? "🟣 Twitch Bot aktiv" : "⚪ Twitch Bot pausiert";
+        stEl.textContent = tcDotActive ? "Twitch Bot aktiv" : "Twitch Bot pausiert";
         stEl.style.color = tcDotActive ? "#c4b5fd" : "var(--text-muted)";
       }
       if (subEl) {
         if (alertClients > 0 || chatClients > 0) {
-          subEl.textContent = `🟢 OBS live: ${alertClients} Alert-Quelle(n) • ${chatClients} Chat-Quelle(n)`;
+          subEl.textContent = `OBS live: ${alertClients} Alert-Quelle(n) · ${chatClients} Chat-Quelle(n)`;
         } else {
           subEl.textContent = "OBS Alert- & Chat-Box bereit (aktuell 0 Quellen verbunden)";
         }
@@ -11788,7 +11809,14 @@
           box.appendChild(card);
         });
       } catch (e) {
-        if (box) box.innerHTML = `<span style="color: #f87171; font-size: 0.85rem;">❌ ${e.message}</span>`;
+        if (box) {
+          box.innerHTML = "";
+          const errSpan = document.createElement('span');
+          errSpan.style.color = '#f87171';
+          errSpan.style.fontSize = '0.85rem';
+          errSpan.textContent = e.message || 'Fehler beim Laden';
+          box.appendChild(errSpan);
+        }
       }
     }
 
@@ -14172,8 +14200,8 @@
       const banner = document.getElementById('botNotInGuildBanner');
       currentConfig.selected_guild_id = guildId;
       if (guildId) {
-        sessionStorage.setItem("last_selected_guild_id", guildId);
-        localStorage.setItem("last_selected_guild_id", guildId);
+        try { sessionStorage.setItem("last_selected_guild_id", guildId); } catch (_) {}
+        try { localStorage.setItem("last_selected_guild_id", guildId); } catch (_) {}
       }
       updateInviteLink();
 
