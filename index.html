@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.42.0">
+  <meta name="dashboard-version" content="2.43.0">
   <meta name="description" content="100 % kostenloser All-in-One Discord &amp; Twitch Bot von Mr_Morgens: OBS Alert Box &amp; Multi-Plattform Chat-Box (10 Designs), Twitch Chatbot, 11 Social Alerts + Gratis-Spiele (0 €), Musik-Bot, Tickets, Server-Sicherheit, Server-Log, 7TV-Emojis, Spotify-Rolle, Level, Temp-Voice, Server Stats &amp; KI-Hilfe!">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -382,6 +382,135 @@
     }
     .sec-check-row:hover {
       border-color: var(--primary);
+    }
+    .sec-acc-item {
+      border-radius: 10px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      margin-bottom: 8px;
+      overflow: hidden;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .sec-acc-item.is-expandable:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .sec-acc-item.is-open {
+      border-color: rgba(255, 255, 255, 0.22);
+      background: var(--bg-panel);
+    }
+    .sec-acc-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: transparent;
+      border: none;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      cursor: default;
+    }
+    .sec-acc-item.is-expandable .sec-acc-header {
+      cursor: pointer;
+    }
+    .sec-acc-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+    .sec-acc-status-icon {
+      font-size: 0.96rem;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+    .sec-acc-status-icon.is-ok { color: #4ade80; }
+    .sec-acc-status-icon.is-fail { color: #f87171; }
+    .sec-acc-status-icon.is-warn { color: #fbbf24; }
+    .sec-acc-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text-main);
+      line-height: 1.3;
+    }
+    .sec-acc-tip {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+    .sec-acc-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .sec-acc-pts {
+      font-family: var(--font-mono, 'JetBrains Mono', monospace);
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .sec-acc-chevron {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      transition: transform 0.2s ease, color 0.16s ease, background 0.16s ease;
+    }
+    .sec-acc-item.is-open .sec-acc-chevron {
+      transform: rotate(180deg);
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .sec-acc-auto-pill {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.03);
+      white-space: nowrap;
+    }
+    .sec-acc-body {
+      display: none;
+      border-top: 1px solid var(--border-color);
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.18);
+    }
+    .sec-acc-item.is-open .sec-acc-body {
+      display: block;
+    }
+    .sec-acc-body .card {
+      margin-bottom: 14px;
+    }
+    .sec-acc-body > :last-child,
+    .sec-acc-body .sec-mounted-pane > :last-child {
+      margin-bottom: 0;
+    }
+    .sec-acc-save-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
+    }
+    .sec-acc-divider {
+      height: 1px;
+      background: var(--border-color);
+      margin: 18px 0;
     }
     .hub-toolbar {
       display: flex;
@@ -2171,11 +2300,6 @@
  <span class="social-nav-label" data-i18n="nav_reactionroles">Reaktionsrollen</span>
  <span class="alert-count-pill" id="count-reactionroles"></span>
  </li>
- <li class="social-nav-item" id="btn-tab-automod" onclick="switchTab('automod')">
- <span class="status-dot" id="dot-automod"></span>
- <i class="fa-solid fa-shield-halved platform-icon"></i>
- <span class="social-nav-label" data-i18n="nav_automod">Moderator</span>
- </li>
  <li class="social-nav-item" id="btn-tab-levels" onclick="switchTab('levels')">
  <span class="status-dot" id="dot-levels"></span>
  <i class="fa-solid fa-trophy platform-icon"></i>
@@ -2185,11 +2309,6 @@
  <span class="status-dot" id="dot-starboard"></span>
  <i class="fa-regular fa-star platform-icon"></i>
  <span class="social-nav-label" data-i18n="nav_starboard">Starboard</span>
- </li>
- <li class="social-nav-item" id="btn-tab-honeypot" onclick="switchTab('honeypot')">
- <span class="status-dot" id="dot-honeypot"></span>
- <i class="fa-solid fa-user-shield platform-icon"></i>
- <span class="social-nav-label" data-i18n="nav_honeypot">Honeypot-Moderator</span>
  </li>
  <li class="social-nav-item" id="btn-tab-memberofweek" onclick="switchTab('memberofweek'); loadLeaderboard();">
  <span class="status-dot" id="dot-memberofweek"></span>
@@ -2242,19 +2361,9 @@
  <i class="fa-solid fa-user-plus platform-icon"></i>
  <span class="social-nav-label" data-i18n="nav_invites">Einladungs-Tracker</span>
  </li>
- <li class="social-nav-item" id="btn-tab-warnings" onclick="switchTab('warnings'); loadGuildWarnings();">
- <span class="status-dot" id="dot-warnings"></span>
- <i class="fa-solid fa-gavel platform-icon"></i>
- <span class="social-nav-label" data-i18n="nav_warnings">Warnsystem</span>
- </li>
- <li class="social-nav-item" id="btn-tab-auditlog" onclick="switchTab('auditlog')">
- <span class="status-dot" id="dot-auditlog"></span>
- <i class="fa-solid fa-clipboard-list platform-icon"></i>
- <span class="social-nav-label">Server-Log &amp; Join/Leave</span>
- </li>
- <li class="social-nav-item" id="btn-tab-security" onclick="switchTab('security'); loadGuildSecurityAudit();">
+ <li class="social-nav-item" id="btn-tab-security" data-search-keywords="sicherheit security moderator automod wortfilter linkfilter caps honeypot spam warn warnsystem timeout server-log auditlog join leave antinuke antiraid antiscam verify lockdown" onclick="switchTab('security'); loadGuildSecurityAudit();">
  <span class="status-dot" id="dot-security"></span>
- <i class="fa-solid fa-lock platform-icon" style="color: #4ade80;"></i>
+ <i class="fa-solid fa-shield-halved platform-icon" style="color: #4ade80;"></i>
  <span class="social-nav-label">Server-Sicherheit</span>
  </li>
  <li class="social-nav-item" id="btn-tab-analytics" onclick="switchTab('analytics'); loadGuildAnalytics();">
@@ -2678,7 +2787,7 @@
  <button type="button" class="btn" style="background: var(--success); color: #fff;" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.42.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.43.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -5035,9 +5144,9 @@
  </div>
  </div>
 
- <!-- SERVER-SICHERHEIT TAB (ANTI-NUKE, LOCKDOWN, ANTI-RAID, ALT-ACCOUNT, ANTI-SCAM & KLICK-VERIFIZIERUNG) -->
+ <!-- SERVER-SICHERHEIT TAB (LIVE-CHECK ACCORDION: ANTI-NUKE, LOCKDOWN, ANTI-RAID, ALT-ACCOUNT, ANTI-SCAM, VERIFIZIERUNG, SERVER-LOG, AUTO-MOD, HONEYPOT & WARNSYSTEM) -->
  <div id="tab-security" class="tab-pane" style="display: none;">
- <!-- LIVE SICHERHEITS-SCORE (0-100 %) -->
+ <!-- LIVE SICHERHEITS-SCORE (0-100 %) MIT AUSKLAPPBAREN EINSTELLUNGEN -->
  <div class="card" style="margin-bottom: 18px;" id="securityAuditScoreBox">
  <div class="card-title">
  <span><i class="fa-solid fa-shield-halved" style="color: var(--success);"></i> Live-Sicherheits-Check</span>
@@ -5048,26 +5157,39 @@
  </button>
  </div>
  </div>
+ <p style="color: var(--text-muted); font-size: 0.84rem; margin: -4px 0 10px 0;">
+ Klicke auf einen Eintrag, um die zugehörigen Schutz-, Moderations- oder Server-Log-Einstellungen direkt hier auszuklappen.
+ </p>
  <div class="sec-audit-bar-track">
  <div class="sec-audit-bar-fill" id="secAuditBarFill"></div>
  </div>
+ <div id="securitySaveStatus" style="font-size: 0.84rem; margin-bottom: 6px;"></div>
  <div id="secAuditChecksList" style="font-size: 0.86rem; color: var(--text-muted);">
  Wähle oben links einen Server aus, um den Live-Sicherheits-Check auszuführen.
  </div>
  </div>
+
+ <!-- GEPARKTE SICHERHEITS-PANELS (WERDEN BEIM KLICK DIREKT IN DAS JEWEILIGE DROPDOWN EINGEHÄNGT) -->
+ <div id="secAccordionParking" style="display: none;" aria-hidden="true">
+ <span class="status-dot" id="dot-automod" style="display: none;"></span>
+ <span class="status-dot" id="dot-honeypot" style="display: none;"></span>
+ <span class="status-dot" id="dot-warnings" style="display: none;"></span>
+ <span class="status-dot" id="dot-auditlog" style="display: none;"></span>
+
  <!-- 0. NOTFALL-LOCKDOWN & ANTI-NUKE -->
- <div class="dashboard-grid" style="margin-bottom: 18px;">
- <div class="card">
+ <div id="secPanel-antinuke">
+ <div class="dashboard-grid" style="margin-bottom: 0;">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-triangle-exclamation" style="color: var(--danger);"></i> Anti-Nuke-Schutz</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
- Erkennt automatisch, wenn ein Account plötzlich in kurzer Zeit viele <strong>Kanäle/Rollen löscht</strong> oder <strong>Mitglieder bannt</strong> → entzieht ihm sofort seine Rollen und alarmiert dich per DM &amp; Server-Log
+ Erkennt automatisch, wenn ein Account plötzlich in kurzer Zeit viele <strong>Kanäle/Rollen löscht</strong> oder <strong>Mitglieder bannt</strong> → entzieht ihm sofort seine Rollen und alarmiert dich per DM &amp; Server-Log.
  </p>
  <div class="toggle-row">
  <div>
- <strong> Anti-Nuke aktivieren</strong>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Server-Owner &amp; Bot selbst sind immer ausgenommen. Bot-Rolle möglichst weit oben platzieren</div>
+ <strong>Anti-Nuke aktivieren</strong>
+ <div style="font-size: 0.8rem; color: var(--text-muted);">Server-Owner &amp; Bot selbst sind immer ausgenommen. Bot-Rolle möglichst weit oben platzieren.</div>
  </div>
  <input type="checkbox" id="secAntiNukeEnabled">
  </div>
@@ -5083,21 +5205,25 @@
  <div class="form-group" style="margin-bottom: 0;">
  <label>Notbremse</label>
  <select id="secAntiNukeAction">
- <option value="quarantine" selected>🔒 Alle Rollen entziehen</option>
- <option value="kick">👢 Kicken</option>
- <option value="ban">🔨 Bannen</option>
- <option value="log">📋 Nur Alarm</option>
+ <option value="quarantine" selected>Alle Rollen entziehen</option>
+ <option value="kick">Kicken</option>
+ <option value="ban">Bannen</option>
+ <option value="log">Nur Alarm</option>
  </select>
  </div>
  </div>
+ <div class="sec-acc-save-bar">
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Nuke speichern</button>
+ <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
+ </div>
  </div>
 
- <div class="card">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-lock" style="color: var(--warning);"></i> Notfall-Lockdown</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
- Bei einem schweren Angriff sperrt 1 Klick (oder <code>/lockdown</code> in Discord) sofort <strong>alle Textkanäle</strong> für <code>@everyone</code>. Mit <strong>Aufheben</strong> (oder <code>/unlockdown</code>) wird exakt der alte Zustand wiederhergestellt
+ Bei einem schweren Angriff sperrt 1 Klick (oder <code>/lockdown</code> in Discord) sofort <strong>alle Textkanäle</strong> für <code>@everyone</code>. Mit <strong>Aufheben</strong> (oder <code>/unlockdown</code>) wird exakt der alte Zustand wiederhergestellt.
  </p>
  <div class="form-group" style="margin-bottom: 10px;">
  <label>Optionaler Grund</label>
@@ -5114,9 +5240,11 @@
  <div id="secLockdownStatus" style="font-size: 0.85rem; margin-top: 8px;"></div>
  </div>
  </div>
+ </div>
 
  <!-- 1. ANTI-RAID -->
- <div class="card" style="margin-bottom: 18px;">
+ <div id="secPanel-antiraid">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-shield-virus" style="color: #ed4245;"></i> Anti-Raid-Schutz (Massen-Join-Abwehr)</span>
  </div>
@@ -5126,7 +5254,7 @@
 
  <div class="toggle-row">
  <div>
- <strong> Anti-Raid aktivieren</strong>
+ <strong>Anti-Raid aktivieren</strong>
  <div style="font-size: 0.82rem; color: var(--text-muted);">Überwacht laufend die Beitritts-Geschwindigkeit neuer Accounts.</div>
  </div>
  <input type="checkbox" id="secAntiRaidEnabled">
@@ -5144,18 +5272,23 @@
  <div class="form-group" style="margin-bottom: 0;">
  <label>Aktion bei Raid</label>
  <select id="secAntiRaidAction">
- <option value="kick" selected>👢 Raid-Accounts kicken</option>
- <option value="timeout">⏳ 30 Min. Timeout</option>
- <option value="ban">🔨 Raid-Accounts bannen</option>
- <option value="log">📋 Nur Alarm im Server-Log</option>
+ <option value="kick" selected>Raid-Accounts kicken</option>
+ <option value="timeout">30 Min. Timeout</option>
+ <option value="ban">Raid-Accounts bannen</option>
+ <option value="log">Nur Alarm im Server-Log</option>
  </select>
+ </div>
+ </div>
+ <div class="sec-acc-save-bar">
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Raid speichern</button>
+ <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  </div>
  </div>
 
- <!-- 2. ALT-ACCOUNT & ANTI-SCAM -->
- <div class="dashboard-grid" style="margin-bottom: 18px;">
- <div class="card">
+ <!-- 2A. ALT-ACCOUNT -->
+ <div id="secPanel-alt">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-user-clock" style="color: #f0b232;"></i> Alt-Account-Schutz</span>
  </div>
@@ -5164,7 +5297,7 @@
  </p>
  <div class="toggle-row">
  <div>
- <strong> Mindest-Account-Alter prüfen</strong>
+ <strong>Mindest-Account-Alter prüfen</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Greift automatisch bei zu jungen Discord-Konten.</div>
  </div>
  <input type="checkbox" id="secAltEnabled">
@@ -5177,9 +5310,9 @@
  <div class="form-group" style="margin-bottom: 0;">
  <label>Aktion</label>
  <select id="secAltAction">
- <option value="log" selected>📋 Warnung im Server-Log</option>
- <option value="kick">👢 Automatisch kicken</option>
- <option value="role">🔒 Quarantäne-Rolle geben</option>
+ <option value="log" selected>Warnung im Server-Log</option>
+ <option value="kick">Automatisch kicken</option>
+ <option value="role">Quarantäne-Rolle geben</option>
  </select>
  </div>
  </div>
@@ -5189,9 +5322,16 @@
  <option value="">-- Optional: Rolle auswählen --</option>
  </select>
  </div>
+ <div class="sec-acc-save-bar">
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Alt-Account-Schutz speichern</button>
+ <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
+ </div>
+ </div>
  </div>
 
- <div class="card">
+ <!-- 2B. ANTI-SCAM -->
+ <div id="secPanel-antiscam">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-fish-fins" style="color: #f87171;"></i> Anti-Scam &amp; Phishing-Schutz</span>
  </div>
@@ -5200,7 +5340,7 @@
  </p>
  <div class="toggle-row">
  <div>
- <strong> Anti-Scam aktivieren</strong>
+ <strong>Anti-Scam aktivieren</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Moderatoren &amp; Admins sind ausgenommen.</div>
  </div>
  <input type="checkbox" id="secAntiScamEnabled">
@@ -5209,9 +5349,9 @@
  <div class="form-group" style="margin-bottom: 0;">
  <label>Strafe bei Scam-Link</label>
  <select id="secAntiScamAction">
- <option value="timeout" selected>⏳ Löschen + Timeout</option>
- <option value="delete">🗑️ Nur Nachricht löschen</option>
- <option value="kick">👢 Löschen + Kicken</option>
+ <option value="timeout" selected>Löschen + Timeout</option>
+ <option value="delete">Nur Nachricht löschen</option>
+ <option value="kick">Löschen + Kicken</option>
  </select>
  </div>
  <div class="form-group" style="margin-bottom: 0;">
@@ -5219,23 +5359,28 @@
  <input type="number" id="secAntiScamTimeoutMin" min="1" max="1440" value="60">
  </div>
  </div>
+ <div class="sec-acc-save-bar">
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Scam speichern</button>
+ <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
+ </div>
  </div>
  </div>
 
  <!-- 3. KLICK-VERIFIZIERUNG -->
- <div class="dashboard-grid">
- <div class="card">
+ <div id="secPanel-verify">
+ <div class="dashboard-grid" style="margin-bottom: 0;">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-circle-check" style="color: #4ade80;"></i> Klick-Verifizierung (Regel-Button)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
- Postet ein dauerhaftes Verifizierungs-Panel mit Button in deinen Regel-/Verifizierungs-Kanal. Wer klickt, erhält automatisch deine Mitglieder-Rolle (hält fast alle Spam-Bots draußen!).
+ Postet ein dauerhaftes Verifizierungs-Panel mit Button in deinen Regel-/Verifizierungs-Kanal. Wer klickt, erhält automatisch deine Mitglieder-Rolle (hält fast alle Spam-Bots draußen).
  </p>
 
  <div class="toggle-row">
  <div>
- <strong> Klick-Verifizierung aktivieren</strong>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Bot-Rolle muss in den Discord-Rollen über der Verifizierungs-Rolle stehen</div>
+ <strong>Klick-Verifizierung aktivieren</strong>
+ <div style="font-size: 0.8rem; color: var(--text-muted);">Bot-Rolle muss in den Discord-Rollen über der Verifizierungs-Rolle stehen.</div>
  </div>
  <input type="checkbox" id="secVerifyEnabled">
  </div>
@@ -5279,9 +5424,9 @@
  <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
  <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">
- Alle Sicherheits-Einstellungen speichern
+ Verifizierung speichern
  </button>
- <span id="securitySaveStatus" style="font-size: 0.9rem;"></span>
+ <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  <button type="button" class="btn" style="background: #23A55A; color: #fff; width: 100%;" onclick="postVerifyPanelViaBot()">
  <i class="fa-solid fa-circle-check"></i> Verifizierungs-Panel jetzt in Discord posten
@@ -5289,7 +5434,7 @@
  </div>
  </div>
 
- <div class="card">
+ <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
  <span><i class="fa-solid fa-eye"></i> Vorschau Verifizierungs-Panel</span>
  </div>
@@ -5303,11 +5448,13 @@
  <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
  </div>
  <div class="discord-embed" id="previewVerifyEmbed" style="border-left-color: #23A55A;">
- <div class="embed-title" id="previewVerifyTitle"> Server-Verifizierung</div>
- <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewVerifyDesc">Willkommen auf dem Server Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</div>
+ <div class="embed-title" id="previewVerifyTitle">Server-Verifizierung</div>
+ <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewVerifyDesc">Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</div>
  </div>
  <div style="margin-top: 10px;">
- <button type="button" class="btn" id="previewVerifyBtn" style="background: #23A55A; color: #fff; padding: 7px 14px; font-size: 0.86rem; pointer-events: none;"> Regeln akzeptieren &amp; verifizieren</button>
+ <button type="button" class="btn" id="previewVerifyBtn" style="background: #23A55A; color: #fff; padding: 7px 14px; font-size: 0.86rem; pointer-events: none;">Regeln akzeptieren &amp; verifizieren</button>
+ </div>
+ </div>
  </div>
  </div>
  </div>
@@ -7470,20 +7617,41 @@
       closeInstallAppModal();
     });
 
+    const SEC_ACCORDION_TAB_MAP = {
+      auditlog: 'auditlog',
+      automod: 'automod',
+      honeypot: 'honeypot_warn',
+      warnings: 'honeypot_warn'
+    };
+
     function switchTab(tabId) {
+      if (SEC_ACCORDION_TAB_MAP[tabId]) {
+        openSecurityAccordionSection(SEC_ACCORDION_TAB_MAP[tabId], tabId === 'warnings' ? 'warnings' : null);
+        return;
+      }
+      if (tabId !== 'security' && typeof parkAllSecurityPanels === 'function') {
+        parkAllSecurityPanels();
+      }
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
       document.querySelectorAll('.nav-item, .social-nav-item, .twitch-tree-item').forEach(i => i.classList.remove('active'));
-      
+
       const targetPane = document.getElementById(`tab-${tabId}`);
       const targetBtn = document.getElementById(`btn-tab-${tabId}`);
 
       if (targetPane) targetPane.style.display = 'block';
       if (targetBtn) targetBtn.classList.add('active');
+      if (tabId === 'security' && typeof activeSecAuditId === 'string' && activeSecAuditId && typeof toggleSecAuditAccordion === 'function') {
+        const existingItem = document.querySelector(`#secAuditChecksList .sec-acc-item[data-sec-check="${activeSecAuditId}"]`);
+        if (existingItem && !existingItem.classList.contains('is-open')) {
+          toggleSecAuditAccordion(activeSecAuditId, true);
+        }
+      }
       closeMobileSidebar();
     }
 
     function openSocialTab(platform) {
       if (!SOCIAL_PLATFORMS[platform]) return;
+      if (typeof parkAllSecurityPanels === 'function') parkAllSecurityPanels();
       activeSocialPlatform = platform;
       const meta = SOCIAL_PLATFORMS[platform];
 
@@ -8662,13 +8830,23 @@
       }
 
       setDot('dot-invites', Boolean(document.getElementById('invitesEnabled')?.checked));
-      setDot('dot-warnings', Boolean(document.getElementById('warningsLogChannelSelect')?.value || (document.getElementById('warningsAutoAction')?.value && document.getElementById('warningsAutoAction')?.value !== 'none')));
+      const warningsActive = Boolean(document.getElementById('warningsLogChannelSelect')?.value || (document.getElementById('warningsAutoAction')?.value && document.getElementById('warningsAutoAction')?.value !== 'none'));
+      const honeypotActive = Boolean(document.getElementById('honeypotEnabled')?.checked);
+      const auditLogActive = Boolean(
+        (document.getElementById('auditLogEnabled')?.checked && document.getElementById('auditLogChannelSelect')?.value) ||
+        (document.getElementById('joinLeaveEnabled')?.checked && document.getElementById('joinLeaveChannelSelect')?.value)
+      );
+      setDot('dot-warnings', warningsActive);
       setDot('dot-security', Boolean(
         document.getElementById('secAntiRaidEnabled')?.checked
         || document.getElementById('secAltEnabled')?.checked
         || document.getElementById('secAntiScamEnabled')?.checked
         || document.getElementById('secAntiNukeEnabled')?.checked
         || document.getElementById('secVerifyEnabled')?.checked
+        || modActive
+        || honeypotActive
+        || warningsActive
+        || auditLogActive
       ));
       setDot('dot-suggestions', Boolean(document.getElementById('suggestionsEnabled')?.checked));
 
@@ -9155,12 +9333,13 @@
       }, 'invitesSaveStatus', '✅ Einladungs-Tracker gespeichert!');
     }
 
-    function saveWarningsSettings() {
-      saveSimpleModule('/api/warnings/save', {
+    async function saveWarningsSettings() {
+      await saveSimpleModule('/api/warnings/save', {
         log_channel_id: document.getElementById('warningsLogChannelSelect').value,
         auto_action: document.getElementById('warningsAutoAction').value,
         threshold: parseInt(document.getElementById('warningsThreshold').value, 10) || 3
       }, 'warningsSaveStatus', '✅ Warnsystem gespeichert!');
+      if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
     function saveSuggestionsSettings() {
@@ -10509,8 +10688,8 @@
       }
     }
 
-    function saveJoinLeaveSettings() {
-      saveSimpleModule('/api/join-leave/save', {
+    async function saveJoinLeaveSettings() {
+      await saveSimpleModule('/api/join-leave/save', {
         enabled: Boolean(document.getElementById('joinLeaveEnabled')?.checked),
         channel_id: document.getElementById('joinLeaveChannelSelect')?.value || '',
         style: document.getElementById('joinLeaveStyle')?.value || 'plain',
@@ -10520,6 +10699,7 @@
         log_leaves: Boolean(document.getElementById('joinLeaveLogLeaves')?.checked),
         ignore_bots: Boolean(document.getElementById('joinLeaveIgnoreBots')?.checked)
       }, 'joinLeaveSaveStatus', '✅ Join/Leave-Einstellungen gespeichert!');
+      if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
     async function sendJoinLeaveTest() {
@@ -10550,8 +10730,8 @@
 
     setTimeout(updateJoinLeavePreview, 0);
 
-    function saveAuditLogSettings() {
-      saveSimpleModule('/api/audit-log/save', {
+    async function saveAuditLogSettings() {
+      await saveSimpleModule('/api/audit-log/save', {
         enabled: Boolean(document.getElementById('auditLogEnabled')?.checked),
         channel_id: document.getElementById('auditLogChannelSelect')?.value || "",
         log_bans: Boolean(document.getElementById('auditLogBans')?.checked),
@@ -10564,6 +10744,7 @@
         log_dashboard_changes: Boolean(document.getElementById('auditLogDashboardChanges')?.checked),
         ignore_bots: Boolean(document.getElementById('auditLogIgnoreBots')?.checked)
       }, 'auditLogSaveStatus', '✅ Server-Log-Einstellungen gespeichert!');
+      if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
     function updateVerifyPreview() {
@@ -10609,7 +10790,25 @@
     }
 
     async function saveSecuritySettings() {
-      await saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', '✅ Server-Sicherheit gespeichert!');
+      document.querySelectorAll('.sec-inline-save-status').forEach(el => {
+        el.textContent = "Speichere...";
+        el.style.color = "var(--text-muted)";
+      });
+      await saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', 'Server-Sicherheit gespeichert');
+      const mainSt = document.getElementById('securitySaveStatus');
+      const txt = mainSt ? mainSt.textContent : "";
+      const col = mainSt ? mainSt.style.color : "";
+      document.querySelectorAll('.sec-inline-save-status').forEach(el => {
+        el.textContent = txt;
+        el.style.color = col;
+      });
+      if (txt) {
+        setTimeout(() => {
+          document.querySelectorAll('.sec-inline-save-status').forEach(el => {
+            if (el.textContent === txt) el.textContent = "";
+          });
+        }, 4200);
+      }
       loadGuildSecurityAudit();
     }
 
@@ -10673,7 +10872,7 @@
         const headerMatch = headerTxt.includes(q);
         let anyVisible = false;
         items.forEach(item => {
-          const itemTxt = (item.textContent || "").toLowerCase();
+          const itemTxt = ((item.textContent || "") + " " + (item.dataset.searchKeywords || "")).toLowerCase();
           const show = headerMatch || itemTxt.includes(q);
           item.style.display = show ? '' : 'none';
           if (show) anyVisible = true;
@@ -10700,6 +10899,120 @@
       }
     });
 
+    let activeSecAuditId = null;
+    const SEC_PANEL_MAP = {
+      antinuke: ['secPanel-antinuke'],
+      antiraid: ['secPanel-antiraid'],
+      antiscam: ['secPanel-antiscam'],
+      alt: ['secPanel-alt'],
+      verify: ['secPanel-verify'],
+      auditlog: ['tab-auditlog'],
+      automod: ['tab-automod'],
+      honeypot_warn: ['tab-honeypot', 'tab-warnings']
+    };
+
+    function parkAllSecurityPanels() {
+      const parking = document.getElementById('secAccordionParking');
+      if (!parking) return;
+      document.querySelectorAll('#secAuditChecksList .sec-acc-item.is-open').forEach(item => {
+        item.classList.remove('is-open');
+        const hdr = item.querySelector('.sec-acc-header');
+        if (hdr) hdr.setAttribute('aria-expanded', 'false');
+      });
+      Object.values(SEC_PANEL_MAP).forEach(ids => {
+        ids.forEach(pid => {
+          const el = document.getElementById(pid);
+          if (!el) return;
+          el.classList.remove('sec-mounted-pane');
+          if (el.classList.contains('tab-pane')) {
+            el.style.display = 'none';
+          }
+          if (el.parentElement !== parking) {
+            parking.appendChild(el);
+          }
+        });
+      });
+    }
+
+    function mountSecurityCheckPanel(checkId, bodyEl) {
+      const panelIds = SEC_PANEL_MAP[checkId];
+      if (!panelIds || !bodyEl) return;
+      parkAllSecurityPanels();
+      bodyEl.innerHTML = "";
+      panelIds.forEach((pid, idx) => {
+        const el = document.getElementById(pid);
+        if (!el) return;
+        if (idx > 0) {
+          const div = document.createElement('div');
+          div.className = 'sec-acc-divider';
+          bodyEl.appendChild(div);
+        }
+        el.style.display = 'block';
+        el.classList.add('sec-mounted-pane');
+        bodyEl.appendChild(el);
+      });
+      if (checkId === 'honeypot_warn' && typeof loadGuildWarnings === 'function') {
+        loadGuildWarnings();
+      } else if (checkId === 'auditlog' && typeof updateJoinLeavePreview === 'function') {
+        updateJoinLeavePreview();
+      } else if (checkId === 'verify' && typeof updateVerifyPreview === 'function') {
+        updateVerifyPreview();
+      }
+    }
+
+    function toggleSecAuditAccordion(checkId, forceOpen = false) {
+      if (!SEC_PANEL_MAP[checkId]) return;
+      const list = document.getElementById('secAuditChecksList');
+      if (!list) return;
+
+      if (!forceOpen && activeSecAuditId === checkId) {
+        parkAllSecurityPanels();
+        activeSecAuditId = null;
+        list.querySelectorAll('.sec-acc-item').forEach(item => {
+          item.classList.remove('is-open');
+          const hdr = item.querySelector('.sec-acc-header');
+          if (hdr) hdr.setAttribute('aria-expanded', 'false');
+        });
+        return;
+      }
+
+      parkAllSecurityPanels();
+      list.querySelectorAll('.sec-acc-item').forEach(item => {
+        item.classList.remove('is-open');
+        const hdr = item.querySelector('.sec-acc-header');
+        if (hdr) hdr.setAttribute('aria-expanded', 'false');
+      });
+
+      const targetItem = list.querySelector(`.sec-acc-item[data-sec-check="${checkId}"]`);
+      const bodyEl = targetItem ? targetItem.querySelector('.sec-acc-body') : null;
+      if (!targetItem || !bodyEl) {
+        activeSecAuditId = null;
+        return;
+      }
+
+      activeSecAuditId = checkId;
+      mountSecurityCheckPanel(checkId, bodyEl);
+      targetItem.classList.add('is-open');
+      const hdr = targetItem.querySelector('.sec-acc-header');
+      if (hdr) hdr.setAttribute('aria-expanded', 'true');
+    }
+
+    async function openSecurityAccordionSection(checkId, focusSubId = null) {
+      activeSecAuditId = checkId;
+      switchTab('security');
+      await loadGuildSecurityAudit();
+      const targetItem = document.querySelector(`#secAuditChecksList .sec-acc-item[data-sec-check="${checkId}"]`);
+      if (targetItem) {
+        targetItem.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (focusSubId === 'warnings') {
+        const wEl = document.getElementById('tab-warnings');
+        if (wEl) {
+          setTimeout(() => wEl.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+        }
+      }
+    }
+
     async function loadGuildSecurityAudit() {
       const guildId = document.getElementById('serverSelect')?.value;
       const badge = document.getElementById('secAuditScoreBadge');
@@ -10707,6 +11020,7 @@
       const list = document.getElementById('secAuditChecksList');
       const ovScore = document.getElementById('ovKpiSecurityScore');
       const ovGrade = document.getElementById('ovKpiSecurityGrade');
+      parkAllSecurityPanels();
       if (!guildId) {
         if (badge) { badge.textContent = "Kein Server"; badge.className = "status-badge disconnected"; }
         if (fill) { fill.style.width = "0%"; }
@@ -10750,38 +11064,89 @@
         }
 
         if (list) {
+          parkAllSecurityPanels();
           list.innerHTML = "";
           (data.checks || []).forEach(c => {
-            const row = document.createElement('div');
-            row.className = 'sec-check-row';
-            row.onclick = () => { if (c.tab) switchTab(c.tab); };
-            const icon = c.status === 'ok' ? '✅' : (c.status === 'fail' ? '❌' : '⚠️');
+            const isConfigurable = Boolean(SEC_PANEL_MAP[c.id]);
+            const item = document.createElement('div');
+            item.className = 'sec-acc-item' + (isConfigurable ? ' is-expandable' : '');
+            item.dataset.secCheck = c.id || "";
+
+            const header = document.createElement('button');
+            header.type = 'button';
+            header.className = 'sec-acc-header';
+            header.setAttribute('aria-expanded', 'false');
+            if (isConfigurable) {
+              header.onclick = () => toggleSecAuditAccordion(c.id);
+            }
+
+            const statusCls = c.status === 'ok' ? 'is-ok' : (c.status === 'fail' ? 'is-fail' : 'is-warn');
+            const faIcon = c.status === 'ok' ? 'fa-circle-check' : (c.status === 'fail' ? 'fa-circle-xmark' : 'fa-triangle-exclamation');
             const ptsColor = c.status === 'ok' ? '#4ade80' : (c.status === 'fail' ? '#f87171' : '#fbbf24');
+
             const left = document.createElement('div');
+            left.className = 'sec-acc-left';
+
+            const iconEl = document.createElement('i');
+            iconEl.className = `fa-solid ${faIcon} sec-acc-status-icon ${statusCls}`;
+            iconEl.setAttribute('aria-hidden', 'true');
+
+            const textWrap = document.createElement('div');
+            textWrap.style.minWidth = '0';
             const titleEl = document.createElement('div');
-            titleEl.style.fontWeight = '600';
-            titleEl.textContent = `${icon} ${c.label}`;
+            titleEl.className = 'sec-acc-title';
+            titleEl.textContent = c.label || "";
             const tipEl = document.createElement('div');
-            tipEl.style.fontSize = '0.78rem';
-            tipEl.style.color = 'var(--text-muted)';
+            tipEl.className = 'sec-acc-tip';
             tipEl.textContent = c.tip || "";
-            left.appendChild(titleEl);
-            left.appendChild(tipEl);
+            textWrap.appendChild(titleEl);
+            textWrap.appendChild(tipEl);
 
-            const right = document.createElement('span');
-            right.style.fontWeight = '700';
-            right.style.whiteSpace = 'nowrap';
-            right.style.color = ptsColor;
-            right.textContent = `${c.points}/${c.max_points}`;
+            left.appendChild(iconEl);
+            left.appendChild(textWrap);
 
-            row.appendChild(left);
-            row.appendChild(right);
-            list.appendChild(row);
+            const right = document.createElement('div');
+            right.className = 'sec-acc-right';
+
+            const ptsEl = document.createElement('span');
+            ptsEl.className = 'sec-acc-pts';
+            ptsEl.style.color = ptsColor;
+            ptsEl.textContent = `${c.points}/${c.max_points}`;
+            right.appendChild(ptsEl);
+
+            if (isConfigurable) {
+              const chev = document.createElement('span');
+              chev.className = 'sec-acc-chevron';
+              chev.innerHTML = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+              right.appendChild(chev);
+            } else {
+              const autoPill = document.createElement('span');
+              autoPill.className = 'sec-acc-auto-pill';
+              autoPill.textContent = 'Automatisch';
+              right.appendChild(autoPill);
+            }
+
+            header.appendChild(left);
+            header.appendChild(right);
+            item.appendChild(header);
+
+            if (isConfigurable) {
+              const body = document.createElement('div');
+              body.className = 'sec-acc-body';
+              item.appendChild(body);
+            }
+
+            list.appendChild(item);
           });
+
+          if (activeSecAuditId && SEC_PANEL_MAP[activeSecAuditId]) {
+            toggleSecAuditAccordion(activeSecAuditId, true);
+          }
         }
       } catch (e) {
+        parkAllSecurityPanels();
         if (badge) { badge.textContent = "Fehler"; badge.className = "status-badge disconnected"; }
-        if (list) list.textContent = `⚠️ ${e.message}`;
+        if (list) list.textContent = `${e.message}`;
       }
     }
 
@@ -11665,13 +12030,14 @@
       }, 'starboardSaveStatus', '✅ Starboard gespeichert!');
     }
 
-    function saveHoneypotSettings() {
-      saveSimpleModule('/api/honeypot/save', {
+    async function saveHoneypotSettings() {
+      await saveSimpleModule('/api/honeypot/save', {
         enabled: document.getElementById('honeypotEnabled').checked,
         channel_id: document.getElementById('honeypotChannelSelect').value,
         action: document.getElementById('honeypotActionSelect').value,
         log_channel_id: document.getElementById('honeypotLogChannelSelect').value
       }, 'honeypotSaveStatus', '✅ Honeypot-Schutz gespeichert!');
+      if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
     function saveMemberOfWeekSettings() {
@@ -15463,6 +15829,7 @@
 
         if (resp.ok) {
           updateAllSidebarDots();
+          if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
           statusSpan.innerText = "✅ Moderator-Einstellungen gespeichert!";
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);

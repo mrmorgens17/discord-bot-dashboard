@@ -44,7 +44,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.42.0"
+BOT_VERSION = "2.43.0"
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_STARTED_AT = time.time()
 BOT_BOOT_ID = str(int(BOT_STARTED_AT))
@@ -11175,7 +11175,7 @@ async def handle_guild_security_audit(request):
         "ok" if sec.get("antinuke_enabled") else "fail",
         15 if sec.get("antinuke_enabled") else 0,
         15,
-        "Schützt vor gehackten Admin-Accounts & Massen-Löschungen." if sec.get("antinuke_enabled") else "Aktiviere Anti-Nuke unter Server-Sicherheit für maximale Notfall-Absicherung.",
+        "Schützt vor gehackten Admin-Accounts & Massen-Löschungen." if sec.get("antinuke_enabled") else "Klicke hier, um Anti-Nuke und Notfall-Lockdown einzurichten.",
         "security",
     )
     add_check(
@@ -11232,7 +11232,7 @@ async def handle_guild_security_audit(request):
         "ok" if automod_ok else "warn",
         8 if automod_ok else 0,
         8,
-        "Chat-Filter ist aktiv." if automod_ok else "Füge unter Moderator Wort-, Link- oder Caps-Regeln hinzu.",
+        "Chat-Filter ist aktiv." if automod_ok else "Klicke hier, um Wort-, Link- oder Caps-Regeln einzurichten.",
         "automod",
     )
     extra_mod_ok = bool(hp_cfg.get("enabled") or warn_cfg.get("log_channel_id") or (warn_cfg.get("auto_action") not in (None, "", "none")))
