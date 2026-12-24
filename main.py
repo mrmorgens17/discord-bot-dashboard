@@ -45,7 +45,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.46.1"
+BOT_VERSION = "2.46.2"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -9683,6 +9683,7 @@ async def handle_pwa_static(request):
     mime_map = {
         "manifest.json": "application/manifest+json",
         "sw.js": "application/javascript",
+        "icon.svg": "image/svg+xml",
         "icon-192.png": "image/png",
         "icon-512.png": "image/png",
         "terms.html": "text/html",
@@ -17679,6 +17680,7 @@ async def start_api_server():
     app.router.add_route("GET", "/index.html", handle_dashboard_redirect)
     app.router.add_route("GET", "/manifest.json", handle_pwa_static)
     app.router.add_route("GET", "/sw.js", handle_pwa_static)
+    app.router.add_route("GET", "/icon.svg", handle_pwa_static)
     app.router.add_route("GET", "/icon-192.png", handle_pwa_static)
     app.router.add_route("GET", "/icon-512.png", handle_pwa_static)
     app.router.add_route("GET", "/terms.html", handle_pwa_static)

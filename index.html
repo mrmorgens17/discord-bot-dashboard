@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.46.1">
+  <meta name="dashboard-version" content="2.46.2">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -266,51 +266,6 @@
       font-size: 9px;
       color: rgba(255, 255, 255, 0.55);
       letter-spacing: 0.08em;
-    }
-    .ember-chart-card {
-      background: var(--card-surface);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 24px;
-      margin-bottom: 24px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-    .ember-chart-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-    .ember-chart-svg-wrap {
-      width: 100%;
-      overflow: hidden;
-    }
-    .ember-chart-svg {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-    .ember-legend {
-      display: flex;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-    .ember-legend span {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .ember-legend i {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      display: inline-block;
     }
     .profile-chip-inline {
       display: inline-flex;
@@ -2032,7 +1987,7 @@
  Bot einladen
  </a>
  <button type="button" class="btn btn-primary" onclick="connectDiscord()">
- <i class="fa-brands fa-discord"></i>Mit Discord anmelden
+ <i class="fa-brands fa-discord"></i> Mit Discord anmelden
  </button>
  </div>
  </header>
@@ -2047,16 +2002,16 @@
  <p>Verwalte deinen Discord-Server, steuere deinen Twitch-Chatbot und betreibe eigene OBS-Overlays zentral über eine Oberfläche. Jedes Modul lässt sich pro Server einzeln aktivieren.</p>
  <div class="lp-hero-actions">
  <button type="button" class="btn btn-primary" style="padding: 11px 20px; font-size: 0.92rem;" onclick="connectDiscord()">
- <i class="fa-brands fa-discord"></i>Mit Discord anmelden
+ <i class="fa-brands fa-discord"></i> Mit Discord anmelden
  </button>
  <a class="btn btn-subtle" style="padding: 11px 18px; font-size: 0.92rem;" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">
- <i class="fa-solid fa-plus"></i>Bot für Server einladen
+ <i class="fa-solid fa-plus"></i> Bot für Server einladen
  </a>
  </div>
  <div class="lp-hero-meta">
- <span><i class="fa-solid fa-check"></i>Keine Paywall</span>
- <span><i class="fa-solid fa-lock"></i>HTTPS via Cloudflare</span>
- <span><i class="fa-solid fa-sliders"></i>Über 30 Module</span>
+ <span><i class="fa-solid fa-check"></i> Keine Paywall</span>
+ <span><i class="fa-solid fa-lock"></i> HTTPS via Cloudflare</span>
+ <span><i class="fa-solid fa-sliders"></i> Über 30 Module</span>
  </div>
  </div>
  <div>
@@ -2090,13 +2045,13 @@
  <div class="lp-strip">
  <span style="font-size:0.85rem;color:#70788a;" id="lpStripMeta">Unterstützte Plattformen &amp; Integrationen</span>
  <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:0.84rem;color:#a1a8b8;">
- <span><i class="fa-brands fa-discord"></i>Discord</span>
- <span><i class="fa-brands fa-twitch"></i>Twitch</span>
- <span><i class="fa-solid fa-k"></i>Kick</span>
- <span><i class="fa-brands fa-youtube"></i>YouTube</span>
- <span><i class="fa-brands fa-tiktok"></i>TikTok</span>
- <span><i class="fa-solid fa-tv"></i>OBS Studio</span>
- <span><i class="fa-brands fa-steam"></i>Steam</span>
+ <span><i class="fa-brands fa-discord"></i> Discord</span>
+ <span><i class="fa-brands fa-twitch"></i> Twitch</span>
+ <span><i class="fa-solid fa-k"></i> Kick</span>
+ <span><i class="fa-brands fa-youtube"></i> YouTube</span>
+ <span><i class="fa-brands fa-tiktok"></i> TikTok</span>
+ <span><i class="fa-solid fa-tv"></i> OBS Studio</span>
+ <span><i class="fa-brands fa-steam"></i> Steam</span>
  </div>
  </div>
 
@@ -2149,12 +2104,12 @@
  <!-- LP: FUNKTIONEN -->
  <div id="lp-page-funktionen" class="lp-page">
  <div class="lp-sub-head">
- <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i>Startseite</button>
+ <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
  <h1>Funktionen im Überblick</h1>
  <p>Klicke auf eine Kachel für Details, Befehle und Hinweise. Alle Module sind pro Server einzeln ein- und ausschaltbar.</p>
  </div>
  <section class="lp-section">
- <div class="lp-cat"><i class="fa-solid fa-users"></i>Community, Rollen &amp; Verwaltung</div>
+ <div class="lp-cat"><i class="fa-solid fa-users"></i> Community, Rollen &amp; Verwaltung</div>
  <div class="lp-grid">
  <div class="lp-card" onclick="openLpDetail('tickets')"><div class="lp-ico"><i class="fa-solid fa-ticket"></i></div><h3>Ticketsystem &amp; HTML-Transkripte</h3><p>Bis zu 10 Kategorie-Buttons mit eigenen Team-Rollen je Button, Branding (Logo &amp; Banner) und HTML-Transkripten.</p><span class="lp-more">Details anzeigen</span></div>
  <div class="lp-card" onclick="openLpDetail('roles')"><div class="lp-ico"><i class="fa-solid fa-sliders"></i></div><h3>Button- &amp; Dropdown-Rollen</h3><p>Moderne Self-Roles per Discord-Buttons oder Auswahlmenü — ganz ohne Nachrichten-ID kopieren.</p><span class="lp-more">Details anzeigen</span></div>
@@ -2172,7 +2127,7 @@
  <!-- LP: OBS & TWITCH -->
  <div id="lp-page-obs-twitch" class="lp-page">
  <div class="lp-sub-head">
- <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i>Startseite</button>
+ <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
  <h1>OBS Overlays &amp; Twitch-Chatbot</h1>
  <p>Direkt als OBS Browser-Quelle einbinden — ohne Wasserzeichen, ohne Drittanbieter-Konto und mit Echtzeit-WebSockets.</p>
  </div>
@@ -2188,7 +2143,7 @@
  <!-- LP: SICHERHEIT -->
  <div id="lp-page-sicherheit" class="lp-page">
  <div class="lp-sub-head">
- <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i>Startseite</button>
+ <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
  <h1>Sicherheit &amp; Datenschutz</h1>
  <p>Mehrstufiger Schutz für Discord-Server und Web-Infrastruktur — transparent, überprüfbar und ohne unnötige Rechte.</p>
  </div>
@@ -2204,14 +2159,14 @@
  <!-- LP: SUPPORT -->
  <div id="lp-page-support" class="lp-page">
  <div class="lp-sub-head">
- <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i>Startseite</button>
+ <button type="button" class="btn btn-subtle" style="align-self:flex-start;padding:5px 11px;font-size:0.82rem;" onclick="openPublicLandingPage('home')"><i class="fa-solid fa-arrow-left"></i> Startseite</button>
  <h1>Support &amp; Hilfe</h1>
  <p>Hilfe bei der Einrichtung über unseren Support-Discord oder direkt in Discord über den Befehl <code>/ask</code>.</p>
  </div>
  <section class="lp-section">
  <div class="lp-grid">
  <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-brands fa-discord"></i></div><h3>Support-Server</h3><p>Ticket eröffnen, Fehler melden oder neue Funktionen vorschlagen.</p><div style="margin-top:16px;"><a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">Discord beitreten</a></div></div>
- <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-solid fa-sliders"></i></div><h3>Direkt loslegen</h3><p>Mit Discord anmelden, Server auswählen und gewünschte Module aktivieren.</p><div style="margin-top:16px;"><button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i>Mit Discord anmelden</button></div></div>
+ <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-solid fa-sliders"></i></div><h3>Direkt loslegen</h3><p>Mit Discord anmelden, Server auswählen und gewünschte Module aktivieren.</p><div style="margin-top:16px;"><button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button></div></div>
  <div class="lp-card" style="cursor:default;"><div class="lp-ico"><i class="fa-solid fa-scale-balanced"></i></div><h3>Rechtliches</h3><p>Transparente Informationen zu Datenschutz und Nutzungsbedingungen.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;"><a class="btn btn-subtle" href="./terms.html">Nutzungsbedingungen</a><a class="btn btn-subtle" href="./privacy.html">Datenschutz</a></div></div>
  </div>
  </section>
@@ -2225,7 +2180,7 @@
  </div>
  <div style="display:flex;gap:10px;flex-wrap:wrap;">
  <a class="btn btn-subtle" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
- <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i>Mit Discord anmelden</button>
+ <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button>
  </div>
  </section>
  </div>
@@ -2249,7 +2204,7 @@
  <p id="lpDetailLead" style="color:#a1a8b8;font-size:0.9rem;margin-bottom:16px;line-height:1.6;"></p>
  <ul id="lpDetailList" style="list-style:none;display:flex;flex-direction:column;gap:8px;margin-bottom:18px;"></ul>
  <div style="display:flex;gap:10px;flex-wrap:wrap;">
- <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i>Mit Discord anmelden</button>
+ <button type="button" class="btn btn-primary" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Mit Discord anmelden</button>
  <button type="button" class="btn btn-subtle" onclick="closeLpDetail()">Schließen</button>
  </div>
  </div>
@@ -2261,7 +2216,7 @@
  <!-- Sidebar -->
  <aside class="sidebar" id="mainSidebar">
  <div class="sidebar-header">
- <i class="fa-solid fa-circle-question"></i>Bot Dashboard
+ <img src="./icon-192.png" alt="Morgens Bot" style="width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);"> Bot Dashboard
  </div>
  <div class="sidebar-search-wrap">
  <i class="fa-solid fa-magnifying-glass sidebar-search-icon"></i>
@@ -2618,11 +2573,11 @@
  </button>
  <button class="btn btn-subtle" onclick="exportConfig()"><i class="fa-solid fa-download"></i><span data-i18n="top_backup">Server-Backup</span></button>
  <label class="btn btn-subtle" style="margin: 0; text-transform: none; letter-spacing: 0; cursor: pointer;" title="Gesichertes Server-Backup wiederherstellen oder auf einen zweiten Server übertragen">
- <i class="fa-solid fa-file-import"></i>Backup importieren
+ <i class="fa-solid fa-file-import"></i> Backup importieren
  <input type="file" accept=".json,application/json" style="display: none;" onchange="importServerBackupFile(this)">
  </label>
  <button id="topbarLogoutBtn" class="btn btn-danger" style="display: none; padding: 8px 12px; font-size: 0.84rem;" onclick="logoutDiscord()" title="Abmelden und Sitzung leeren">
- <i class="fa-solid fa-right-from-bracket"></i>Abmelden
+ <i class="fa-solid fa-right-from-bracket"></i> Abmelden
  </button>
  </div>
  </header>
@@ -2634,7 +2589,7 @@
  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
  <div>
  <div style="font-weight: 500; color: var(--warning); margin-bottom: 4px;">
- <i class="fa-solid fa-triangle-exclamation"></i>Der Bot ist noch nicht auf diesem Server
+ <i class="fa-solid fa-triangle-exclamation"></i> Der Bot ist noch nicht auf diesem Server
  </div>
  <div style="font-size: 0.9rem; color: var(--text-muted);">
  Lade den Bot zuerst auf deinen ausgewählten Server ein und klicke danach auf „Erneut prüfen“.
@@ -2642,10 +2597,10 @@
  </div>
  <div style="display: flex; gap: 10px; align-items: center;">
  <a id="bannerInviteBotBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
- <i class="fa-solid fa-plus"></i>Bot auf diesen Server einladen
+ <i class="fa-solid fa-plus"></i> Bot auf diesen Server einladen
  </a>
  <button class="btn btn-discord" onclick="onServerChange()">
- <i class="fa-solid fa-rotate"></i>Erneut prüfen
+ <i class="fa-solid fa-rotate"></i> Erneut prüfen
  </button>
  </div>
  </div>
@@ -2670,7 +2625,7 @@
          <span class="status-badge disconnected" id="discordStatusBadge" style="font-size:11px;padding:1px 6px;">Offline</span>
        </div>
        <div id="discordActionContainer">
-         <button class="btn btn-discord" style="height:30px;padding:0 12px;font-size:12px;" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i>Verbinden</button>
+         <button class="btn btn-discord" style="height:30px;padding:0 12px;font-size:12px;" onclick="connectDiscord()"><i class="fa-brands fa-discord"></i> Verbinden</button>
        </div>
      </div>
    </div>
@@ -2678,7 +2633,7 @@
    <div class="stage-title-row">
      <h1 class="stage-title-main" id="dashEditorialTitle">Übersicht <span class="muted-part" id="dashEditorialPeriod">2026</span></h1>
      <a id="heroInviteBotBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="height:34px;padding:0 14px;font-size:13px;">
-       <i class="fa-solid fa-plus"></i>Bot einladen
+       <i class="fa-solid fa-plus"></i> Bot einladen
      </a>
    </div>
 
@@ -2702,28 +2657,6 @@
        <div class="overview-kpi-label">Sicherheits-Score</div>
        <div class="overview-kpi-value" id="hubKpiSecScore">—</div>
        <div class="kpi-meta-mono"><span class="pos">Live-Check</span><span>Details öffnen →</span></div>
-     </div>
-   </div>
-
-   <!-- HERO ACTIVITY MULTI-CURVE CHART (EMBER STYLE WITH MIRRORED REFLECTION) -->
-   <div class="ember-chart-card">
-     <div class="ember-chart-head">
-       <div>
-         <div class="overview-kpi-label" style="margin-bottom:4px;">Server-Aktivität (14 Tage)</div>
-         <div class="overview-kpi-value" id="hubChartTotalMsgs" style="font-size:32px;">—</div>
-         <div class="kpi-meta-mono" id="hubChartTrend"><span class="pos">Live</span><span>Nachrichten, Beitritte &amp; Aktivitätsverlauf</span></div>
-       </div>
-       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-         <button type="button" class="btn btn-subtle" style="height:32px;padding:0 12px;font-size:12px;" onclick="switchTab('analytics'); loadGuildAnalytics();">Statistiken öffnen</button>
-       </div>
-     </div>
-     <div class="ember-chart-svg-wrap" id="hubActivitySvgWrap"></div>
-     <div class="ember-legend">
-       <span><i style="background:#facc15;"></i>Nachrichten</span>
-       <span><i style="background:#4cc38a;"></i>Aktivitätstrend</span>
-       <span><i style="background:#38bdf8;"></i>Beitritte</span>
-       <span><i style="background:#f472b6;"></i>Module</span>
-       <span><i style="background:#a78bfa;"></i>Schutzlevel</span>
      </div>
    </div>
 
@@ -2759,7 +2692,7 @@
 
  <details id="botOwnerAdvancedSettings" style="display: none; border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; background: #12141c;">
  <summary style="cursor: pointer; font-weight: 600; color: var(--text-muted); user-select: none;">
- <i class="fa-solid fa-gear"></i>Erweiterte Bot-Host-Einstellungen (für Bot-Betreiber)
+ <i class="fa-solid fa-gear"></i> Erweiterte Bot-Host-Einstellungen (für Bot-Betreiber)
  </summary>
  <div style="margin-top: 16px;">
  <div class="form-group">
@@ -2788,7 +2721,7 @@
  Speichern
  </button>
  </div>
- <small style="color: var(--text-muted);">Kostenlos auf <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a>– OAuth-Weiterleitungs-URL: <code>https://bot.mrmorgens.de/</code>(optionaler Fallback: <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)</small>
+ <small style="color: var(--text-muted);">Kostenlos auf <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a> – OAuth-Weiterleitungs-URL: <code>https://bot.mrmorgens.de/</code> (optionaler Fallback: <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)</small>
  <span id="botOwnerTwitchCidStatus" style="font-size: 0.85rem;"></span>
  </div>
 
@@ -2796,11 +2729,11 @@
  <label>Bot &amp; Dashboard direkt von GitHub aktualisieren</label>
  <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
- <i class="fa-solid fa-cloud-arrow-down"></i>Jetzt auf GitHub nach Update suchen
+ <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.46.1</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.46.2</span>
  </div>
- <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code>– lädt neue <code>main.py</code>&amp; <code>index.html</code>von GitHub und lädt das Dashboard danach automatisch neu.</small>
+ <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
 
  <div class="form-group" style="margin-top: 14px; margin-bottom: 0; padding-top: 14px; border-top: 1px solid var(--border-color);">
@@ -2812,7 +2745,7 @@
  <input type="password" id="botOwnerGeminiKeyInput" placeholder="Optional: AIza... (leer + Speichern = nur Standard-Assistent)" style="flex: 1; min-width: 220px;">
  <button type="button" class="btn btn-primary" onclick="saveBotGeminiKey()">API-Key speichern</button>
  </div>
- <small style="color: var(--text-muted);">Der Hilfe-Assistent (<code>/ask</code>&amp; Dashboard-Chat) funktioniert bereits <strong>100 % kostenlos ohne Key</strong>! Mit einem kostenlosen Key von <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color: #93c5fd;">aistudio.google.com/apikey</a>antwortet zusätzlich Google Gemini KI noch freier.</small>
+ <small style="color: var(--text-muted);">Der Hilfe-Assistent (<code>/ask</code> &amp; Dashboard-Chat) funktioniert bereits <strong>100 % kostenlos ohne Key</strong>! Mit einem kostenlosen Key von <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color: #93c5fd;">aistudio.google.com/apikey</a> antwortet zusätzlich Google Gemini KI noch freier.</small>
  <span id="botOwnerGeminiStatus" style="font-size: 0.85rem;"></span>
  </div>
  </div>
@@ -2825,7 +2758,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-paper-plane" style="color: var(--primary);"></i>Nachricht über Bot senden</span>
+ <span><i class="fa-solid fa-paper-plane" style="color: var(--primary);"></i> Nachricht über Bot senden</span>
  </div>
 
  <div class="form-group">
@@ -2849,7 +2782,7 @@
  <label>Embed-Rahmenfarbe (linke Leiste)</label>
  <input type="color" id="msgColor" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updateMessagePreview()">
  <small style="color: var(--text-muted);">
- ℹ <strong>Hinweis zum Hintergrund:</strong>Discord legt die Karten-Hintergrundfarbe fest (je nach Dark/Light-Theme) – Bots können die linke Farbleiste, Logos &amp; einen großen Banner setzen. Tipp: Nutze den Banner unten für eigene Hintergrund-Grafiken
+ <strong>Hinweis zum Hintergrund:</strong> Discord legt die Karten-Hintergrundfarbe fest (je nach Dark/Light-Theme) – Bots können die linke Farbleiste, Logos &amp; einen großen Banner setzen. Tipp: Nutze den Banner unten für eigene Hintergrund-Grafiken
  </small>
  </div>
 
@@ -2878,7 +2811,7 @@
  <div style="display: flex; gap: 6px;">
  <input type="text" id="msgThumbnailUrl" placeholder="Logo-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateMessagePreview()">
  <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Logo vom PC hochladen">
- <i class="fa-solid fa-upload"></i>Hochladen
+ <i class="fa-solid fa-upload"></i> Hochladen
  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'msgThumbnailUrl', 'msgMediaUploadStatus', updateMessagePreview)">
  </label>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('msgThumbnailUrl', 'msgMediaUploadStatus', updateMessagePreview)">
@@ -2892,7 +2825,7 @@
  <div style="display: flex; gap: 6px;">
  <input type="text" id="msgBannerUrl" placeholder="Banner-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateMessagePreview()">
  <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Banner vom PC hochladen">
- <i class="fa-solid fa-upload"></i>Hochladen
+ <i class="fa-solid fa-upload"></i> Hochladen
  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'msgBannerUrl', 'msgMediaUploadStatus', updateMessagePreview)">
  </label>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('msgBannerUrl', 'msgMediaUploadStatus', updateMessagePreview)">
@@ -2910,18 +2843,18 @@
  </div>
 
  <button class="btn btn-primary" style="width: 100%; margin-top: 10px;" onclick="sendMessageViaBot()">
- <i class="fa-solid fa-paper-plane"></i>Jetzt in Discord abschicken
+ <i class="fa-solid fa-paper-plane"></i> Jetzt in Discord abschicken
  </button>
  </div>
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Live Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Live Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content" style="flex: 1; min-width: 0;">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -2956,7 +2889,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-square-poll-vertical" style="color: var(--primary);"></i>Umfrage erstellen</span>
+ <span><i class="fa-solid fa-square-poll-vertical" style="color: var(--primary);"></i> Umfrage erstellen</span>
  </div>
 
  <div class="form-group">
@@ -3001,18 +2934,18 @@
  </div>
 
  <button class="btn btn-primary" style="width: 100%; margin-top: 10px;" onclick="sendPollViaBot()">
- <i class="fa-solid fa-paper-plane"></i>Umfrage in Discord posten
+ <i class="fa-solid fa-paper-plane"></i> Umfrage in Discord posten
  </button>
  </div>
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Umfrage Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Umfrage Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -3036,7 +2969,7 @@
  <div id="tab-giveaways" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-gift" style="color: var(--primary);"></i>Gewinnspiel / Giveaway erstellen</span>
+ <span><i class="fa-solid fa-gift" style="color: var(--primary);"></i> Gewinnspiel / Giveaway erstellen</span>
  </div>
  
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 18px;">
@@ -3067,7 +3000,7 @@
  </div>
 
  <button class="btn btn-primary" onclick="startGiveawayViaBot()">
- <i class="fa-solid fa-gift"></i>Gewinnspiel jetzt in Discord starten
+ <i class="fa-solid fa-gift"></i> Gewinnspiel jetzt in Discord starten
  </button>
  </div>
  </div>
@@ -3077,11 +3010,11 @@
  <!-- MODERNE BUTTON- & DROPDOWN-ROLLEN (OHNE NACHRICHTEN-ID!) -->
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title">
- <span><i class="fa-solid fa-sliders" style="color: var(--primary);"></i>Button- &amp; Dropdown-Rollen (ohne Nachrichten-ID)</span>
+ <span><i class="fa-solid fa-sliders" style="color: var(--primary);"></i> Button- &amp; Dropdown-Rollen (ohne Nachrichten-ID)</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Empfohlen</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
- Erstelle ein fertiges Rollen-Panel mit <strong>echten Discord-Buttons</strong>oder einem <strong>Auswahlmenü (Dropdown)</strong>– ganz ohne Nachrichten-ID kopieren Ein Klick vergibt die Rolle, nochmal klicken entfernt sie wieder (100 % neustart-fest).
+ Erstelle ein fertiges Rollen-Panel mit <strong>echten Discord-Buttons</strong> oder einem <strong>Auswahlmenü (Dropdown)</strong> – ganz ohne Nachrichten-ID kopieren Ein Klick vergibt die Rolle, nochmal klicken entfernt sie wieder (100 % neustart-fest).
  </p>
 
  <div class="dashboard-grid" style="margin-bottom: 12px;">
@@ -3145,7 +3078,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
  <button type="button" class="btn btn-primary" onclick="postRolePanel()">
- <i class="fa-solid fa-paper-plane"></i>Rollen-Panel in Discord posten
+ <i class="fa-solid fa-paper-plane"></i> Rollen-Panel in Discord posten
  </button>
  <span id="rpPostStatus" style="font-size: 0.88rem;"></span>
  </div>
@@ -3153,7 +3086,7 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-icons" style="color: var(--primary);"></i>Klassische Emoji-Reaktionsrollen (per Nachrichten-ID)</span>
+ <span><i class="fa-solid fa-icons" style="color: var(--primary);"></i> Klassische Emoji-Reaktionsrollen (per Nachrichten-ID)</span>
  </div>
 
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 18px;">
@@ -3171,8 +3104,8 @@
  <select id="rrEmojiSelect" onchange="checkCustomEmoji(this)">
  <optgroup label="🎮 Gaming & Plattformen">
  <option value="🎮">🎮 Gaming / Zocken</option>
- <option value="🕹️">🕹️ Arcade / Retro</option>
- <option value="🏎️">🏎️ Sim-Racing</option>
+ <option value="🕹">🕹 Arcade / Retro</option>
+ <option value="🏎">🏎 Sim-Racing</option>
  <option value="🎯">🎯 Shooter / FPS</option>
  <option value="💻">💻 PC Spieler</option>
  </optgroup>
@@ -3185,7 +3118,7 @@
  <optgroup label="✨ Sonstiges">
  <option value="✅">✅ Verifiziert / Regeln akzeptiert</option>
  <option value="🎧">🎧 Voice / Talk</option>
- <option value="custom">✏️ Eigenes Emoji eingeben...</option>
+ <option value="custom">✏ Eigenes Emoji eingeben...</option>
  </optgroup>
  </select>
  <input type="text" id="rrCustomEmoji" placeholder="Eigenes Emoji hier..." style="display: none; margin-top: 8px;">
@@ -3202,7 +3135,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-top: 6px;">
  <button class="btn btn-primary" onclick="addReactionRole()">
- <i class="fa-solid fa-plus"></i>Zuordnung hinzufügen & speichern
+ <i class="fa-solid fa-plus"></i> Zuordnung hinzufügen & speichern
  </button>
  <span id="rrSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -3219,7 +3152,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-door-open" style="color: var(--primary);"></i>Willkommens-Nachricht</span>
+ <span><i class="fa-solid fa-door-open" style="color: var(--primary);"></i> Willkommens-Nachricht</span>
  </div>
 
  <div class="form-group">
@@ -3262,12 +3195,12 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Discord Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Discord Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -3288,7 +3221,7 @@
  <!-- ABSCHIEDSNACHRICHT -->
  <div class="card" style="margin-top: 24px;">
  <div class="card-title">
- <span><i class="fa-solid fa-door-closed" style="color: var(--danger);"></i>Abschieds-Nachricht (Auf Wiedersehen)</span>
+ <span><i class="fa-solid fa-door-closed" style="color: var(--danger);"></i> Abschieds-Nachricht (Auf Wiedersehen)</span>
  </div>
 
  <div class="toggle-row">
@@ -3335,7 +3268,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-ticket-simple" style="color: var(--primary);"></i>Ticketsystem Einstellungen</span>
+ <span><i class="fa-solid fa-ticket-simple" style="color: var(--primary);"></i> Ticketsystem Einstellungen</span>
  </div>
 
  <div class="form-group">
@@ -3359,7 +3292,7 @@
  <label>Panel-Farbe (linke Leiste)</label>
  <input type="color" id="ticketPanelColor" value="#5865F2" style="height: 44px; padding: 2px;" oninput="updateTicketPreview()">
  <small style="color: var(--text-muted);">
- ℹ Discord erlaubt bei Embeds technisch nur die linke Farbleiste sowie Bilder/Banner – die Karten-Hintergrundfarbe bestimmt Discord selbst.
+ Discord erlaubt bei Embeds technisch nur die linke Farbleiste sowie Bilder/Banner – die Karten-Hintergrundfarbe bestimmt Discord selbst.
  </small>
  </div>
 
@@ -3388,7 +3321,7 @@
  <div style="display: flex; gap: 6px;">
  <input type="text" id="ticketThumbnailUrl" placeholder="Logo-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateTicketPreview()">
  <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Logo vom PC hochladen">
- <i class="fa-solid fa-upload"></i>Hochladen
+ <i class="fa-solid fa-upload"></i> Hochladen
  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'ticketThumbnailUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
  </label>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('ticketThumbnailUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
@@ -3402,7 +3335,7 @@
  <div style="display: flex; gap: 6px;">
  <input type="text" id="ticketBannerUrl" placeholder="Banner-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateTicketPreview()">
  <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Banner vom PC hochladen">
- <i class="fa-solid fa-upload"></i>Hochladen
+ <i class="fa-solid fa-upload"></i> Hochladen
  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'ticketBannerUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
  </label>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('ticketBannerUrl', 'ticketMediaUploadStatus', updateTicketPreview)">
@@ -3459,7 +3392,7 @@
  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
  <input type="text" id="ticketBtnOpenMsgInput" placeholder="Optional: Eigener Begrüßungstext nur für diese Kategorie ({user})" style="flex: 1; min-width: 200px;">
  <button type="button" class="btn btn-primary" onclick="addCustomTicketButton()">
- <i class="fa-solid fa-plus"></i>Button hinzufügen
+ <i class="fa-solid fa-plus"></i> Button hinzufügen
  </button>
  </div>
 
@@ -3487,7 +3420,7 @@
  <option value="">Erst Server oben auswählen...</option>
  </select>
  <button type="button" class="btn btn-primary" onclick="addTicketSupportRole()">
- <i class="fa-solid fa-plus"></i>Rolle hinzufügen
+ <i class="fa-solid fa-plus"></i> Rolle hinzufügen
  </button>
  </div>
  <div id="ticketSupportRolesList" class="tag-container" style="margin-top: 6px;">
@@ -3535,19 +3468,19 @@
  <span id="ticketSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
  <button class="btn btn-primary" style="width: 100%;" onclick="sendTicketPanelViaBot()">
- <i class="fa-solid fa-ticket"></i>Ticket-Panel in Discord posten
+ <i class="fa-solid fa-ticket"></i> Ticket-Panel in Discord posten
  </button>
  </div>
  </div>
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Panel Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Panel Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -3583,7 +3516,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-brands fa-twitch" style="color: var(--twitch)"></i>Twitch Alerts verwalten</span>
+ <span><i class="fa-brands fa-twitch" style="color: var(--twitch)"></i> Twitch Alerts verwalten</span>
  </div>
 
  <div class="form-group">
@@ -3611,7 +3544,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
  <button id="saveTwitchBtn" class="btn btn-primary" onclick="saveTwitchSettings()">
- <i class="fa-solid fa-plus"></i>Überwachung hinzufügen & speichern
+ <i class="fa-solid fa-plus"></i> Überwachung hinzufügen & speichern
  </button>
  <span id="twitchSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -3624,12 +3557,12 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Live Discord Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Live Discord Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -3638,7 +3571,7 @@
  </div>
 
  <div id="previewText" style="margin-bottom: 6px;">
- Hey <span style="background: rgba(88,101,242,0.3); color: #c9cdfb; padding: 1px 4px; border-radius: 3px;">@everyone</span>! <span id="previewStreamerName">Streamer</span>ist jetzt live
+ Hey <span style="background: rgba(88,101,242,0.3); color: #c9cdfb; padding: 1px 4px; border-radius: 3px;">@everyone</span>! <span id="previewStreamerName">Streamer</span> ist jetzt live
  </div>
 
  <div class="discord-embed" id="previewEmbed" style="border-left-color: var(--twitch);">
@@ -3653,7 +3586,7 @@
  </div>
 
  <button class="btn btn-primary" style="width: 100%; margin-top: 15px;" onclick="simulateBotTwitchAlert()">
- <i class="fa-solid fa-paper-plane"></i>Test-Alert jetzt in Discord senden
+ <i class="fa-solid fa-paper-plane"></i> Test-Alert jetzt in Discord senden
  </button>
  </div>
  </div>
@@ -3664,7 +3597,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span id="socialTabTitle"><i class="fa-solid fa-bell"></i>Social Alerts verwalten</span>
+ <span id="socialTabTitle"><i class="fa-solid fa-bell"></i> Social Alerts verwalten</span>
  </div>
 
  <p id="socialTabDesc" style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; line-height: 1.5;"></p>
@@ -3738,7 +3671,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-top: 10px;">
  <button class="btn btn-primary" onclick="saveSocialAlert()">
- <i class="fa-solid fa-plus"></i>Überwachung hinzufügen & speichern
+ <i class="fa-solid fa-plus"></i> Überwachung hinzufügen & speichern
  </button>
  <span id="socialSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -3751,12 +3684,12 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Live Discord Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Live Discord Vorschau</span>
  </div>
 
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -3776,15 +3709,15 @@
  </div>
 
  <button class="btn btn-primary" style="width: 100%; margin-top: 15px;" onclick="simulateSocialAlert()">
- <i class="fa-solid fa-paper-plane"></i>Test-Alert jetzt in Discord senden
+ <i class="fa-solid fa-paper-plane"></i> Test-Alert jetzt in Discord senden
  </button>
 
  <div id="freeGamesPostNowBox" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
  <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 10px;">
- <strong>Gratis-Spiele (0 €) sofort testen &amp; posten:</strong>Ruft live die aktuell kostenlosen Spiele (Epic, Steam 100 %-Rabatt, GOG &amp; mehr) ab und postet sie direkt in den links gewählten Discord-Kanal (In Discord auch per <code>/freegames</code>abrufbar.)
+ <strong>Gratis-Spiele (0 €) sofort testen &amp; posten:</strong> Ruft live die aktuell kostenlosen Spiele (Epic, Steam 100 %-Rabatt, GOG &amp; mehr) ab und postet sie direkt in den links gewählten Discord-Kanal (In Discord auch per <code>/freegames</code> abrufbar.)
  </div>
  <button class="btn btn-primary" style="width: 100%;" onclick="postFreeGamesNow()">
- <i class="fa-solid fa-gift"></i>Aktuelle Gratis-Spiele (0 €) jetzt in Discord posten
+ <i class="fa-solid fa-gift"></i> Aktuelle Gratis-Spiele (0 €) jetzt in Discord posten
  </button>
  <div id="freeGamesPostNowStatus" style="font-size: 0.86rem; margin-top: 8px;"></div>
  </div>
@@ -3796,7 +3729,7 @@
  <div id="tab-automod" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-shield-halved" style="color: var(--primary);"></i>Moderator & Auto-Moderation</span>
+ <span><i class="fa-solid fa-shield-halved" style="color: var(--primary);"></i> Moderator & Auto-Moderation</span>
  </div>
 
  <div class="toggle-row">
@@ -3819,7 +3752,7 @@
  <label>Neues verbotenes Wort hinzufügen</label>
  <div style="display: flex; gap: 10px;">
  <input type="text" id="newBadWord" placeholder="z. B. scam-link.com" style="flex: 1;">
- <button class="btn btn-primary" onclick="addBadWord()"><i class="fa-solid fa-plus"></i>Hinzufügen</button>
+ <button class="btn btn-primary" onclick="addBadWord()"><i class="fa-solid fa-plus"></i> Hinzufügen</button>
  </div>
  </div>
  <label>Aktive Blacklist</label>
@@ -3838,13 +3771,13 @@
  <div id="tab-leaderboard" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i>Server-Bestenliste (XP & Level)</span>
+ <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i> Server-Bestenliste (XP & Level)</span>
  <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="loadLeaderboard()">
- <i class="fa-solid fa-rotate"></i>Aktualisieren
+ <i class="fa-solid fa-rotate"></i> Aktualisieren
  </button>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Zeigt die Top 25 aktivsten Mitglieder dieses Servers (Befehle in Discord: <code>/rank</code>&amp; <code>/leaderboard</code>).
+ Zeigt die Top 25 aktivsten Mitglieder dieses Servers (Befehle in Discord: <code>/rank</code> &amp; <code>/leaderboard</code>).
  </p>
  <div id="leaderboardList" style="display: flex; flex-direction: column; gap: 8px;">
  <span style="color: var(--text-muted); font-size: 0.9rem;">Bitte wähle oben zuerst einen Server aus.</span>
@@ -3857,7 +3790,7 @@
  <div class="dashboard-grid">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-regular fa-face-smile" style="color: var(--primary);"></i>Bot Personalizer</span>
+ <span><i class="fa-regular fa-face-smile" style="color: var(--primary);"></i> Bot Personalizer</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px;">
  Personalisiere Namen, Akzentfarbe sowie Status &amp; Aktivität deines Bots (das Profilbild bleibt fest geschützt).
@@ -3883,7 +3816,7 @@
  </div>
 
  <div id="personalizerNonOwnerHint" class="status-box" style="display: none; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 14px;">
- <span>ℹ Bot-Status und Aktivität gelten global für alle Server und können daher nur vom Bot-Besitzer geändert werden. Name &amp; Farbe kannst du frei für deinen Server anpassen</span>
+ <span>Bot-Status und Aktivität gelten global für alle Server und können daher nur vom Bot-Besitzer geändert werden. Name &amp; Farbe kannst du frei für deinen Server anpassen</span>
  </div>
 
  <div class="form-group">
@@ -3935,7 +3868,7 @@
  <!-- LIVE DISCORD VORSCHAU (MITGLIEDERLISTE + PROFILKARTE) -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Live Discord Vorschau</span>
+ <span><i class="fa-solid fa-eye"></i> Live Discord Vorschau</span>
  </div>
 
  <label style="margin-bottom: 8px; display: block;">Mitgliederlisten-Vorschau</label>
@@ -3981,10 +3914,10 @@
  <!-- 7TV / BETTERTTV / DISCORD EMOJI-STEALER & UPLOADER -->
  <div class="card" style="margin-bottom: 20px;">
  <div class="card-title">
- <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--twitch);"></i>Emojis von Discord, 7TV oder BetterTTV kopieren &amp; hochladen</span>
+ <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--twitch);"></i> Emojis von Discord, 7TV oder BetterTTV kopieren &amp; hochladen</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Füge ein fremdes Discord-Emoji (<code>&lt;:name:id&gt;</code>), einen <strong>7TV-Link</strong>, einen <strong>BetterTTV-Link</strong>oder eine Bild-URL ein – oder suche unten direkt nach 7TV-Emotes und lade sie mit 1 Klick auf deinen Discord-Server hoch (Auch per <code>/steal</code>&amp; <code>/7tv</code>in Discord.)
+ Füge ein fremdes Discord-Emoji (<code>&lt;:name:id&gt;</code>), einen <strong>7TV-Link</strong>, einen <strong>BetterTTV-Link</strong> oder eine Bild-URL ein – oder suche unten direkt nach 7TV-Emotes und lade sie mit 1 Klick auf deinen Discord-Server hoch (Auch per <code>/steal</code> &amp; <code>/7tv</code> in Discord.)
  </p>
 
  <div class="form-group" style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
@@ -4000,7 +3933,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
  <button type="button" class="btn btn-primary" onclick="stealEmojiFromDashboard()">
- <i class="fa-solid fa-cloud-arrow-up"></i>Direkt auf Server hochladen
+ <i class="fa-solid fa-cloud-arrow-up"></i> Direkt auf Server hochladen
  </button>
  <span id="emojiStealStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -4011,7 +3944,7 @@
  <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
  <input type="text" id="sevenTvSearchInput" placeholder="z. B. KEKW, catJAM, Peepo, GIGACHAD..." style="flex: 1; min-width: 220px;" onkeydown="if(event.key==='Enter'){event.preventDefault();search7tvFromDashboard();}">
  <button type="button" class="btn btn-subtle" onclick="search7tvFromDashboard()">
- <i class="fa-solid fa-magnifying-glass"></i>Auf 7TV suchen
+ <i class="fa-solid fa-magnifying-glass"></i> Auf 7TV suchen
  </button>
  </div>
  <div id="sevenTvSearchResults" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;"></div>
@@ -4019,7 +3952,7 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-regular fa-face-laugh-beam" style="color: var(--warning);"></i>Server-Emojis</span>
+ <span><i class="fa-regular fa-face-laugh-beam" style="color: var(--warning);"></i> Server-Emojis</span>
  <span id="emojiCountBadge" class="status-badge connected" style="display: none;">0 Emojis</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 12px;">
@@ -4158,30 +4091,30 @@
  <div id="tab-support" class="tab-pane" style="display: none;">
  <div class="card" style="margin-bottom: 24px; border-color: rgba(88, 101, 242, 0.5);">
  <div class="card-title">
- <span><i class="fa-solid fa-headset" style="color: var(--success);"></i>Support &amp; Hilfe-Ticket eröffnen</span>
+ <span><i class="fa-solid fa-headset" style="color: var(--success);"></i> Support &amp; Hilfe-Ticket eröffnen</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.92rem; line-height: 1.6; margin-bottom: 18px;">
- Du hast Fragen zur Einrichtung, einen Bug gefunden oder einen Wunsch für ein neues Feature? Tritt einfach unserem offiziellen <strong>Support-Discord</strong>bei und öffne dort direkt ein Support-Ticket – wir helfen dir gerne weiter
+ Du hast Fragen zur Einrichtung, einen Bug gefunden oder einen Wunsch für ein neues Feature? Tritt einfach unserem offiziellen <strong>Support-Discord</strong> bei und öffne dort direkt ein Support-Ticket – wir helfen dir gerne weiter
  </p>
 
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 18px;">
- <div style="font-weight: 600; font-size: 0.95rem;"><i class="fa-solid fa-ticket" style="color: var(--primary);"></i>So eröffnest du ein Support-Ticket:</div>
+ <div style="font-weight: 600; font-size: 0.95rem;"><i class="fa-solid fa-ticket" style="color: var(--primary);"></i> So eröffnest du ein Support-Ticket:</div>
  <div style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.6;">
  1. Klicke unten auf <strong>„Support-Discord beitreten“</strong>.<br>
- 2. Gehe dort in den <strong>Ticket- / Support-Kanal</strong>und klicke auf den <strong>Ticket erstellen</strong>-Button.<br>
+ 2. Gehe dort in den <strong>Ticket- / Support-Kanal</strong> und klicke auf den <strong>Ticket erstellen</strong>-Button.<br>
  3. Beschreibe kurz deine Frage oder dein Problem (gerne mit Screenshot).
  </div>
  </div>
 
  <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
  <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer" class="btn btn-discord" style="padding: 12px 20px; font-size: 0.98rem;">
- <i class="fa-brands fa-discord"></i>Support-Discord beitreten &amp; Ticket öffnen
+ <i class="fa-brands fa-discord"></i> Support-Discord beitreten &amp; Ticket öffnen
  </a>
  <button class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong);" onclick="copySupportInviteLink()">
- <i class="fa-solid fa-copy"></i>Einladungslink kopieren
+ <i class="fa-solid fa-copy"></i> Einladungslink kopieren
  </button>
  <button class="btn" style="background: linear-gradient(135deg, #5865F2, #9146FF); color: #fff;" onclick="toggleAiHelpChat(true)">
- <i class="fa-solid fa-circle-question"></i>KI-Assistent sofort fragen
+ <i class="fa-solid fa-circle-question"></i> Hilfe-Assistent öffnen
  </button>
  <a href="./terms.html" target="_blank" rel="noopener noreferrer" class="btn" style="background: #181b26; color: var(--text-muted); border: 1px solid var(--border-color);">
  Nutzungsbedingungen
@@ -4194,24 +4127,24 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-circle-info" style="color: var(--primary);"></i>Häufige Fragen (Schnellhilfe)</span>
+ <span><i class="fa-solid fa-circle-info" style="color: var(--primary);"></i> Häufige Fragen (Schnellhilfe)</span>
  </div>
  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;">
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
  <strong>Reaktionsrollen / Willkommensrolle wird nicht vergeben?</strong>
- <small style="color: var(--text-muted);">Ziehe in den Discord-Servereinstellungen unter <em>Rollen</em>die Rolle des Bots über die Rollen, die er vergeben soll.</small>
+ <small style="color: var(--text-muted);">Ziehe in den Discord-Servereinstellungen unter <em>Rollen</em> die Rolle des Bots über die Rollen, die er vergeben soll.</small>
  </div>
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
  <strong>Musik-Bot startet nicht im Sprachkanal?</strong>
- <small style="color: var(--text-muted);">Prüfe, ob du selbst in einem Sprachkanal bist und der Bot dort <em>Verbinden</em>&amp; <em>Sprechen</em>darf (<code>/play</code>).</small>
+ <small style="color: var(--text-muted);">Prüfe, ob du selbst in einem Sprachkanal bist und der Bot dort <em>Verbinden</em> &amp; <em>Sprechen</em> darf (<code>/play</code>).</small>
  </div>
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
  <strong>Server erscheint nicht in der Auswahl?</strong>
- <small style="color: var(--text-muted);">Du brauchst auf dem jeweiligen Discord-Server die Berechtigung <em>Administrator</em>oder <em>Server verwalten</em>.</small>
+ <small style="color: var(--text-muted);">Du brauchst auf dem jeweiligen Discord-Server die Berechtigung <em>Administrator</em> oder <em>Server verwalten</em>.</small>
  </div>
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 4px; margin: 0;">
  <strong>Wunsch oder Fehler melden?</strong>
- <small style="color: var(--text-muted);">Komm auf unseren <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">Support-Discord</a>und öffne dort ein Ticket</small>
+ <small style="color: var(--text-muted);">Komm auf unseren <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">Support-Discord</a> und öffne dort ein Ticket</small>
  </div>
  </div>
  </div>
@@ -4221,13 +4154,13 @@
  <div id="tab-levels" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i>Ebenen &amp; XP-System</span>
+ <span><i class="fa-solid fa-trophy" style="color: var(--warning);"></i> Ebenen &amp; XP-System</span>
  </div>
 
  <div class="toggle-row">
  <div>
  <strong>XP &amp; Level-System aktivieren</strong>
- <div style="font-size: 0.82rem; color: var(--text-muted);">Vergibt XP für aktive Chat-Nachrichten (60s Cooldown) und schaltet <code>/rank</code>&amp; <code>/leaderboard</code>frei.</div>
+ <div style="font-size: 0.82rem; color: var(--text-muted);">Vergibt XP für aktive Chat-Nachrichten (60s Cooldown) und schaltet <code>/rank</code> &amp; <code>/leaderboard</code> frei.</div>
  </div>
  <input type="checkbox" id="levelsEnabled">
  </div>
@@ -4257,7 +4190,7 @@
  <select id="levelRewardRoleSelect">
  <option value="">-- Rolle wählen --</option>
  </select>
- <button class="btn btn-primary" onclick="addLevelReward()"><i class="fa-solid fa-plus"></i>Hinzufügen</button>
+ <button class="btn btn-primary" onclick="addLevelReward()"><i class="fa-solid fa-plus"></i> Hinzufügen</button>
  </div>
  <div id="levelRewardsList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px;"></div>
 
@@ -4274,7 +4207,7 @@
  <div id="tab-starboard" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-regular fa-star" style="color: var(--warning);"></i>Starboard</span>
+ <span><i class="fa-regular fa-star" style="color: var(--warning);"></i> Starboard</span>
  </div>
 
  <div class="toggle-row">
@@ -4316,7 +4249,7 @@
  <div id="tab-honeypot" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-user-shield" style="color: var(--danger);"></i>Honeypot-Moderator (Spam-Falle)</span>
+ <span><i class="fa-solid fa-user-shield" style="color: var(--danger);"></i> Honeypot-Moderator (Spam-Falle)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Erstelle einen Kanal (z. B. <code>#nicht-schreiben-botfalle</code>), der nur als Köder für Spam-/Scam-Bots dient. Wer dort hineinschreibt (außer Admins), wird sofort bestraft
@@ -4366,7 +4299,7 @@
  <div id="tab-memberofweek" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-award" style="color: var(--success);"></i>Mitglied der Woche</span>
+ <span><i class="fa-solid fa-award" style="color: var(--success);"></i> Mitglied der Woche</span>
  </div>
 
  <div class="toggle-row">
@@ -4410,10 +4343,10 @@
  <div id="tab-customcommands" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-terminal" style="color: var(--primary);"></i>Benutzerdefinierte Befehle</span>
+ <span><i class="fa-solid fa-terminal" style="color: var(--primary);"></i> Benutzerdefinierte Befehle</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Erstelle eigene Chat-Befehle mit deinem Server-Prefix (Standard: <code>!</code>, z. B. <code>!regeln</code>oder <code>!socials</code>). Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{count}</code>.
+ Erstelle eigene Chat-Befehle mit deinem Server-Prefix (Standard: <code>!</code>, z. B. <code>!regeln</code> oder <code>!socials</code>). Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{count}</code>.
  </p>
 
  <div class="form-group">
@@ -4441,7 +4374,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
  <button class="btn btn-primary" onclick="addCustomCommand()">
- <i class="fa-solid fa-plus"></i>Befehl hinzufügen &amp; speichern
+ <i class="fa-solid fa-plus"></i> Befehl hinzufügen &amp; speichern
  </button>
  <span id="ccSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -4456,10 +4389,10 @@
  <div id="tab-invites" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-user-plus" style="color: var(--primary);"></i>Einladungs-Tracker</span>
+ <span><i class="fa-solid fa-user-plus" style="color: var(--primary);"></i> Einladungs-Tracker</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Erkennt automatisch, wer ein neues Mitglied eingeladen hat, zählt alle Einladungen und schaltet <code>/invites</code>frei.
+ Erkennt automatisch, wer ein neues Mitglied eingeladen hat, zählt alle Einladungen und schaltet <code>/invites</code> frei.
  </p>
 
  <div class="toggle-row">
@@ -4490,13 +4423,13 @@
  <div id="tab-warnings" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-gavel" style="color: var(--warning);"></i>Warnsystem</span>
+ <span><i class="fa-solid fa-gavel" style="color: var(--warning);"></i> Warnsystem</span>
  <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="loadGuildWarnings()">
- <i class="fa-solid fa-rotate"></i>Verlauf laden
+ <i class="fa-solid fa-rotate"></i> Verlauf laden
  </button>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Moderatoren verwarnen Mitglieder per <code>/warn</code>, prüfen den Verlauf per <code>/warnings</code>und löschen ihn per <code>/clearwarns</code>.
+ Moderatoren verwarnen Mitglieder per <code>/warn</code>, prüfen den Verlauf per <code>/warnings</code> und löschen ihn per <code>/clearwarns</code>.
  </p>
 
  <div class="form-group">
@@ -4542,10 +4475,10 @@
  <!-- 1. BEITRITT & VERLASSEN (JOIN / LEAVE LOG WIE PROBOT) -->
  <div class="card" style="margin-bottom: 20px;">
  <div class="card-title">
- <span><i class="fa-solid fa-right-to-bracket" style="color: var(--success);"></i>Server-Beitritt &amp; Verlassen (Join / Leave)</span>
+ <span><i class="fa-solid fa-right-to-bracket" style="color: var(--success);"></i> Server-Beitritt &amp; Verlassen (Join / Leave)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Schreibt automatisch in einen frei wählbaren Kanal, sobald jemand deinen Server <strong>betritt</strong>oder <strong>verlässt</strong>– z. B. ganz schlicht wie <code>@xMirko701 tritt bei</code>oder als schickes Embed
+ Schreibt automatisch in einen frei wählbaren Kanal, sobald jemand deinen Server <strong>betritt</strong> oder <strong>verlässt</strong> – z. B. ganz schlicht wie <code>@xMirko701 tritt bei</code> oder als schickes Embed
  </p>
 
  <div class="toggle-row">
@@ -4614,10 +4547,10 @@
  <!-- 2. MODERATIONS-PROTOKOLL -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-clipboard-list" style="color: var(--primary);"></i>Server-Log &amp; Moderations-Protokoll</span>
+ <span><i class="fa-solid fa-clipboard-list" style="color: var(--primary);"></i> Server-Log &amp; Moderations-Protokoll</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Der Bot schreibt automatisch übersichtliche Log-Nachrichten in deinen ausgewählten Textkanal, sobald jemand <strong>gebannt</strong>, <strong>gekickt</strong>, aus einem <strong>Sprachkanal getrennt</strong>, ins <strong>Timeout</strong>gesetzt wird oder <strong>Nachrichten gelöscht</strong>werden.
+ Der Bot schreibt automatisch übersichtliche Log-Nachrichten in deinen ausgewählten Textkanal, sobald jemand <strong>gebannt</strong>, <strong>gekickt</strong>, aus einem <strong>Sprachkanal getrennt</strong>, ins <strong>Timeout</strong> gesetzt wird oder <strong>Nachrichten gelöscht</strong> werden.
  </p>
 
  <div class="toggle-row">
@@ -4726,29 +4659,29 @@
  <div id="tab-overview" class="tab-pane" style="display: none;">
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title">
- <span><i class="fa-solid fa-gauge-high" style="color: var(--primary);"></i>Server-Übersicht — <span id="overviewGuildName">Bitte Server auswählen</span></span>
+ <span><i class="fa-solid fa-gauge-high" style="color: var(--primary);"></i> Server-Übersicht — <span id="overviewGuildName">Bitte Server auswählen</span></span>
  <button type="button" class="btn btn-subtle" style="padding: 6px 12px; font-size: 0.82rem;" onclick="refreshOverviewDashboard()">
- <i class="fa-solid fa-rotate"></i>Aktualisieren
+ <i class="fa-solid fa-rotate"></i> Aktualisieren
  </button>
  </div>
  <div class="overview-kpi-grid">
  <div class="overview-kpi-card">
- <div class="overview-kpi-label"><i class="fa-solid fa-users"></i>Mitglieder</div>
+ <div class="overview-kpi-label"><i class="fa-solid fa-users"></i> Mitglieder</div>
  <div class="overview-kpi-value" id="ovKpiMembers">—</div>
  <small style="color: var(--text-muted);" id="ovKpiBoosts">Server-Boosts: —</small>
  </div>
  <div class="overview-kpi-card">
- <div class="overview-kpi-label"><i class="fa-solid fa-cubes"></i>Aktive Module</div>
+ <div class="overview-kpi-label"><i class="fa-solid fa-cubes"></i> Aktive Module</div>
  <div class="overview-kpi-value" id="ovKpiActiveModules" style="color: #4ade80;">—</div>
  <small style="color: var(--text-muted);">Individuell pro Server konfigurierbar</small>
  </div>
  <div class="overview-kpi-card" style="cursor: pointer;" onclick="switchTab('security'); loadGuildSecurityAudit();">
- <div class="overview-kpi-label"><i class="fa-solid fa-shield-halved"></i>Sicherheits-Score</div>
+ <div class="overview-kpi-label"><i class="fa-solid fa-shield-halved"></i> Sicherheits-Score</div>
  <div class="overview-kpi-value" id="ovKpiSecurityScore" style="color: #fbbf24;">—</div>
  <small style="color: var(--text-muted);" id="ovKpiSecurityGrade">Klicken für Live-Check →</small>
  </div>
  <div class="overview-kpi-card" style="cursor: pointer;" onclick="switchTab('tc-obsalerts'); refreshObsLiveStatus();">
- <div class="overview-kpi-label"><i class="fa-solid fa-broadcast-tower"></i>OBS &amp; Twitch Status</div>
+ <div class="overview-kpi-label"><i class="fa-solid fa-broadcast-tower"></i> OBS &amp; Twitch Status</div>
  <div class="overview-kpi-value" id="ovKpiStreamStatus" style="font-size: 1.05rem; margin-top: 4px;">—</div>
  <small style="color: var(--text-muted);" id="ovKpiObsSub">Alerts &amp; Chat-Box</small>
  </div>
@@ -4796,9 +4729,9 @@
  <!-- BOT-LIVE-DIAGNOSE (NUR FÜR BOT-BETREIBER SICHTBAR) -->
  <div class="card" id="ownerDiagnosticsCard" style="display: none;">
  <div class="card-title">
- <span><i class="fa-solid fa-microchip" style="color: var(--text-muted);"></i>System-Diagnose (Bot-Betreiber)</span>
+ <span><i class="fa-solid fa-microchip" style="color: var(--text-muted);"></i> System-Diagnose (Bot-Betreiber)</span>
  <button type="button" class="btn btn-subtle" style="padding: 5px 11px; font-size: 0.8rem;" onclick="loadBotDiagnostics()">
- <i class="fa-solid fa-rotate"></i>Neu laden
+ <i class="fa-solid fa-rotate"></i> Neu laden
  </button>
  </div>
  <div class="overview-kpi-grid" style="margin-bottom: 0;">
@@ -4835,11 +4768,11 @@
  <div id="tab-autoresponder" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-comment-dots" style="color: var(--primary);"></i>Auto-Responder</span>
+ <span><i class="fa-solid fa-comment-dots" style="color: var(--primary);"></i> Auto-Responder</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Optional pro Server</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Antwortet automatisch im Chat, sobald jemand bestimmte Wörter oder Sätze schreibt (ohne <code>!</code>oder <code>/</code>) – z. B. für <em>„wann stream“</em>, <em>„wie ist die ip“</em>oder <em>„regeln“</em>. Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{channel}</code>.
+ Antwortet automatisch im Chat, sobald jemand bestimmte Wörter oder Sätze schreibt (ohne <code>!</code> oder <code>/</code>) – z. B. für <em>„wann stream“</em>, <em>„wie ist die ip“</em> oder <em>„regeln“</em>. Platzhalter: <code>{user}</code>, <code>{server}</code>, <code>{channel}</code>.
  </p>
 
  <div class="toggle-row" style="margin-bottom: 14px;">
@@ -4896,11 +4829,11 @@
  <div id="tab-schedule" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-calendar-days" style="color: var(--primary);"></i>Stream-Zeitplan &amp; Live-Countdown</span>
+ <span><i class="fa-solid fa-calendar-days" style="color: var(--primary);"></i> Stream-Zeitplan &amp; Live-Countdown</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Discord + Twitch !plan</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Trage deine festen Stream-Tage einmal ein → der Bot postet ein schickes Embed mit <strong>echtem Discord-Live-Countdown</strong>(passt sich automatisch an die Zeitzone jedes Zuschauers an!) und antwortet auf Wunsch im Twitch-Chat auf <code>!plan</code>&amp; <code>!schedule</code>!
+ Trage deine festen Stream-Tage einmal ein → der Bot postet ein schickes Embed mit <strong>echtem Discord-Live-Countdown</strong> (passt sich automatisch an die Zeitzone jedes Zuschauers an!) und antwortet auf Wunsch im Twitch-Chat auf <code>!plan</code> &amp; <code>!schedule</code>!
  </p>
 
  <div class="toggle-row" style="margin-bottom: 10px;">
@@ -4913,7 +4846,7 @@
 
  <div class="toggle-row" style="margin-bottom: 14px;">
  <div>
- <strong>Automatisch als <code>!plan</code>&amp; <code>!schedule</code>im Twitch-Chat beantworten</strong>
+ <strong>Automatisch als <code>!plan</code> &amp; <code>!schedule</code> im Twitch-Chat beantworten</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Wenn dein Twitch Chatbot verbunden ist, antwortet er Zuschauern direkt mit deinem Plan &amp; Countdown</div>
  </div>
  <input type="checkbox" id="schedTwitchCmdEnabled" checked>
@@ -4981,7 +4914,7 @@
  <div id="tab-applications" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-file-signature" style="color: var(--primary);"></i>Team-Bewerbungen</span>
+ <span><i class="fa-solid fa-file-signature" style="color: var(--primary);"></i> Team-Bewerbungen</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Optional pro Server</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
@@ -5052,11 +4985,11 @@
  <div id="tab-economy" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-coins" style="color: var(--primary);"></i>Server-Coins &amp; Rollen-Shop</span>
+ <span><i class="fa-solid fa-coins" style="color: var(--primary);"></i> Server-Coins &amp; Rollen-Shop</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Optional pro Server</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Aktive Mitglieder verdienen automatisch Coins beim Schreiben &amp; über <code>/daily</code>und können sich dafür im <code>/shop</code>echte Server-Rollen kaufen (<code>/coins</code>, <code>/daily</code>, <code>/shop</code>, <code>/buy</code>).
+ Aktive Mitglieder verdienen automatisch Coins beim Schreiben &amp; über <code>/daily</code> und können sich dafür im <code>/shop</code> echte Server-Rollen kaufen (<code>/coins</code>, <code>/daily</code>, <code>/shop</code>, <code>/buy</code>).
  </p>
 
  <div class="toggle-row" style="margin-bottom: 14px;">
@@ -5117,11 +5050,11 @@
  <div id="tab-birthdays" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-cake-candles" style="color: var(--primary);"></i>Geburtstags-Bot</span>
+ <span><i class="fa-solid fa-cake-candles" style="color: var(--primary);"></i> Geburtstags-Bot</span>
  <span class="status-badge connected" style="font-size: 0.76rem;">Optional pro Server</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Mitglieder tragen ihren Geburtstag per <code>/geburtstag &lt;tag&gt; &lt;monat&gt;</code>ein (oder entfernen ihn mit <code>/geburtstag-entfernen</code>). Der Bot gratuliert automatisch am richtigen Tag in deiner Server-Zeitzone und vergibt optional für 24 Stunden eine Geburtstags-Rolle
+ Mitglieder tragen ihren Geburtstag per <code>/geburtstag &lt;tag&gt; &lt;monat&gt;</code> ein (oder entfernen ihn mit <code>/geburtstag-entfernen</code>). Der Bot gratuliert automatisch am richtigen Tag in deiner Server-Zeitzone und vergibt optional für 24 Stunden eine Geburtstags-Rolle
  </p>
 
  <div class="toggle-row" style="margin-bottom: 14px;">
@@ -5160,11 +5093,11 @@
  <!-- LIVE SICHERHEITS-SCORE (0-100 %) MIT AUSKLAPPBAREN EINSTELLUNGEN -->
  <div class="card" style="margin-bottom: 18px;" id="securityAuditScoreBox">
  <div class="card-title">
- <span><i class="fa-solid fa-shield-halved" style="color: var(--success);"></i>Live-Sicherheits-Check</span>
+ <span><i class="fa-solid fa-shield-halved" style="color: var(--success);"></i> Live-Sicherheits-Check</span>
  <div style="display: flex; align-items: center; gap: 10px;">
  <span id="secAuditScoreBadge" class="status-badge disconnected" style="font-size: 0.84rem;">Wird geprüft...</span>
  <button type="button" class="btn btn-subtle" style="padding: 5px 11px; font-size: 0.8rem;" onclick="loadGuildSecurityAudit()">
- <i class="fa-solid fa-rotate"></i>Neu prüfen
+ <i class="fa-solid fa-rotate"></i> Neu prüfen
  </button>
  </div>
  </div>
@@ -5192,10 +5125,10 @@
  <div class="dashboard-grid" style="margin-bottom: 0;">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-triangle-exclamation" style="color: var(--danger);"></i>Anti-Nuke-Schutz</span>
+ <span><i class="fa-solid fa-triangle-exclamation" style="color: var(--danger);"></i> Anti-Nuke-Schutz</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
- Erkennt automatisch, wenn ein Account plötzlich in kurzer Zeit viele <strong>Kanäle/Rollen löscht</strong>oder <strong>Mitglieder bannt</strong>→ entzieht ihm sofort seine Rollen und alarmiert dich per DM &amp; Server-Log.
+ Erkennt automatisch, wenn ein Account plötzlich in kurzer Zeit viele <strong>Kanäle/Rollen löscht</strong> oder <strong>Mitglieder bannt</strong>→ entzieht ihm sofort seine Rollen und alarmiert dich per DM &amp; Server-Log.
  </p>
  <div class="toggle-row">
  <div>
@@ -5231,10 +5164,10 @@
 
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-lock" style="color: var(--warning);"></i>Notfall-Lockdown</span>
+ <span><i class="fa-solid fa-lock" style="color: var(--warning);"></i> Notfall-Lockdown</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
- Bei einem schweren Angriff sperrt 1 Klick (oder <code>/lockdown</code>in Discord) sofort <strong>alle Textkanäle</strong>für <code>@everyone</code>. Mit <strong>Aufheben</strong>(oder <code>/unlockdown</code>) wird exakt der alte Zustand wiederhergestellt.
+ Bei einem schweren Angriff sperrt 1 Klick (oder <code>/lockdown</code> in Discord) sofort <strong>alle Textkanäle</strong> für <code>@everyone</code>. Mit <strong>Aufheben</strong> (oder <code>/unlockdown</code>) wird exakt der alte Zustand wiederhergestellt.
  </p>
  <div class="form-group" style="margin-bottom: 10px;">
  <label>Optionaler Grund</label>
@@ -5242,10 +5175,10 @@
  </div>
  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
  <button type="button" class="btn btn-danger" style="flex: 1; min-width: 170px;" onclick="triggerServerLockdown('lock')">
- <i class="fa-solid fa-lock"></i>Notfall-Lockdown aktivieren
+ <i class="fa-solid fa-lock"></i> Notfall-Lockdown aktivieren
  </button>
  <button type="button" class="btn" style="background: #23A55A; color: #fff; flex: 1; min-width: 170px;" onclick="triggerServerLockdown('unlock')">
- <i class="fa-solid fa-lock-open"></i>Lockdown aufheben
+ <i class="fa-solid fa-lock-open"></i> Lockdown aufheben
  </button>
  </div>
  <div id="secLockdownStatus" style="font-size: 0.85rem; margin-top: 8px;"></div>
@@ -5257,10 +5190,10 @@
  <div id="secPanel-antiraid">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-shield-virus" style="color: #ed4245;"></i>Anti-Raid-Schutz (Massen-Join-Abwehr)</span>
+ <span><i class="fa-solid fa-shield-virus" style="color: #ed4245;"></i> Anti-Raid-Schutz (Massen-Join-Abwehr)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Erkennt automatisch, wenn viele Accounts innerhalb weniger Sekunden gleichzeitig deinem Server beitreten, schlägt sofort im <strong>Server-Log</strong>Alarm und stoppt Raid-Accounts.
+ Erkennt automatisch, wenn viele Accounts innerhalb weniger Sekunden gleichzeitig deinem Server beitreten, schlägt sofort im <strong>Server-Log</strong> Alarm und stoppt Raid-Accounts.
  </p>
 
  <div class="toggle-row">
@@ -5301,7 +5234,7 @@
  <div id="secPanel-alt">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-user-clock" style="color: #f0b232;"></i>Alt-Account-Schutz</span>
+ <span><i class="fa-solid fa-user-clock" style="color: #f0b232;"></i> Alt-Account-Schutz</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
  Prüft beim Beitritt, wie alt das Discord-Konto ist – schützt effektiv vor frisch erstellten Troll- &amp; Spam-Accounts.
@@ -5344,7 +5277,7 @@
  <div id="secPanel-antiscam">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-fish-fins" style="color: #f87171;"></i>Anti-Scam &amp; Phishing-Schutz</span>
+ <span><i class="fa-solid fa-fish-fins" style="color: #f87171;"></i> Anti-Scam &amp; Phishing-Schutz</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 12px;">
  Erkennt und löscht sofort gefälschte Discord-Nitro-/Steam-Phishing-Domains (z. B. <code>dlscord</code>, <code>steamcornmunity</code>) sowie verdächtige <code>@everyone</code>-Link-Spams von gehackten Accounts.
@@ -5382,7 +5315,7 @@
  <div class="dashboard-grid" style="margin-bottom: 0;">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-circle-check" style="color: #4ade80;"></i>Klick-Verifizierung (Regel-Button)</span>
+ <span><i class="fa-solid fa-circle-check" style="color: #4ade80;"></i> Klick-Verifizierung (Regel-Button)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
  Postet ein dauerhaftes Verifizierungs-Panel mit Button in deinen Regel-/Verifizierungs-Kanal. Wer klickt, erhält automatisch deine Mitglieder-Rolle (hält fast alle Spam-Bots draußen).
@@ -5440,18 +5373,18 @@
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  <button type="button" class="btn" style="background: #23A55A; color: #fff; width: 100%;" onclick="postVerifyPanelViaBot()">
- <i class="fa-solid fa-circle-check"></i>Verifizierungs-Panel jetzt in Discord posten
+ <i class="fa-solid fa-circle-check"></i> Verifizierungs-Panel jetzt in Discord posten
  </button>
  </div>
  </div>
 
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-eye"></i>Vorschau Verifizierungs-Panel</span>
+ <span><i class="fa-solid fa-eye"></i> Vorschau Verifizierungs-Panel</span>
  </div>
  <div class="discord-chat-container">
  <div class="chat-message">
- <div class="bot-avatar"><i class="fa-solid fa-circle-question" style="color: white;"></i></div>
+ <div class="bot-avatar"><img src="./icon-192.png" alt="Bot" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"></div>
  <div class="message-content">
  <div class="user-info">
  <strong>Morgens-Bot</strong>
@@ -5478,9 +5411,9 @@
  <div id="tab-analytics" class="tab-pane" style="display: none;">
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title">
- <span><i class="fa-solid fa-chart-column" style="color: #60a5fa;"></i>Server-Statistiken &amp; Aktivitäts-Charts</span>
+ <span><i class="fa-solid fa-chart-column" style="color: #60a5fa;"></i> Server-Statistiken &amp; Aktivitäts-Charts</span>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 6px 12px; font-size: 0.82rem;" onclick="loadGuildAnalytics()">
- <i class="fa-solid fa-rotate"></i>Aktualisieren
+ <i class="fa-solid fa-rotate"></i> Aktualisieren
  </button>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
@@ -5539,16 +5472,16 @@
  <div id="tab-suggestions" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-lightbulb" style="color: var(--warning);"></i>Vorschlagsbox</span>
+ <span><i class="fa-solid fa-lightbulb" style="color: var(--warning);"></i> Vorschlagsbox</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Mitglieder können per <code>/vorschlag</code>Ideen einreichen (inkl. automatischer 👍/👎-Abstimmung &amp; optionalem Diskussions-Thread). Direkte Nachrichten im Kanal erhalten ebenfalls automatisch 👍/👎.
+ Mitglieder können per <code>/vorschlag</code> Ideen einreichen (inkl. automatischer 👍/👎-Abstimmung &amp; optionalem Diskussions-Thread). Direkte Nachrichten im Kanal erhalten ebenfalls automatisch 👍/👎.
  </p>
 
  <div class="toggle-row">
  <div>
  <strong>Vorschlagsbox aktivieren</strong>
- <div style="font-size: 0.82rem; color: var(--text-muted);">Aktiviert <code>/vorschlag</code>und automatische Abstimmungs-Reaktionen.</div>
+ <div style="font-size: 0.82rem; color: var(--text-muted);">Aktiviert <code>/vorschlag</code> und automatische Abstimmungs-Reaktionen.</div>
  </div>
  <input type="checkbox" id="suggestionsEnabled">
  </div>
@@ -5563,7 +5496,7 @@
  <div class="toggle-row">
  <div>
  <strong>Automatischen Diskussions-Thread erstellen</strong>
- <div style="font-size: 0.82rem; color: var(--text-muted);">Erstellt unter jedem <code>/vorschlag</code>einen Thread zum Diskutieren.</div>
+ <div style="font-size: 0.82rem; color: var(--text-muted);">Erstellt unter jedem <code>/vorschlag</code> einen Thread zum Diskutieren.</div>
  </div>
  <input type="checkbox" id="suggestionsAutoThread" checked>
  </div>
@@ -5581,7 +5514,7 @@
  <div id="tab-reminders" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i>Erinnerungen &amp; Wöchentliche Nachrichten</span>
+ <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i> Erinnerungen &amp; Wöchentliche Nachrichten</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Plane wiederkehrende Server-Nachrichten (z. B. wöchentliche Events oder Hinweise). Persönliche Erinnerungen funktionieren jederzeit in Discord per <code>/remind</code>!
@@ -5613,7 +5546,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
  <button class="btn btn-primary" onclick="addScheduledReminder()">
- <i class="fa-solid fa-plus"></i>Geplante Nachricht hinzufügen
+ <i class="fa-solid fa-plus"></i> Geplante Nachricht hinzufügen
  </button>
  <span id="remindersSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -5629,10 +5562,10 @@
  <!-- 1-KLICK AUTOMATISCH ERSTELLEN -->
  <div class="card" style="margin-bottom: 24px; border-color: rgba(88, 101, 242, 0.45);">
  <div class="card-title">
- <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i>Server Stats in 1 Klick erstellen</span>
+ <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i> Server Stats in 1 Klick erstellen</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Erstellt automatisch ganz oben auf deinem Server die Kategorie <strong>SERVER STATS </strong>samt schreibgeschützten Zähler-Kanälen (wie <code># members-112</code>) und aktualisiert sie automatisch Funktioniert in Discord auch per <code>/serverstats-setup</code>.
+ Erstellt automatisch ganz oben auf deinem Server die Kategorie <strong>SERVER STATS </strong> samt schreibgeschützten Zähler-Kanälen (wie <code># members-112</code>) und aktualisiert sie automatisch Funktioniert in Discord auch per <code>/serverstats-setup</code>.
  </p>
 
  <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
@@ -5666,7 +5599,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
  <button class="btn btn-primary" onclick="autoSetupStatChannels()">
- <i class="fa-solid fa-wand-magic-sparkles"></i>SERVER STATS jetzt automatisch in Discord erstellen
+ <i class="fa-solid fa-wand-magic-sparkles"></i> SERVER STATS jetzt automatisch in Discord erstellen
  </button>
  <span id="statsAutoStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -5675,7 +5608,7 @@
  <!-- MANUELLE KONFIGURATION -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-chart-line" style="color: var(--success);"></i>Statistikkanäle anpassen</span>
+ <span><i class="fa-solid fa-chart-line" style="color: var(--success);"></i> Statistikkanäle anpassen</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Aktualisiert gewählte Text- oder Sprachkanäle automatisch (alle 10 Min. sowie zeitnah bei Beitritt/Verlassen). Platzhalter: <code>{count}</code>.
@@ -5746,7 +5679,7 @@
  <div id="tab-tempvoice" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-volume-high" style="color: var(--primary);"></i>Temporäre Sprachkanäle (Join-to-Create)</span>
+ <span><i class="fa-solid fa-volume-high" style="color: var(--primary);"></i> Temporäre Sprachkanäle (Join-to-Create)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Sobald ein Mitglied den ausgewählten Hub-Sprachkanal (z. B. <code>➕ Kanal erstellen</code>) betritt, erstellt der Bot automatisch einen eigenen Sprachkanal, verschiebt den Nutzer hinein und löscht den Kanal wieder, sobald niemand mehr drin ist
@@ -5781,7 +5714,7 @@
  <div class="toggle-row" style="margin-bottom: 14px;">
  <div>
  <strong>Interaktives Steuerungs-Panel im neuen Sprachkanal posten (Optional)</strong>
- <div style="font-size: 0.82rem; color: var(--text-muted);">Sendet automatisch Buttons direkt in den Sprachkanal-Chat: <em>Umbenennen, Limit setzen, Sperren, Öffnen &amp; Nutzer trennen</em>(nur für Kanal-Ersteller &amp; Admins).</div>
+ <div style="font-size: 0.82rem; color: var(--text-muted);">Sendet automatisch Buttons direkt in den Sprachkanal-Chat: <em>Umbenennen, Limit setzen, Sperren, Öffnen &amp; Nutzer trennen</em> (nur für Kanal-Ersteller &amp; Admins).</div>
  </div>
  <input type="checkbox" id="tempVoiceControlPanel">
  </div>
@@ -5799,7 +5732,7 @@
  <div id="tab-afk" class="tab-pane" style="display: none;">
  <div class="card" style="margin-bottom: 24px;">
  <div class="card-title">
- <span><i class="fa-solid fa-moon" style="color: var(--primary);"></i>AFK-Status</span>
+ <span><i class="fa-solid fa-moon" style="color: var(--primary);"></i> AFK-Status</span>
  </div>
  <div class="toggle-row">
  <div>
@@ -5818,13 +5751,13 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-circle-question" style="color: var(--success);"></i>Befehlsübersicht (Hilfe / <code>/help</code>)</span>
+ <span><i class="fa-solid fa-circle-question" style="color: var(--success);"></i> Befehlsübersicht (Hilfe / <code>/help</code>)</span>
  </div>
  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px;">
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
  <strong>Musik-Bot (YouTube &amp; SoundCloud)</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
- <code>/play</code>– Link oder Suche abspielen<br>
+ <code>/play</code> – Link oder Suche abspielen<br>
  <code>/skip</code>• <code>/pause</code>• <code>/resume</code><br>
  <code>/queue</code>• <code>/volume</code>• <code>/stop</code>
  </div>
@@ -5832,8 +5765,8 @@
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
  <strong>Level &amp; Community</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
- <code>/rank</code>– Dein Level &amp; XP<br>
- <code>/leaderboard</code>– Top 10 Server-Ranking<br>
+ <code>/rank</code> – Dein Level &amp; XP<br>
+ <code>/leaderboard</code> – Top 10 Server-Ranking<br>
  <code>/mitglied-der-woche</code>• <code>/vorschlag</code>• <code>/invites</code>
  </div>
  </div>
@@ -5842,14 +5775,14 @@
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
  <code>/warn</code>• <code>/warnings</code>• <code>/clearwarns</code><br>
  <code>/lock</code>• <code>/unlock</code>• <code>/clear</code><br>
- <code>/remind</code>• <code>/afk</code>• <code>/help</code>• <code>/update</code>(Owner)
+ <code>/remind</code>• <code>/afk</code>• <code>/help</code>• <code>/update</code> (Owner)
  </div>
  </div>
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin: 0;">
  <strong>Hilfsprogramme</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">
- <code>/steal</code>– Discord/7TV/BTTV Emoji kopieren<br>
- <code>/7tv</code>– 7TV-Emotes direkt hochladen<br>
+ <code>/steal</code> – Discord/7TV/BTTV Emoji kopieren<br>
+ <code>/7tv</code> – 7TV-Emotes direkt hochladen<br>
  <code>/google</code>• <code>/wetter</code>• Spotify-Rolle
  </div>
  </div>
@@ -5862,7 +5795,7 @@
  <!-- 1. SPOTIFY-HÖRER-ROLLE -->
  <div class="card" style="margin-bottom: 20px;">
  <div class="card-title">
- <span><i class="fa-brands fa-spotify" style="color: #1DB954;"></i>Automatische Spotify-Rolle</span>
+ <span><i class="fa-brands fa-spotify" style="color: #1DB954;"></i> Automatische Spotify-Rolle</span>
  <span class="status-badge disconnected" id="spotifyPresenceBadge">Presence-Status wird geprüft...</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
@@ -5888,7 +5821,7 @@
  <!-- 2. HILFSPROGRAMME-BEFEHLE AN/AUS -->
  <div class="card" style="margin-bottom: 20px;">
  <div class="card-title">
- <span><i class="fa-solid fa-screwdriver-wrench" style="color: var(--primary);"></i>Hilfsprogramme &amp; Slash-Befehle</span>
+ <span><i class="fa-solid fa-screwdriver-wrench" style="color: var(--primary);"></i> Hilfsprogramme &amp; Slash-Befehle</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
  Steuere, welche Hilfsprogramm-Befehle auf deinem Server aktiv sind.
@@ -5896,7 +5829,7 @@
 
  <div class="toggle-row">
  <div>
- <strong>Emojis kopieren &amp; 7TV-Upload (<code>/steal</code>&amp; <code>/7tv</code>)</strong>
+ <strong>Emojis kopieren &amp; 7TV-Upload (<code>/steal</code> &amp; <code>/7tv</code>)</strong>
  <div style="font-size: 0.82rem; color: var(--text-muted);">Emojis von anderen Discord-Servern, 7TV oder BetterTTV direkt hochladen. <a href="#" onclick="switchTab('emojis'); return false;" style="color: #93c5fd;">Zum Dashboard-Uploader →</a></div>
  </div>
  <input type="checkbox" id="utilAllowSteal" checked>
@@ -5904,7 +5837,7 @@
 
  <div class="toggle-row">
  <div>
- <strong>Textkanal sperren / entsperren (<code>/lock</code>&amp; <code>/unlock</code>)</strong>
+ <strong>Textkanal sperren / entsperren (<code>/lock</code> &amp; <code>/unlock</code>)</strong>
  <div style="font-size: 0.82rem; color: var(--text-muted);">Sperrt Textkanäle blitzschnell für @everyone, um Raids &amp; Überfälle zu stoppen.</div>
  </div>
  <input type="checkbox" id="utilAllowLock" checked>
@@ -5945,7 +5878,7 @@
  <!-- 3. SCHNELL-KANALSPERRE (RAID-SCHUTZ) -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-shield-halved" style="color: var(--danger);"></i>Schnell-Kanalsperre (Raid-Schutz)</span>
+ <span><i class="fa-solid fa-shield-halved" style="color: var(--danger);"></i> Schnell-Kanalsperre (Raid-Schutz)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
  Sperre oder entsperre einen Textkanal direkt über das Dashboard – perfekt bei plötzlichen Spam- oder Raid-Wellen.
@@ -5980,7 +5913,7 @@
  <div id="tab-tc-overview" class="tab-pane" style="display: none;">
  <div class="card" style="margin-bottom: 20px; border-color: var(--border-strong);">
  <div class="card-title">
- <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i>Twitch Chatbot – Übersicht</span>
+ <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i> Twitch Chatbot – Übersicht</span>
  <span class="status-badge disconnected" id="tcRuntimeBadge">Deaktiviert</span>
  </div>
 
@@ -5992,13 +5925,13 @@
  </div>
  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
  <button class="btn btn-primary" onclick="connectTwitchChatbot()">
- <i class="fa-brands fa-twitch"></i>Mit Twitch verbinden
+ <i class="fa-brands fa-twitch"></i> Mit Twitch verbinden
  </button>
  <button class="btn btn-primary" onclick="reconnectTwitchChatbot()">
- <i class="fa-solid fa-rotate"></i>Neu verbinden
+ <i class="fa-solid fa-rotate"></i> Neu verbinden
  </button>
  <button class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong);" onclick="refreshTwitchChatbotStatus()">
- <i class="fa-solid fa-arrows-rotate"></i>Status prüfen
+ <i class="fa-solid fa-arrows-rotate"></i> Status prüfen
  </button>
  </div>
  </div>
@@ -6033,7 +5966,7 @@
  <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
  <input type="text" id="tcTestMessageInput" placeholder="Test-Nachricht für den Twitch-Chat..." value="Morgens Twitch-Chatbot ist live und einsatzbereit! " style="flex: 1; min-width: 220px;">
  <button class="btn btn-primary" onclick="sendTwitchChatbotTest()">
- <i class="fa-solid fa-paper-plane"></i>Test-Nachricht in Twitch senden
+ <i class="fa-solid fa-paper-plane"></i> Test-Nachricht in Twitch senden
  </button>
  </div>
  <div id="tcTestStatus" style="font-size: 0.88rem; margin-top: 8px;"></div>
@@ -6041,7 +5974,7 @@
 
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i>Live-Aktivitätslog</span>
+ <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i> Live-Aktivitätslog</span>
  </div>
  <div id="tcRecentLogBox" style="background: #11131a; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; font-family: Consolas, monospace; font-size: 0.82rem; color: var(--text-muted); min-height: 90px; max-height: 220px; overflow-y: auto; white-space: pre-wrap;">Noch keine Aktivität erfasst.</div>
  </div>
@@ -6051,7 +5984,7 @@
  <div id="tab-tc-commands" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i>Twitch Chat-Befehle</span>
+ <span><i class="fa-solid fa-terminal" style="color: var(--twitch);"></i> Twitch Chat-Befehle</span>
  <span class="status-badge connected" id="tcCmdTotalBadge">0 Befehle</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
@@ -6089,7 +6022,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap;">
  <button class="btn btn-primary" onclick="addTwitchCommand()">
- <i class="fa-solid fa-plus"></i>Befehl hinzufügen &amp; speichern
+ <i class="fa-solid fa-plus"></i> Befehl hinzufügen &amp; speichern
  </button>
  <span id="tcCmdSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -6110,7 +6043,7 @@
  <!-- EINGEBAUTE MODULE MIT INLINE-EDITOR -->
  <div class="card" style="margin-bottom: 20px;">
  <div class="card-title">
- <span><i class="fa-solid fa-cubes" style="color: var(--twitch);"></i>Eingebaute Twitch-Module (alle bearbeitbar)</span>
+ <span><i class="fa-solid fa-cubes" style="color: var(--twitch);"></i> Eingebaute Twitch-Module (alle bearbeitbar)</span>
  <span class="status-badge connected" id="tcBuiltinCountBadge">12 Module</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
@@ -6133,7 +6066,7 @@
  <!-- MODUL-BIBLIOTHEK (1-KLICK-VORLAGEN) -->
  <div class="card" style="margin-bottom: 20px; border-color: var(--border-strong);">
  <div class="card-title" style="flex-wrap: wrap; gap: 10px;">
- <span><i class="fa-solid fa-book-open" style="color: var(--twitch);"></i>Modul-Bibliothek (1-Klick-Vorlagen)</span>
+ <span><i class="fa-solid fa-book-open" style="color: var(--twitch);"></i> Modul-Bibliothek (1-Klick-Vorlagen)</span>
  <div style="display: flex; gap: 6px; flex-wrap: wrap;">
  <button class="btn btn-primary" id="tcLibFilterAll" style="padding: 5px 10px; font-size: 0.78rem;" onclick="filterTwitchModuleLibrary('all')">Alle</button>
  <button class="btn" id="tcLibFilterFun" style="padding: 5px 10px; font-size: 0.78rem; background: #23283a; color: #fff;" onclick="filterTwitchModuleLibrary('Fun')">Fun</button>
@@ -6150,11 +6083,11 @@
  <!-- EIGENE MODULE ERSTELLEN & VERWALTEN -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-puzzle-piece" style="color: var(--success);"></i>Eigene &amp; hinzugefügte Module</span>
+ <span><i class="fa-solid fa-puzzle-piece" style="color: var(--success);"></i> Eigene &amp; hinzugefügte Module</span>
  <span id="tcCustomModEditBadge" class="status-badge disconnected" style="display: none;">Bearbeitungsmodus</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
- Erstelle eigene Module mit mehreren Alias-Befehlen, Cooldown und <strong>Zufalls-Antworten</strong>(schreibe einfach mehrere Zeilen – der Bot wählt zufällig eine aus!). Platzhalter: <code>{user}</code>, <code>{touser}</code>, <code>{channel}</code>, <code>{args}</code>, <code>{random:1-100}</code>, <code>{uptime}</code>.
+ Erstelle eigene Module mit mehreren Alias-Befehlen, Cooldown und <strong>Zufalls-Antworten</strong> (schreibe einfach mehrere Zeilen – der Bot wählt zufällig eine aus!). Platzhalter: <code>{user}</code>, <code>{touser}</code>, <code>{channel}</code>, <code>{args}</code>, <code>{random:1-100}</code>, <code>{uptime}</code>.
  </p>
 
  <input type="hidden" id="tcCustomModEditId" value="">
@@ -6228,7 +6161,7 @@
  <div id="tab-tc-timers" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-stopwatch" style="color: var(--twitch);"></i>Automatische Chat-Timer</span>
+ <span><i class="fa-solid fa-stopwatch" style="color: var(--twitch);"></i> Automatische Chat-Timer</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Sendet regelmäßig Erinnerungen (z. B. Discord-Link, Socials, Follow-Hinweis) in deinen Twitch-Chat – aber nur, wenn genug Chat-Aktivität da ist (kein Spam im leeren Chat!).
@@ -6256,7 +6189,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
  <button class="btn btn-primary" onclick="addTwitchTimer()">
- <i class="fa-solid fa-plus"></i>Timer hinzufügen &amp; speichern
+ <i class="fa-solid fa-plus"></i> Timer hinzufügen &amp; speichern
  </button>
  <span id="tcTimerSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -6271,10 +6204,10 @@
  <div id="tab-tc-counters" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-hashtag" style="color: var(--twitch);"></i>Zähler (Counters)</span>
+ <span><i class="fa-solid fa-hashtag" style="color: var(--twitch);"></i> Zähler (Counters)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Perfekt für Tode, Siege, Fails oder Kaffee-Tassen Zuschauer lesen per <code>!tode</code>ab; Moderatoren steuern im Chat per <code>!tode +</code>, <code>!tode -</code>, <code>!tode set 5</code>oder <code>!tode reset</code>.
+ Perfekt für Tode, Siege, Fails oder Kaffee-Tassen Zuschauer lesen per <code>!tode</code> ab; Moderatoren steuern im Chat per <code>!tode +</code>, <code>!tode -</code>, <code>!tode set 5</code> oder <code>!tode reset</code>.
  </p>
 
  <div class="form-group" style="display: grid; grid-template-columns: 1fr 120px; gap: 12px;">
@@ -6295,7 +6228,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
  <button class="btn btn-primary" onclick="addTwitchCounter()">
- <i class="fa-solid fa-plus"></i>Zähler erstellen &amp; speichern
+ <i class="fa-solid fa-plus"></i> Zähler erstellen &amp; speichern
  </button>
  <span id="tcCounterSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -6310,10 +6243,10 @@
  <div id="tab-tc-spamfilter" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-shield-halved" style="color: var(--twitch);"></i>Twitch Spamfilter</span>
+ <span><i class="fa-solid fa-shield-halved" style="color: var(--twitch);"></i> Twitch Spamfilter</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Schützt deinen Twitch-Chat vor Links, Caps-Spam und Sonderzeichen-Flut. Moderatoren können einzelnen Zuschauern per <code>!permit @name</code>60 Sekunden lang Links erlauben
+ Schützt deinen Twitch-Chat vor Links, Caps-Spam und Sonderzeichen-Flut. Moderatoren können einzelnen Zuschauern per <code>!permit @name</code> 60 Sekunden lang Links erlauben
  </p>
 
  <div class="toggle-row">
@@ -6406,9 +6339,9 @@
  </div>
 
  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: rgba(0,0,0,0.22); border-radius: 8px; padding: 10px 12px; font-size: 0.82rem; color: var(--text-muted);">
- <span><strong>Wichtig für Löschen &amp; Timeout:</strong>Klicke einmal auf „Mit Twitch verbinden“, um die Moderations-Rechte zu erteilen (falls eigener Bot-Account: im Chat <code>/mod BotName</code>eingeben).</span>
+ <span><strong>Wichtig für Löschen &amp; Timeout:</strong> Klicke einmal auf „Mit Twitch verbinden“, um die Moderations-Rechte zu erteilen (falls eigener Bot-Account: im Chat <code>/mod BotName</code> eingeben).</span>
  <button type="button" class="btn btn-subtle" style="padding: 6px 12px; font-size: 0.8rem;" onclick="connectTwitchChatbot()">
- <i class="fa-brands fa-twitch"></i>Rechte jetzt aktualisieren
+ <i class="fa-brands fa-twitch"></i> Rechte jetzt aktualisieren
  </button>
  </div>
  </div>
@@ -6436,7 +6369,7 @@
  <div id="tab-tc-bannedwords" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-ban" style="color: var(--danger);"></i>Verbotene Wörter (Twitch-Chat)</span>
+ <span><i class="fa-solid fa-ban" style="color: var(--danger);"></i> Verbotene Wörter (Twitch-Chat)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
  Füge unerwünschte Wörter oder Phrasen hinzu. Sobald ein Zuschauer eines davon schreibt, greift der Bot automatisch ein (Streamer &amp; Mods sind ausgenommen).
@@ -6446,7 +6379,7 @@
  <label>Wort oder Phrase hinzufügen</label>
  <div style="display: flex; gap: 8px;">
  <input type="text" id="tcNewBannedWord" placeholder="z. B. werbung-link" style="flex: 1;" onkeydown="if (event.key === 'Enter') addTwitchBannedWord();">
- <button class="btn btn-primary" onclick="addTwitchBannedWord()"><i class="fa-solid fa-plus"></i>Hinzufügen</button>
+ <button class="btn btn-primary" onclick="addTwitchBannedWord()"><i class="fa-solid fa-plus"></i> Hinzufügen</button>
  </div>
  </div>
 
@@ -6473,10 +6406,10 @@
  <div id="tab-tc-quotes" class="tab-pane" style="display: none;">
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-quote-left" style="color: var(--warning);"></i>Zitate (Quotes)</span>
+ <span><i class="fa-solid fa-quote-left" style="color: var(--warning);"></i> Zitate (Quotes)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
- Sammle lustige Stream-Momente Im Twitch-Chat abrufbar per <code>!zitat</code>(oder <code>!quote</code>/ <code>!zitat 3</code>) und von Moderatoren direkt hinzufügbar mit <code>!zitat add &lt;Text&gt;</code>.
+ Sammle lustige Stream-Momente Im Twitch-Chat abrufbar per <code>!zitat</code> (oder <code>!quote</code>/ <code>!zitat 3</code>) und von Moderatoren direkt hinzufügbar mit <code>!zitat add &lt;Text&gt;</code>.
  </p>
 
  <div class="form-group">
@@ -6491,7 +6424,7 @@
 
  <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
  <button class="btn btn-primary" onclick="addTwitchQuote()">
- <i class="fa-solid fa-plus"></i>Zitat hinzufügen &amp; speichern
+ <i class="fa-solid fa-plus"></i> Zitat hinzufügen &amp; speichern
  </button>
  <span id="tcQuoteSaveStatus" style="font-size: 0.9rem;"></span>
  </div>
@@ -6507,7 +6440,7 @@
  <!-- 1-KLICK MIT TWITCH VERBINDEN KARTE -->
  <div class="card" style="margin-bottom: 18px; border-color: rgba(145, 70, 255, 0.55);">
  <div class="card-title">
- <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i>Twitch-Konto verbinden</span>
+ <span><i class="fa-brands fa-twitch" style="color: var(--twitch);"></i> Twitch-Konto verbinden</span>
  <span id="tcTokenSavedBadge" class="status-badge connected" style="display: none;">Mit Twitch verbunden</span>
  </div>
 
@@ -6523,20 +6456,20 @@
  </div>
  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
  <button class="btn btn-primary" style="padding: 10px 18px;" onclick="connectTwitchChatbot()">
- <i class="fa-brands fa-twitch"></i>Mit Twitch verbinden
+ <i class="fa-brands fa-twitch"></i> Mit Twitch verbinden
  </button>
  <button class="btn btn-danger" id="tcDisconnectBtn" style="display: none; padding: 10px 14px; font-size: 0.86rem;" onclick="clearTwitchChatbotToken()">
- <i class="fa-solid fa-link-slash"></i>Trennen
+ <i class="fa-solid fa-link-slash"></i> Trennen
  </button>
  </div>
  </div>
 
  <div id="tcOauthSetupNotice" class="status-box" style="display: none; flex-direction: column; align-items: flex-start; gap: 8px; border-color: var(--warning); background: rgba(240, 178, 50, 0.08);">
- <strong style="color: var(--warning);">ℹ Einmalige Einrichtung für den 1-Klick „Mit Twitch verbinden“-Button (nur für Bot-Betreiber):</strong>
+ <strong style="color: var(--warning);">Einmalige Einrichtung für den 1-Klick „Mit Twitch verbinden“-Button (nur für Bot-Betreiber):</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.55;">
- 1. Öffne <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a>→ <strong>Anwendung registrieren</strong>(Name z. B. <em>Morgens Bot</em>, Kategorie: <em>Chat Bot</em>).<br>
- 2. Trage als <strong>OAuth-Weiterleitungs-URL</strong>ein: <code>https://bot.mrmorgens.de/</code>(optional zusätzlich <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)<br>
- 3. Kopiere die angezeigte <strong>Client-ID</strong>hier rein &amp; speichere sie einmalig — ab dann funktioniert der „Mit Twitch verbinden“-Button per 1 Klick für alle
+ 1. Öffne <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">dev.twitch.tv/console/apps</a>→ <strong>Anwendung registrieren</strong> (Name z. B. <em>Morgens Bot</em>, Kategorie: <em>Chat Bot</em>).<br>
+ 2. Trage als <strong>OAuth-Weiterleitungs-URL</strong> ein: <code>https://bot.mrmorgens.de/</code> (optional zusätzlich <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)<br>
+ 3. Kopiere die angezeigte <strong>Client-ID</strong> hier rein &amp; speichere sie einmalig — ab dann funktioniert der „Mit Twitch verbinden“-Button per 1 Klick für alle
  </div>
  <div id="tcOwnerClientIdInlineBox" style="display: none; width: 100%; gap: 8px; flex-wrap: wrap; align-items: center;">
  <input type="text" id="tcOwnerTwitchClientIdInput" placeholder="Twitch Client-ID hier einfügen..." style="flex: 1; min-width: 220px;">
@@ -6553,7 +6486,7 @@
  <!-- CHATBOT-EINSTELLUNGEN & MANUELLER FALLBACK -->
  <div class="card">
  <div class="card-title">
- <span><i class="fa-solid fa-gear" style="color: var(--twitch);"></i>Twitch Chatbot – Einstellungen</span>
+ <span><i class="fa-solid fa-gear" style="color: var(--twitch);"></i> Twitch Chatbot – Einstellungen</span>
  </div>
 
  <div class="toggle-row">
@@ -6582,11 +6515,11 @@
 
  <details id="tcManualTokenDetails" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px; background: #12141c; margin-bottom: 16px;">
  <summary style="cursor: pointer; font-weight: 600; color: var(--text-muted); user-select: none;">
- <i class="fa-solid fa-key"></i>Alternativ: Zugriffstoken manuell einfügen (z. B. von twitchtokengenerator.com)
+ <i class="fa-solid fa-key"></i> Alternativ: Zugriffstoken manuell einfügen (z. B. von twitchtokengenerator.com)
  </summary>
  <div style="margin-top: 12px;">
  <div style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 10px; line-height: 1.5;">
- Falls du einen Token über <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchtokengenerator.com</a>erzeugst: Wähle unten <code>chat:read</code>+ <code>chat:edit</code>und kopiere oben das Feld <strong>Zugriffstoken</strong>hier hinein (dein Twitch-Name wird automatisch erkannt!).
+ Falls du einen Token über <a href="https://twitchtokengenerator.com/" target="_blank" rel="noopener noreferrer" style="color: #b78aff;">twitchtokengenerator.com</a> erzeugst: Wähle unten <code>chat:read</code> + <code>chat:edit</code> und kopiere oben das Feld <strong>Zugriffstoken</strong> hier hinein (dein Twitch-Name wird automatisch erkannt!).
  </div>
  <input type="password" id="tcOauthTokenInput" placeholder="Zugriffstoken hier einfügen (leer lassen, um gespeicherten Token zu behalten)" style="width: 100%;">
  </div>
@@ -6606,11 +6539,11 @@
  <!-- WIDGET-URL & TEST-LEISTE -->
  <div class="card" style="margin-bottom: 18px; border-color: var(--border-strong);">
  <div class="card-title">
- <span><i class="fa-solid fa-clapperboard" style="color: var(--twitch);"></i>OBS Alert Box (Warnfeld)</span>
+ <span><i class="fa-solid fa-clapperboard" style="color: var(--twitch);"></i> OBS Alert Box (Warnfeld)</span>
  <span class="status-badge disconnected" id="obsConnectedBadge">OBS noch nicht verbunden</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 12px;">
- Füge die geheime <strong>Widget-URL</strong>in <strong>OBS Studio</strong>als <em>Browser-Quelle</em>(z. B. 800×600) hinzu – sobald dir jemand auf Twitch folgt, abonniert, raidet oder Bits spendet, erscheint dein Alert mit eigenem GIF &amp; Sound live im Stream
+ Füge die geheime <strong>Widget-URL</strong> in <strong>OBS Studio</strong> als <em>Browser-Quelle</em> (z. B. 800×600) hinzu – sobald dir jemand auf Twitch folgt, abonniert, raidet oder Bits spendet, erscheint dein Alert mit eigenem GIF &amp; Sound live im Stream
  </p>
 
  <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;">
@@ -6619,10 +6552,10 @@
  <i class="fa-regular fa-eye" id="obsUrlEyeIcon"></i>
  </button>
  <button type="button" class="btn btn-primary" onclick="copyObsWidgetUrl()">
- <i class="fa-solid fa-copy"></i>Widget-URL kopieren
+ <i class="fa-solid fa-copy"></i> Widget-URL kopieren
  </button>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-secondary); border: 1px solid var(--border-strong);" onclick="resetObsWidgetToken()" title="Neue geheime Widget-URL erzeugen">
- <i class="fa-solid fa-rotate"></i>Neu generieren
+ <i class="fa-solid fa-rotate"></i> Neu generieren
  </button>
  <button type="button" class="btn btn-primary" onclick="sendObsTestAlert()">
  Test in OBS senden
@@ -6636,9 +6569,9 @@
  <!-- GESPEICHERTE OBS ALERTS ÜBERSICHT (BLEIBEN BEI JEDEM UPDATE ERHALTEN) -->
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title" style="margin-bottom: 10px;">
- <span><i class="fa-solid fa-floppy-disk" style="color: var(--success);"></i>Gespeicherte OBS Alerts (bleiben bei jedem Bot-Update erhalten)</span>
+ <span><i class="fa-solid fa-floppy-disk" style="color: var(--success);"></i> Gespeicherte OBS Alerts (bleiben bei jedem Bot-Update erhalten)</span>
  <button type="button" class="btn" style="padding: 5px 10px; font-size: 0.78rem; background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong);" onclick="refreshObsLiveStatus()">
- <i class="fa-solid fa-rotate"></i>Status prüfen
+ <i class="fa-solid fa-rotate"></i> Status prüfen
  </button>
  </div>
  <div id="obsSavedOverviewGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;"></div>
@@ -6737,7 +6670,7 @@
  <div style="display: flex; flex-direction: column; gap: 18px;">
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 10px;">
- <span><i class="fa-solid fa-play" style="color: var(--success);"></i>Live-Vorschau</span>
+ <span><i class="fa-solid fa-play" style="color: var(--success);"></i> Live-Vorschau</span>
  <span style="font-size: 0.78rem; color: #4ade80;">● Vorschau-Bühne</span>
  </div>
 
@@ -6761,7 +6694,7 @@
 
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 12px;">
- <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i>Animationen &amp; Schrift</span>
+ <span><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--primary);"></i> Animationen &amp; Schrift</span>
  </div>
 
  <div class="form-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -6829,11 +6762,11 @@
  <!-- WIDGET-URL LEISTE -->
  <div class="card" style="margin-bottom: 18px; border-color: var(--border-strong);">
  <div class="card-title">
- <span><i class="fa-solid fa-comments" style="color: var(--twitch);"></i>OBS Chat-Box (10 Live-Designs)</span>
+ <span><i class="fa-solid fa-comments" style="color: var(--twitch);"></i> OBS Chat-Box (10 Live-Designs)</span>
  <span class="status-badge disconnected" id="obsChatConnectedBadge">OBS noch nicht verbunden</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 12px;">
- Füge die <strong>Widget-URL</strong>in <strong>OBS Studio</strong>als <em>Browser-Quelle</em>ein (z. B. Breite <code>450</code>, Höhe <code>650</code>). Änderungen am Design werden sofort live nach OBS übertragen – ohne die Quelle neu laden zu müssen
+ Füge die <strong>Widget-URL</strong> in <strong>OBS Studio</strong> als <em>Browser-Quelle</em> ein (z. B. Breite <code>450</code>, Höhe <code>650</code>). Änderungen am Design werden sofort live nach OBS übertragen – ohne die Quelle neu laden zu müssen
  </p>
 
  <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;">
@@ -6842,10 +6775,10 @@
  <i class="fa-regular fa-eye" id="obsChatUrlEyeIcon"></i>
  </button>
  <button type="button" class="btn btn-primary" onclick="copyObsChatWidgetUrl()">
- <i class="fa-solid fa-copy"></i>Widget-URL kopieren
+ <i class="fa-solid fa-copy"></i> Widget-URL kopieren
  </button>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-secondary); border: 1px solid var(--border-strong);" onclick="resetObsChatWidgetToken()">
- <i class="fa-solid fa-rotate"></i>Neu generieren
+ <i class="fa-solid fa-rotate"></i> Neu generieren
  </button>
  <button type="button" class="btn btn-primary" onclick="sendObsChatTest()">
  Test-Nachricht in OBS
@@ -6859,7 +6792,7 @@
  <!-- 10 DESIGNS AUSWAHL -->
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title" style="margin-bottom: 10px;">
- <span><i class="fa-solid fa-globe" style="color: var(--success);"></i>Plattformen verbinden (Multi-Stream-Chat: Twitch, Kick, YouTube, TikTok, Discord &amp; Co.)</span>
+ <span><i class="fa-solid fa-globe" style="color: var(--success);"></i> Plattformen verbinden (Multi-Stream-Chat: Twitch, Kick, YouTube, TikTok, Discord &amp; Co.)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 14px;">
  Sammle Chat-Nachrichten aus mehreren Plattformen gleichzeitig in deiner OBS Chat-Box – jeweils mit eigenem farbigen Plattform-Symbol
@@ -6880,7 +6813,7 @@
  </div>
  <div style="display:flex; gap:6px; flex-wrap:wrap;">
  <button type="button" id="cbTwitchLoginBtn" class="btn" style="background: #9146FF; color: #fff; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectTwitchFromChatbox()">
- <i class="fa-brands fa-twitch"></i>Mit Twitch anmelden
+ <i class="fa-brands fa-twitch"></i> Mit Twitch anmelden
  </button>
  </div>
  </div>
@@ -6902,7 +6835,7 @@
  </div>
  <div style="display:flex; gap:6px; flex-wrap:wrap;">
  <button type="button" class="btn" style="background: #53FC18; color: #0b1117; font-weight: 500; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('kick')">
- <i class="fa-solid fa-plug"></i>Mit Kick verbinden
+ <i class="fa-solid fa-plug"></i> Mit Kick verbinden
  </button>
  <a href="https://kick.com" target="_blank" rel="noopener noreferrer" class="btn" style="background: #23283a; color: #d1d5db; padding: 7px 10px; font-size: 0.8rem;" title="Kick im Browser öffnen">
  <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -6924,7 +6857,7 @@
  </div>
  <div style="display:flex; gap:6px; flex-wrap:wrap;">
  <button type="button" id="cbYoutubeLoginBtn" class="btn" style="background: #FF0000; color: #fff; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectYouTubeFromChatbox()">
- <i class="fa-brands fa-youtube"></i>Mit YouTube anmelden
+ <i class="fa-brands fa-youtube"></i> Mit YouTube anmelden
  </button>
  <button type="button" class="btn" style="background: #23283a; color: #fff; padding: 7px 10px; font-size: 0.8rem;" title="Eingegebenen Kanal direkt verbinden" onclick="connectObsChatPlatform('youtube')">
  <i class="fa-solid fa-plug"></i>
@@ -6946,7 +6879,7 @@
  </div>
  <div style="display:flex; gap:6px; flex-wrap:wrap;">
  <button type="button" class="btn" style="background: linear-gradient(90deg, #25F4EE, #FE2C55); color: #0b0d14; font-weight: 500; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('tiktok')">
- <i class="fa-brands fa-tiktok"></i>Mit TikTok verbinden
+ <i class="fa-brands fa-tiktok"></i> Mit TikTok verbinden
  </button>
  <a href="https://tikfinity.zerody.one/" target="_blank" rel="noopener noreferrer" class="btn" style="background: #23283a; color: #67e8f9; padding: 7px 10px; font-size: 0.78rem;" title="TikFinity für TikTok-Login + Webhook öffnen">
  TikFinity
@@ -6966,7 +6899,7 @@
  </select>
  </div>
  <button type="button" class="btn" style="background: #5865F2; color: #fff; padding: 7px 12px; font-size: 0.82rem; width: 100%;" onclick="connectObsChatPlatform('discord')">
- <i class="fa-brands fa-discord"></i>Discord-Kanal verbinden
+ <i class="fa-brands fa-discord"></i> Discord-Kanal verbinden
  </button>
  </div>
 
@@ -6975,11 +6908,11 @@
  <div>
  <div style="font-weight: 500; font-size: 0.88rem; margin-bottom: 5px;">TikFinity / Streamer.bot / Instagram Webhook</div>
  <div style="font-size: 0.77rem; color: var(--text-muted); line-height: 1.4;">
- Für 100 % stabile TikTok-, Instagram-, Trovo- oder Rumble-Nachrichten via <strong>TikFinity</strong>oder <strong>Streamer.bot</strong>(POST JSON oder GET-Parameter <code>platform</code>, <code>username</code>, <code>text</code>):
+ Für 100 % stabile TikTok-, Instagram-, Trovo- oder Rumble-Nachrichten via <strong>TikFinity</strong> oder <strong>Streamer.bot</strong> (POST JSON oder GET-Parameter <code>platform</code>, <code>username</code>, <code>text</code>):
  </div>
  </div>
  <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 7px 10px; font-size: 0.8rem; width: 100%;" onclick="copyObsChatWebhookUrl()">
- <i class="fa-solid fa-copy"></i>Webhook-URL kopieren
+ <i class="fa-solid fa-copy"></i> Webhook-URL kopieren
  </button>
  </div>
  </div>
@@ -6991,8 +6924,8 @@
  Google / YouTube 1-Klick-Anmeldung aktivieren (Nur Bot-Betreiber)
  </summary>
  <div style="margin-top: 10px; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
- Erstelle einmalig kostenlos eine OAuth-Client-ID in der <strong>Google Cloud Console</strong>(YouTube Data API v3, Typ: Webanwendung) mit Weiterleitungs-URI:<br>
- <code style="user-select: all; color: #fff;">https://bot.mrmorgens.de/</code>(optional zusätzlich <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)
+ Erstelle einmalig kostenlos eine OAuth-Client-ID in der <strong>Google Cloud Console</strong> (YouTube Data API v3, Typ: Webanwendung) mit Weiterleitungs-URI:<br>
+ <code style="user-select: all; color: #fff;">https://bot.mrmorgens.de/</code> (optional zusätzlich <code>https://mrmorgens17.github.io/discord-bot-dashboard/</code>)
  </div>
  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
  <input type="text" id="cbOwnerGoogleClientIdInput" placeholder="Google OAuth Client-ID (z. B. 123456-abc.apps.googleusercontent.com)" style="flex: 1; min-width: 240px; padding: 7px 10px; font-size: 0.82rem;">
@@ -7015,7 +6948,7 @@
 
  <div class="card" style="margin-bottom: 18px;">
  <div class="card-title" style="margin-bottom: 12px;">
- <span><i class="fa-solid fa-palette" style="color: var(--primary);"></i>Chat-Design auswählen (10 Stile)</span>
+ <span><i class="fa-solid fa-palette" style="color: var(--primary);"></i> Chat-Design auswählen (10 Stile)</span>
  </div>
  <div class="cb-design-grid" id="obsChatDesignGrid"></div>
  </div>
@@ -7025,7 +6958,7 @@
  <!-- LINKE SPALTE: ABZEICHEN, EMOTES & FILTER -->
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 12px;">
- <span><i class="fa-solid fa-sliders" style="color: var(--twitch);"></i>Abzeichen, Emotes &amp; Filter</span>
+ <span><i class="fa-solid fa-sliders" style="color: var(--twitch);"></i> Abzeichen, Emotes &amp; Filter</span>
  </div>
 
  <div class="form-group">
@@ -7092,7 +7025,7 @@
  <div style="display: flex; flex-direction: column; gap: 18px;">
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 10px;">
- <span><i class="fa-solid fa-eye" style="color: var(--success);"></i>Live-Vorschau (<span id="cbPreviewThemeName">Sauber</span>)</span>
+ <span><i class="fa-solid fa-eye" style="color: var(--success);"></i> Live-Vorschau (<span id="cbPreviewThemeName">Sauber</span>)</span>
  </div>
  <div id="obsChatPreviewStage" class="cb-preview-stage cb-theme-clean"></div>
  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
@@ -7108,7 +7041,7 @@
 
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 12px;">
- <span><i class="fa-solid fa-font" style="color: var(--primary);"></i>Schriftart-Einstellungen</span>
+ <span><i class="fa-solid fa-font" style="color: var(--primary);"></i> Schriftart-Einstellungen</span>
  </div>
  <div class="form-group" style="display: grid; grid-template-columns: 120px 1fr; gap: 14px; margin-bottom: 0;">
  <div>
@@ -7160,7 +7093,7 @@
 
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 12px;">
- <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i>Nachrichten-Einstellungen</span>
+ <span><i class="fa-solid fa-stopwatch" style="color: var(--primary);"></i> Nachrichten-Einstellungen</span>
  </div>
 
  <div class="form-group">
@@ -7218,7 +7151,7 @@
 
  <div id="nativeInstallBox" style="display: none; margin-bottom: 16px;">
  <button class="btn btn-primary" style="width: 100%; padding: 12px;" onclick="triggerNativePwaInstall()">
- <i class="fa-solid fa-download"></i>Jetzt mit 1 Klick installieren (PC / Android)
+ <i class="fa-solid fa-download"></i> Jetzt mit 1 Klick installieren (PC / Android)
  </button>
  </div>
 
@@ -7229,33 +7162,33 @@
  <!-- QR-Code zum direkten Scannen mit dem Handy -->
  <div class="status-box" style="flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 18px;">
  <div style="font-weight: 500; font-size: 0.95rem;">
- <i class="fa-solid fa-qrcode" style="color: var(--primary);"></i>Mit dem Handy scannen &amp; installieren
+ <i class="fa-solid fa-qrcode" style="color: var(--primary);"></i> Mit dem Handy scannen &amp; installieren
  </div>
  <div id="installQrContainer" style="background: #ffffff; padding: 12px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 194px; min-height: 194px;"></div>
  <div id="installQrUrlLabel" style="font-size: 0.78rem; color: var(--text-muted); word-break: break-all;"></div>
  <button class="btn btn-primary" style="padding: 6px 12px; font-size: 0.82rem;" onclick="copyInstallQrUrl()">
- <i class="fa-solid fa-copy"></i>Handy-Link kopieren
+ <i class="fa-solid fa-copy"></i> Handy-Link kopieren
  </button>
  </div>
 
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
  <strong>Windows / Mac / Linux (Chrome oder Edge)</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Klicke oben rechts im Browser auf das <strong>Installieren-Symbol</strong>in der Adressleiste <em>oder</em>öffne das Browser-Menü (<code>⋮</code>) → <strong>Speichern und teilen / Apps</strong>→ <strong>Seite als App installieren</strong>.
+ Klicke oben rechts im Browser auf das <strong>Installieren-Symbol</strong> in der Adressleiste <em>oder</em> öffne das Browser-Menü (<code>⋮</code>) → <strong>Speichern und teilen / Apps</strong>→ <strong>Seite als App installieren</strong>.
  </div>
  </div>
 
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
  <strong>Android (Chrome / Edge / Samsung Internet)</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Tippe oben rechts auf das Menü (<code>⋮</code>) → <strong>App installieren</strong>bzw. <strong>Zum Startbildschirm hinzufügen</strong>→ fertig
+ Tippe oben rechts auf das Menü (<code>⋮</code>) → <strong>App installieren</strong> bzw. <strong>Zum Startbildschirm hinzufügen</strong>→ fertig
  </div>
  </div>
 
  <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
  <strong>iPhone &amp; iPad (Safari)</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Öffne diese Seite in <strong>Safari</strong>, tippe unten auf das <strong>Teilen-Symbol</strong>(<i class="fa-solid fa-arrow-up-from-bracket"></i>) → <strong>Zum Home-Bildschirm</strong>→ <strong>Hinzufügen</strong>.
+ Öffne diese Seite in <strong>Safari</strong>, tippe unten auf das <strong>Teilen-Symbol</strong> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) → <strong>Zum Home-Bildschirm</strong>→ <strong>Hinzufügen</strong>.
  </div>
  </div>
  </div>
@@ -7272,7 +7205,7 @@
  Es wurden neue Funktionen im Bot hinzugefügt.
  </div>
  <button class="btn btn-primary" style="padding: 7px 14px; font-size: 0.85rem;" onclick="applyDashboardUpdate()">
- <i class="fa-solid fa-rotate"></i>Jetzt aktualisieren
+ <i class="fa-solid fa-rotate"></i> Jetzt aktualisieren
  </button>
  </div>
  <button class="update-toast-close" onclick="dismissUpdateToast()" title="Schließen">
@@ -9046,131 +8979,6 @@
       const aEl = document.getElementById('hubKpiActiveMods');
       if (aEl) aEl.textContent = `${activeDots} / ${totalDots}`;
       renderDashHubCards();
-      loadHubActivityChart(guildId);
-    }
-
-    function renderEmberActivitySvg(daysData) {
-      const wrap = document.getElementById('hubActivitySvgWrap');
-      if (!wrap) return;
-      const W = 760, H = 220, midY = 128, padL = 42, padR = 16;
-      const plotW = W - padL - padR;
-      const pts = Array.isArray(daysData) && daysData.length >= 2 ? daysData : [
-        { label: 'Tag 1', messages: 12, joins: 1 },
-        { label: 'Tag 3', messages: 26, joins: 2 },
-        { label: 'Tag 5', messages: 48, joins: 3 },
-        { label: 'Tag 7', messages: 64, joins: 5 },
-        { label: 'Tag 9', messages: 52, joins: 4 },
-        { label: 'Tag 11', messages: 34, joins: 2 },
-        { label: 'Tag 14', messages: 18, joins: 1 }
-      ];
-      const maxVal = Math.max(10, ...pts.map(d => Number(d.messages || 0)));
-
-      function smoothPath(values, scaleH, invert) {
-        const coords = values.map((v, i) => {
-          const x = padL + (plotW * i) / Math.max(1, values.length - 1);
-          const ratio = Math.min(1, Math.max(0, v / maxVal));
-          const y = invert ? (midY + ratio * scaleH) : (midY - ratio * scaleH);
-          return [x, y];
-        });
-        let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
-        for (let i = 0; i < coords.length - 1; i++) {
-          const [x0, y0] = coords[i];
-          const [x1, y1] = coords[i + 1];
-          const cx = ((x0 + x1) / 2).toFixed(1);
-          d += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-        }
-        return d;
-      }
-
-      const baseMsgs = pts.map(p => Number(p.messages || 0));
-      const series = [
-        { vals: baseMsgs, color: '#facc15', w: 2.2, op: 0.95 },
-        { vals: baseMsgs.map(v => v * 0.78), color: '#4cc38a', w: 1.9, op: 0.9 },
-        { vals: baseMsgs.map((v, i) => Math.max(v * 0.56, Number(pts[i].joins || 0) * (maxVal * 0.12))), color: '#38bdf8', w: 1.7, op: 0.88 },
-        { vals: baseMsgs.map(v => v * 0.36), color: '#f472b6', w: 1.5, op: 0.82 },
-        { vals: baseMsgs.map(v => v * 0.2), color: '#a78bfa', w: 1.3, op: 0.75 }
-      ];
-
-      const ySteps = [1, 0.66, 0.33, 0];
-      const gridLines = ySteps.map(r => {
-        const y = (midY - r * 98).toFixed(1);
-        const lbl = Math.round(maxVal * r);
-        return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.05)" stroke-dasharray="3 4"/><text x="${padL - 8}" y="${Number(y) + 3}" text-anchor="end" fill="#68686e" font-family="JetBrains Mono,monospace" font-size="10">${lbl}</text>`;
-      }).join('');
-
-      const xStep = Math.max(1, Math.floor(pts.length / 6));
-      const xLabels = pts.map((p, i) => {
-        if (i % xStep !== 0 && i !== pts.length - 1) return '';
-        const x = (padL + (plotW * i) / Math.max(1, pts.length - 1)).toFixed(1);
-        return `<text x="${x}" y="${midY + 18}" text-anchor="middle" fill="#68686e" font-family="JetBrains Mono,monospace" font-size="10">${escapeHtml(String(p.label || ''))}</text>`;
-      }).join('');
-
-      const mirrorPaths = series.map((s, idx) =>
-        `<path d="${smoothPath(s.vals, 62, true)}" fill="none" stroke="rgba(255,255,255,${(0.18 - idx * 0.025).toFixed(3)})" stroke-width="1.2"/>`
-      ).join('');
-
-      const mainPaths = series.map(s =>
-        `<path d="${smoothPath(s.vals, 98, false)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-opacity="${s.op}" filter="url(#emberCurveGlow)"/>`
-      ).join('');
-
-      wrap.innerHTML = `
-        <svg class="ember-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
-          <defs>
-            <filter id="emberCurveGlow" x="-10%" y="-25%" width="120%" height="150%">
-              <feGaussianBlur stdDeviation="2.6" result="blur"/>
-              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-            </filter>
-          </defs>
-          ${gridLines}
-          <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="rgba(255,255,255,0.1)"/>
-          ${mirrorPaths}
-          ${mainPaths}
-          ${xLabels}
-        </svg>`;
-    }
-
-    let _hubChartLastGuild = "";
-    let _hubChartLastTs = 0;
-    let _hubChartInFlight = "";
-
-    async function loadHubActivityChart(guildId, force = false) {
-      const totalEl = document.getElementById('hubChartTotalMsgs');
-      const trendEl = document.getElementById('hubChartTrend');
-      if (!guildId) {
-        _hubChartLastGuild = "";
-        _hubChartLastTs = 0;
-        if (totalEl) totalEl.textContent = '0';
-        if (trendEl) trendEl.innerHTML = '<span class="pos">Bereit</span><span>Wähle oben einen Server für Live-Daten</span>';
-        renderEmberActivitySvg(null);
-        return;
-      }
-      const nowTs = Date.now();
-      if (!force && (_hubChartInFlight === guildId || (_hubChartLastGuild === guildId && (nowTs - _hubChartLastTs) < 15000))) {
-        return;
-      }
-      _hubChartInFlight = guildId;
-      try {
-        const resp = await apiFetch(`/api/guild/${guildId}/analytics`);
-        if (!resp.ok) throw new Error();
-        const data = await resp.json();
-        if (document.getElementById('serverSelect')?.value !== guildId) return;
-        _hubChartLastGuild = guildId;
-        _hubChartLastTs = Date.now();
-        const days = Array.isArray(data.days) ? data.days : [];
-        const totalMsgs = Number(data.totals?.messages_14d || 0);
-        const totalJoins = Number(data.totals?.joins_14d || 0);
-        if (totalEl) totalEl.textContent = totalMsgs.toLocaleString('de-DE');
-        if (trendEl) {
-          trendEl.innerHTML = data.enabled
-            ? `<span class="pos">+${totalJoins} Beitritte</span><span>in den letzten 14 Tagen</span>`
-            : `<span class="pos">Vorschau</span><span>Aktiviere „Server-Statistiken“ für echte 14-Tage-Werte</span>`;
-        }
-        renderEmberActivitySvg(data.enabled && totalMsgs > 0 ? days : null);
-      } catch (_) {
-        renderEmberActivitySvg(null);
-      } finally {
-        if (_hubChartInFlight === guildId) _hubChartInFlight = "";
-      }
     }
 
     let currentLevelRewards = [];
@@ -12381,8 +12189,6 @@
       if (document.getElementById('anMsgsChart')) document.getElementById('anMsgsChart').innerHTML = "";
       if (document.getElementById('anMembersChart')) document.getElementById('anMembersChart').innerHTML = "";
       if (document.getElementById('anTopChannelsList')) document.getElementById('anTopChannelsList').innerHTML = "";
-      if (document.getElementById('hubChartTotalMsgs')) document.getElementById('hubChartTotalMsgs').textContent = "—";
-      if (typeof renderEmberActivitySvg === 'function') renderEmberActivitySvg(null);
       updateAllSidebarDots();
 
       document.getElementById('welcomeTitle').value = "Willkommen auf dem Server!";
@@ -14171,7 +13977,6 @@
       renderReactionRoles();
       renderTwitchMonitors();
       renderDashHubCards();
-      renderEmberActivitySvg(null);
       resetTwitchChatbotState();
       updateTwitchPreview();
       updateWelcomePreview();
