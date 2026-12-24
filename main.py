@@ -45,7 +45,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.46.0"
+BOT_VERSION = "2.46.1"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -819,6 +819,24 @@ def _parse_int_default(val, default: int) -> int:
     return parsed if parsed is not None else default
 
 
+async def _read_response_limited(resp, max_bytes: int) -> bytes:
+    """Liest die komplette HTTP-Antwort bis EOF oder max_bytes + 1 Bytes (verhindert abgeschnittene Teil-Chunks)."""
+    chunks = []
+    total = 0
+    limit = max_bytes + 1
+    async for chunk in resp.content.iter_chunked(65536):
+        if not chunk:
+            continue
+        remaining = limit - total
+        if len(chunk) >= remaining:
+            chunks.append(chunk[:remaining])
+            total += remaining
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
+
+
 async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, max_redirects=3, max_bytes=2 * 1024 * 1024):
     """Führt GET mit SSRF-Prüfung auf jeder Weiterleitung und Größenlimit durch."""
     current_url = url
@@ -840,7 +858,7 @@ async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, ma
                 continue
             if resp.status != 200:
                 return None, resp.status
-            raw = await resp.content.read(max_bytes + 1)
+            raw = await _read_response_limited(resp, max_bytes)
             if len(raw) > max_bytes:
                 return None, 413
             try:
@@ -4286,6 +4304,7 @@ async def perform_github_update_check(trigger_restart=True):
         pwa_specs = [
             ("manifest.json", False),
             ("sw.js", False),
+            ("icon.svg", False),
             ("icon-192.png", True),
             ("icon-512.png", True),
             ("terms.html", False),
@@ -4332,7 +4351,7 @@ async def perform_github_update_check(trigger_restart=True):
                 ) as resp:
                     if resp.status != 200:
                         return False, f"GitHub-Abruf für main.py fehlgeschlagen (HTTP {resp.status})."
-                    remote_main = await resp.content.read(max_dl + 1)
+                    remote_main = await _read_response_limited(resp, max_dl)
                     if len(remote_main) > max_dl:
                         return False, "Heruntergeladene main.py überschreitet 5 MB – Update abgebrochen."
 
@@ -4360,7 +4379,7 @@ async def perform_github_update_check(trigger_restart=True):
                     timeout=aiohttp.ClientTimeout(total=15),
                 ) as html_resp:
                     if html_resp.status == 200:
-                        remote_html = await html_resp.content.read(max_dl + 1)
+                        remote_html = await _read_response_limited(html_resp, max_dl)
                         if len(remote_html) <= max_dl and len(remote_html) > 2000 and b"</html>" in remote_html.lower():
                             local_html = _read_local_file_bytes(html_path)
                             if local_html is None or _normalized_sha256(remote_html) != _normalized_sha256(local_html):
@@ -4376,7 +4395,7 @@ async def perform_github_update_check(trigger_restart=True):
                         timeout=aiohttp.ClientTimeout(total=10),
                     ) as pwa_resp:
                         if pwa_resp.status == 200:
-                            remote_pwa = await pwa_resp.content.read(max_dl + 1)
+                            remote_pwa = await _read_response_limited(pwa_resp, max_dl)
                             if remote_pwa and len(remote_pwa) <= max_dl:
                                 local_pwa = _read_local_file_bytes(fpath)
                                 if local_pwa is None or _normalized_sha256(remote_pwa, binary=is_bin) != _normalized_sha256(local_pwa, binary=is_bin):
@@ -4389,7 +4408,7 @@ async def perform_github_update_check(trigger_restart=True):
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as req_resp:
                     if req_resp.status == 200:
-                        remote_req = await req_resp.content.read(262145)
+                        remote_req = await _read_response_limited(req_resp, 262144)
                         if len(remote_req) > 262144:
                             remote_req = b""
                         local_req = _read_local_file_bytes(req_path)
@@ -5210,7 +5229,7 @@ async def _download_first_fitting_image(session, urls, max_bytes=256000, check_s
                         last_err = f"HTTP {resp.status}"
                         break
                     ctype = (resp.headers.get("Content-Type") or "").lower()
-                    raw = await resp.content.read(max_bytes + 1)
+                    raw = await _read_response_limited(resp, max_bytes)
                     if not raw:
                         break
                     if len(raw) > max_bytes:
@@ -8894,7 +8913,7 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
         async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
             if resp.status != 200:
                 return None
-            raw_rss = await resp.content.read(2 * 1024 * 1024 + 1)
+            raw_rss = await _read_response_limited(resp, 2 * 1024 * 1024)
             if len(raw_rss) > 2 * 1024 * 1024:
                 return None
             item = parse_rss_or_atom_latest(raw_rss.decode("utf-8", errors="replace"))
