@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Full-bleed solid graphite canvas (maskable-safe for Android, iOS & Discord) -->
+  <rect width="512" height="512" fill="#141415"/>
+  <!-- Subtle inner architectural hairline frame -->
+  <rect x="44" y="44" width="424" height="424" rx="76" fill="#19191B" stroke="#2B2B30" stroke-width="6"/>
+  <!-- Geometric M monogram (balanced studio proportions, flat off-white) -->
+  <path d="M138 364V162h48l70 116 70-116h48v202h-46V239l-60 96h-24l-60-96v125h-46z" fill="#F2F2F4"/>
+  <!-- Single live tally dot (signature detail) -->
+  <circle cx="386" cy="126" r="20" fill="#4CC38A"/>
+</svg>

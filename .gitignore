@@ -4,15 +4,22 @@ config.json.bak
 config.json.tmp
 .secret.key
 main.py.bak
+*.tmp
+*.bak
+*.update.tmp
 
 # Laufzeit-Statusdateien (werden automatisch vom Bot erzeugt)
 twitch_state.json
+twitch_state.json.tmp
 social_state.json
+social_state.json.tmp
 server_data.json
+server_data.json.tmp
 obs_media/
 
 # Umgebungsvariablen
 .env
+.env.*
 
 # Python Cache & virtuelle Umgebungen
 __pycache__/

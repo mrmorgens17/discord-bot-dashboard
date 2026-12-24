@@ -670,7 +670,7 @@
     }
     @media (max-width: 640px) {
       .topbar { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
-      .nav-left { gap: 12px; width: 100%; justify-content: space-between; }
+      .nav-left { gap: 12px; width: 100%; justify-content: space-between; flex-wrap: wrap; }
       .nav-menu { width: 100%; overflow-x: auto; }
       .console-body { grid-template-columns: 1fr; }
       .dc-channels { display: none; }
@@ -696,7 +696,7 @@
         </nav>
       </div>
       <div class="nav-right">
-        <a class="nav-text-link" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+        <a class="nav-text-link" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
         <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">
           <i class="fa-brands fa-discord"></i> Mit Discord anmelden
         </a>
@@ -720,7 +720,7 @@
           <a class="btn btn-primary btn-lg" href="https://bot.mrmorgens.de/?login=1">
             <i class="fa-brands fa-discord"></i> Mit Discord anmelden
           </a>
-          <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">
+          <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">
             Bot für Server einladen
           </a>
         </div>
@@ -738,12 +738,12 @@
           <div class="console-body">
             <div class="dc-channels" id="mockupChannelList">
               <div class="dc-ch-group">Kanäle</div>
-              <div class="dc-ch active" data-scene="welcome"># willkommen</div>
-              <div class="dc-ch" data-scene="tickets"># support-tickets</div>
-              <div class="dc-ch" data-scene="twitch"># live-alerts</div>
-              <div class="dc-ch" data-scene="security"># server-log</div>
-              <div class="dc-ch" data-scene="games"># gratis-spiele</div>
-              <div class="dc-ch" data-scene="voice"># sprach-steuerung</div>
+              <div class="dc-ch active" data-scene="welcome" tabindex="0" role="button"># willkommen</div>
+              <div class="dc-ch" data-scene="tickets" tabindex="0" role="button"># support-tickets</div>
+              <div class="dc-ch" data-scene="twitch" tabindex="0" role="button"># live-alerts</div>
+              <div class="dc-ch" data-scene="security" tabindex="0" role="button"># server-log</div>
+              <div class="dc-ch" data-scene="games" tabindex="0" role="button"># gratis-spiele</div>
+              <div class="dc-ch" data-scene="voice" tabindex="0" role="button"># sprach-steuerung</div>
             </div>
             <div class="dc-main">
               <div class="dc-header">
@@ -838,7 +838,7 @@
         <p>Klicke auf eine Karte für Details, Befehle und Einrichtungshinweise. Jedes Modul lässt sich pro Server einzeln aktivieren.</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
           <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Mit Discord anmelden</a>
-          <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+          <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
         </div>
       </section>
     </div>
@@ -1074,7 +1074,7 @@
         <h1>Support &amp; Häufige Fragen</h1>
         <p>Direkte Hilfe über unseren Discord-Server oder rund um die Uhr über den eingebauten Hilfe-Assistenten im Dashboard und via <code>/ask</code>.</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
-          <a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Support-Discord</a>
+          <a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">Support-Discord</a>
           <a class="btn btn-secondary" href="https://bot.mrmorgens.de/?login=1">Dashboard öffnen</a>
         </div>
       </section>
@@ -1086,7 +1086,7 @@
           <div class="feat-ico"><i class="fa-brands fa-discord"></i></div>
           <h3>Support-Server</h3>
           <p>Ticket eröffnen, Fehler melden oder neue Funktionen vorschlagen — direkt im Discord-Server.</p>
-          <div style="margin-top:16px;"><a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Server beitreten</a></div>
+          <div style="margin-top:16px;"><a class="btn btn-primary" href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">Server beitreten</a></div>
         </div>
         <div class="feat-card">
           <div class="feat-ico"><i class="fa-solid fa-circle-question"></i></div>
@@ -1134,7 +1134,7 @@
       </div>
       <div class="cta-btns">
         <a class="btn btn-primary btn-lg" href="https://bot.mrmorgens.de/?login=1">Mit Discord anmelden</a>
-        <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+        <a class="btn btn-secondary btn-lg" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
       </div>
     </section>
   </div>
@@ -1157,7 +1157,7 @@
       <div id="detailModalTip" class="detail-tip"></div>
       <div class="detail-actions">
         <a class="btn btn-primary" href="https://bot.mrmorgens.de/?login=1">Im Dashboard einrichten</a>
-        <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
+        <a class="btn btn-secondary" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
         <button type="button" class="btn btn-secondary" onclick="closeFeatureDetail()">Schließen</button>
       </div>
     </div>
@@ -1168,8 +1168,8 @@
       <span>&copy; 2026 Morgens Bot by Mr_Morgens</span>
       <div class="footer-links">
         <a href="https://bot.mrmorgens.de/">Dashboard</a>
-        <a href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener">Bot einladen</a>
-        <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener">Support</a>
+        <a href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Bot einladen</a>
+        <a href="https://discord.gg/M2EQRjjmaH" target="_blank" rel="noopener noreferrer">Support</a>
         <a href="https://bot.mrmorgens.de/terms.html">Nutzungsbedingungen</a>
         <a href="https://bot.mrmorgens.de/privacy.html">Datenschutz</a>
       </div>
@@ -1300,6 +1300,14 @@
 
     document.querySelectorAll('.m-tab, .dc-ch').forEach(el => {
       el.addEventListener('click', () => showScene(el.dataset.scene));
+      if (el.classList.contains('dc-ch')) {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            showScene(el.dataset.scene);
+          }
+        });
+      }
     });
     showScene('welcome');
 
@@ -1337,7 +1345,6 @@
     }
 
     window.addEventListener('hashchange', () => openPage(resolveInitialPage(), false));
-    window.addEventListener('popstate', () => openPage(resolveInitialPage(), false));
     openPage(resolveInitialPage(), false);
 
     const FEATURE_DETAILS = {
@@ -1395,7 +1402,7 @@
         lead: 'Community-Aktionen direkt aus dem Dashboard starten und sauber verwalten.',
         points: [
           'Neustart-feste Giveaways mit Dauer, Preis, Gewinneranzahl und automatischer Auslosung.',
-          'Umfragen mit bis zu 10 Antwortmöglichkeiten und automatischen Reaktionen.',
+          'Umfragen mit bis zu 3 Antwortmöglichkeiten und automatischen Reaktionen.',
           'Vorschlagsbox (/vorschlag) mit Abstimmung und optionalem Diskussions-Thread.',
           'Statuswechsel durch Moderatoren via /vorschlag-status (Offen, Angenommen, Geschlossen).'
         ],
@@ -1512,7 +1519,7 @@
         title: 'Original Twitch-Badges & Emotes',
         lead: 'Saubere Darstellung gewohnter Rollen-Symbole und Community-Emotes.',
         points: [
-          'Originale Twitch-Abzeichen für Broadcaster, Mod, VIP, Subscriber und Partner.',
+          'Originale Twitch-Abzeichen für Broadcaster, Mod, VIP, Subscriber und Bits.',
           'Automatische Unterstützung für Twitch-, 7TV-, BetterTTV- und FrankerFaceZ-Emotes.',
           'Übernimmt die echten Twitch-Namensfarben jedes Zuschauers.'
         ],
@@ -1523,7 +1530,7 @@
         title: 'Chat-Befehle & 14 Module',
         lead: 'Vollständiger Twitch IRC-Chatbot direkt neben deinen Discord-Modulen.',
         points: [
-          'Unbegrenzte eigene Befehle mit Global- und Benutzer-Cooldown sowie Rollen-Berechtigung.',
+          'Bis zu 100 eigene Befehle mit Global- und Benutzer-Cooldown sowie Rollen-Berechtigung.',
           'Dauerhafte Gesamt-Watchtime (!watchtime in Tagen/Stunden/Minuten) inkl. StreamElements-Import.',
           'Followage (!followage), !uptime, !so, !title, !game und Chat-Benachrichtigungen.',
           'Integrierter !plan / !schedule Befehl aus dem Stream-Zeitplan.'
@@ -1662,6 +1669,16 @@
       }, 170);
     }
 
+    document.querySelectorAll('.feat-card[data-detail], .feat-card.clickable').forEach(card => {
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('role', 'button');
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          card.click();
+        }
+      });
+    });
     document.querySelectorAll('.feat-card[data-detail]').forEach(card => {
       card.addEventListener('click', () => openFeatureDetail(card.dataset.detail, card));
     });
@@ -1670,15 +1687,25 @@
     });
 
     (async () => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
       try {
-        const resp = await fetch('https://bot.mrmorgens.de/api/bot-info', { cache: 'no-store' });
+        const resp = await fetch('https://bot.mrmorgens.de/api/bot-info', {
+          cache: 'no-store',
+          signal: ctrl ? ctrl.signal : undefined
+        });
         if (!resp.ok) return;
         const info = await resp.json();
-        const cnt = info.guild_count ?? 1;
+        const cnt = Number(info.guild_count ?? 1);
+        const srvLabel = cnt === 1 ? '1 Server' : `${cnt} Servern`;
+        const dcSrvLabel = cnt === 1 ? '1 Discord-Server' : `${cnt} Discord-Servern`;
         const ver = info.bot_version ? ` · v${info.bot_version}` : '';
-        document.getElementById('heroLiveText').textContent = `Online · Aktiv auf ${cnt} Servern${ver}`;
-        document.getElementById('stripServerCount').textContent = `Aktiv auf ${cnt} Discord-Servern · Unterstützte Plattformen`;
-      } catch (_) {}
+        document.getElementById('heroLiveText').textContent = `Online · Aktiv auf ${srvLabel}${ver}`;
+        document.getElementById('stripServerCount').textContent = `Aktiv auf ${dcSrvLabel} · Unterstützte Plattformen`;
+      } catch (_) {
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     })();
   </script>
 </body>

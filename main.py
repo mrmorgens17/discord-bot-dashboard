@@ -7,6 +7,7 @@ import copy
 import html
 import hmac
 import json
+import math
 import time
 import queue
 import base64
@@ -20,7 +21,7 @@ import threading
 import subprocess
 import ipaddress
 import xml.etree.ElementTree as ET
-from collections import deque
+from collections import deque, OrderedDict
 from datetime import datetime, timedelta, timezone
 try:
     from zoneinfo import ZoneInfo
@@ -44,7 +45,14 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.43.0"
+BOT_VERSION = "2.46.0"
+
+# Ruhige Studio-Console-Farbpalette für Discord-Embeds
+STUDIO_COLOR_NEUTRAL = 0x2B2D31
+STUDIO_COLOR_ACCENT = 0x6E7BF2
+STUDIO_COLOR_OK = 0x4CC38A
+STUDIO_COLOR_WARN = 0xE5A93C
+STUDIO_COLOR_ERROR = 0xE5484D
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_STARTED_AT = time.time()
 BOT_BOOT_ID = str(int(BOT_STARTED_AT))
@@ -102,7 +110,6 @@ DEFAULT_ALLOWED_CORS_ORIGINS = {
     "http://127.0.0.1:8000",
     "http://localhost:25184",
     "http://127.0.0.1:25184",
-    "null",
 }
 
 # In-Memory Rate-Limit-Buckets: (ip, bucket_name) -> deque[timestamps]
@@ -118,7 +125,7 @@ SUPPORTED_SOCIAL_PLATFORMS = {
     "rss": {"label": "RSS-Feed", "color": "#F26522", "emoji": "📰"},
     "kick": {"label": "Kick", "color": "#53FC18", "emoji": "🟢"},
     "podcast": {"label": "Podcast", "color": "#8E44AD", "emoji": "🎙️"},
-    "game_updates": {"label": "Spiel-Update", "color": "#23A55A", "emoji": "🎮"},
+    "game_updates": {"label": "Spiel-Update", "color": "#4CC38A", "emoji": "🎮"},
 }
 
 # Musik-Bot Einstellungen (YouTube & SoundCloud)
@@ -143,7 +150,6 @@ YDL_EXTRACT_OPTS = {
     "extract_flat": "in_playlist",
     "playlistend": MUSIC_MAX_PLAYLIST_ITEMS,
     "skip_download": True,
-    "nocheckcertificate": True,
 }
 YDL_SINGLE_STREAM_OPTS = {
     "format": YDL_AUDIO_FORMAT,
@@ -152,7 +158,6 @@ YDL_SINGLE_STREAM_OPTS = {
     "noplaylist": True,
     "source_address": "0.0.0.0",
     "skip_download": True,
-    "nocheckcertificate": True,
 }
 
 ALLOWED_MUSIC_DOMAINS = (
@@ -170,10 +175,32 @@ TWITCH_MIN_ALERT_COOLDOWN = 30 * 60        # Mindestabstand (30 Min.) zwischen z
 # Cache-Dauer für verifizierte Discord OAuth Tokens (15 Min. – verhindert Discord-API 429 Rate-Limits)
 OAUTH_CACHE_TTL_SECONDS = 900
 oauth_fetch_lock = asyncio.Lock()
+oauth_token_locks = OrderedDict()
 
 config_cache = {}
 config_loaded_ok = False
 config_lock = asyncio.Lock()
+_master_key_fallback_active = False
+_undecryptable_secret_paths = {}  # dot-path -> original raw ciphertext
+
+_server_data_loaded_ok = False
+_twitch_state_loaded_ok = False
+_social_state_loaded_ok = False
+_server_data_save_lock = threading.Lock()
+_twitch_state_save_lock = threading.Lock()
+_social_state_save_lock = threading.Lock()
+_pending_server_data_save_task = None
+_obs_token_locks = {}
+_ticket_open_cooldowns = {}
+_buy_locks = {}
+_app_decision_in_flight = set()
+_twitch_chatbot_locks = {}
+_audit_log_locks = {}
+_invite_sync_locks = {}
+_temp_voice_cooldowns = {}
+_obs_upload_locks = {}
+_recent_security_removals = {}  # (guild_id, user_id) -> expire monotonic ts
+_dashboard_sig_cache = {"key": None, "sig": ""}
 
 # Verhindert Mehrfach-Start der HTTP-API & Mehrfach-Migration bei Discord-Reconnects
 api_server_started = False
@@ -268,7 +295,7 @@ OBS_OVERLAY_CSP = (
 
 def safe_internal_error(context: str, err: Exception, status: int = 500):
     """Loggt interne Details nur serverseitig und sendet nach außen eine sichere Standardmeldung."""
-    print(f"❌ Interner Fehler ({context}): {err}")
+    print(f"Interner Fehler ({context}): {err}")
     return json_response(
         {"error": "Interner Serverfehler – bitte versuche es kurz darauf erneut."},
         status=status,
@@ -335,9 +362,11 @@ def get_real_client_ip(request) -> str:
         if item.strip():
             trusted_proxies.add(item.strip())
     if remote_ip in trusted_proxies:
-        xff = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-        if xff:
-            return xff
+        xff_raw = request.headers.get("X-Forwarded-For") or ""
+        xff_parts = [p.strip() for p in xff_raw.split(",") if p.strip()]
+        for cand in reversed(xff_parts):
+            if cand not in trusted_proxies:
+                return cand
     return remote_ip
 
 
@@ -387,6 +416,11 @@ def _check_rate_limit(client_ip: str, path: str) -> bool:
                 q.popleft()
             if not q:
                 api_rate_limit_buckets.pop(old_key, None)
+        while len(api_rate_limit_buckets) > 5000:
+            oldest_k = next(iter(api_rate_limit_buckets), None)
+            if oldest_k is None:
+                break
+            api_rate_limit_buckets.pop(oldest_k, None)
 
     q = api_rate_limit_buckets.setdefault(key, deque())
     while q and now - q[0] > RATE_LIMIT_WINDOW_SECONDS:
@@ -413,11 +447,15 @@ def _get_or_create_master_key() -> bytes:
     try:
         if os.path.isfile(key_path):
             with open(key_path, "rb") as kf:
-                raw_k = kf.read().strip()
-            if len(raw_k) >= 32:
+                raw_k = kf.read()
+            if len(raw_k) == 32:
                 _cached_master_key = hashlib.sha256(raw_k).digest()
                 return _cached_master_key
-        new_key = secrets.token_bytes(32)
+            raw_stripped = raw_k.strip()
+            if len(raw_stripped) >= 32:
+                _cached_master_key = hashlib.sha256(raw_stripped).digest()
+                return _cached_master_key
+        new_key = secrets.token_hex(32).encode("ascii")
         with open(key_path, "wb") as kf:
             kf.write(new_key)
         if os.name == "posix":
@@ -427,7 +465,10 @@ def _get_or_create_master_key() -> bytes:
                 pass
         _cached_master_key = hashlib.sha256(new_key).digest()
         return _cached_master_key
-    except Exception:
+    except Exception as key_err:
+        global _master_key_fallback_active
+        _master_key_fallback_active = True
+        print(f"KRITISCH: Konnte {SECRET_KEY_FILE} nicht lesen/schreiben ({key_err}) – nutze temporären Fallback-Schlüssel! Bitte Dateirechte prüfen oder SECRET_MASTER_KEY setzen.")
         _cached_master_key = hashlib.sha256(os.path.abspath(__file__).encode("utf-8")).digest()
         return _cached_master_key
 
@@ -498,23 +539,43 @@ def decrypt_secret_value(stored: str) -> str:
 
 
 def _transform_config_secrets(cfg_dict: dict, encrypt: bool) -> dict:
-    """Verschlüsselt (beim Speichern) bzw. entschlüsselt (beim Laden) sensible API-Tokens in config.json."""
+    """Verschlüsselt (beim Speichern) bzw. entschlüsselt (beim Laden) sensible API-Tokens in config.json.
+    Schützt nicht entschlüsselbare Ciphertexte davor, beim nächsten Speichern still mit '' überschrieben zu werden."""
     if not isinstance(cfg_dict, dict):
         return cfg_dict
-    fn = encrypt_secret_value if encrypt else decrypt_secret_value
-    if cfg_dict.get("gemini_api_key"):
-        cfg_dict["gemini_api_key"] = fn(cfg_dict["gemini_api_key"])
+
+    def _apply_field(container: dict, key: str, path: str):
+        val = container.get(key)
+        if encrypt:
+            if not val and path in _undecryptable_secret_paths:
+                container[key] = _undecryptable_secret_paths[path]
+            elif val:
+                _undecryptable_secret_paths.pop(path, None)
+                container[key] = encrypt_secret_value(val)
+        else:
+            if val:
+                raw_s = str(val).strip()
+                dec = decrypt_secret_value(raw_s)
+                if raw_s.startswith(("enc:nacl:", "enc:s256:")) and not dec:
+                    _undecryptable_secret_paths[path] = raw_s
+                    print(f"Konnte Secret '{path}' nicht entschlüsseln – Original-Ciphertext wird geschützt.")
+                else:
+                    _undecryptable_secret_paths.pop(path, None)
+                container[key] = dec
+
+    if "gemini_api_key" in cfg_dict or (encrypt and "gemini_api_key" in _undecryptable_secret_paths):
+        _apply_field(cfg_dict, "gemini_api_key", "gemini_api_key")
     guilds = cfg_dict.get("guilds")
     if isinstance(guilds, dict):
-        for g_cfg in guilds.values():
+        for gid_k, g_cfg in guilds.items():
             if not isinstance(g_cfg, dict):
                 continue
             tc = g_cfg.get("twitch_chatbot")
             if isinstance(tc, dict):
-                if tc.get("oauth_token"):
-                    tc["oauth_token"] = fn(tc["oauth_token"])
-                if tc.get("se_jwt_token"):
-                    tc["se_jwt_token"] = fn(tc["se_jwt_token"])
+                for skey in ("oauth_token", "se_jwt_token"):
+                    spath = f"guilds.{gid_k}.twitch_chatbot.{skey}"
+                    if skey in tc or (encrypt and spath in _undecryptable_secret_paths):
+                        _apply_field(tc, skey, spath)
     return cfg_dict
 
 
@@ -541,11 +602,25 @@ def _record_fail2ban_strike(client_ip: str, reason: str = ""):
                 dq_k.popleft()
             if not dq_k:
                 fail2ban_strikes.pop(ip_k, None)
+        while len(fail2ban_strikes) > 5000:
+            oldest_ip = next(iter(fail2ban_strikes), None)
+            if oldest_ip is None:
+                break
+            fail2ban_strikes.pop(oldest_ip, None)
     dq = fail2ban_strikes.setdefault(client_ip, deque())
     while dq and (now - dq[0]) > FAIL2BAN_WINDOW_SEC:
         dq.popleft()
     dq.append(now)
     if len(dq) >= FAIL2BAN_MAX_STRIKES:
+        if len(fail2ban_banned_until) > 1000:
+            for ip_b, exp_b in list(fail2ban_banned_until.items()):
+                if exp_b <= now:
+                    fail2ban_banned_until.pop(ip_b, None)
+            while len(fail2ban_banned_until) > 5000:
+                oldest_b = next(iter(fail2ban_banned_until), None)
+                if oldest_b is None:
+                    break
+                fail2ban_banned_until.pop(oldest_b, None)
         fail2ban_banned_until[client_ip] = now + FAIL2BAN_BAN_SEC
         dq.clear()
         print(f"🚫 Fail2Ban: IP {client_ip} wurde für {FAIL2BAN_BAN_SEC // 60} Min. gesperrt ({reason or 'Auth-Fehler'}).")
@@ -562,7 +637,11 @@ async def security_and_ratelimit_middleware(request, handler):
     if origin and (origin in allowed_origins or origin in (same_origin_http, same_origin_https)):
         cors_allow = origin
 
-    is_protected_path = request.path.startswith("/api/") or request.path.startswith("/obs/")
+    is_protected_path = (
+        request.path.startswith("/api/")
+        or request.path.startswith("/obs/")
+        or request.path.startswith("/obs-media/")
+    )
     client_ip = get_real_client_ip(request) if is_protected_path else ""
 
     # 1) Fail2Ban-Prüfung (blockierte Angreifer-IPs sofort abweisen)
@@ -572,6 +651,9 @@ async def security_and_ratelimit_middleware(request, handler):
             status=403,
             headers=CORS_HEADERS,
         )
+        if cors_allow:
+            resp.headers["Access-Control-Allow-Origin"] = cors_allow
+            resp.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             resp.headers[hk] = hv
         return resp
@@ -663,7 +745,12 @@ async def is_safe_public_url(raw_url: str):
     if hostname in ("localhost", "ip6-localhost") or hostname.endswith((".local", ".internal", ".localhost")):
         return False, "Lokale oder interne Hostnamen sind aus Sicherheitsgründen blockiert."
 
-    if parsed.port not in (None, 80, 443):
+    try:
+        port = parsed.port
+    except ValueError:
+        return False, "Ungültiger Port in der URL."
+
+    if port not in (None, 80, 443):
         return False, "Nur Standard-Web-Ports (80/443) sind für externe Feeds erlaubt."
 
     # Wenn direkt eine IP-Adresse angegeben wurde
@@ -677,7 +764,7 @@ async def is_safe_public_url(raw_url: str):
 
     # DNS-Auflösung im Hintergrund-Thread prüfen
     try:
-        addr_infos = await asyncio.to_thread(socket.getaddrinfo, hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+        addr_infos = await asyncio.to_thread(socket.getaddrinfo, hostname, port or 443, type=socket.SOCK_STREAM)
     except Exception:
         return False, f"Host '{hostname}' konnte nicht aufgelöst werden."
 
@@ -692,8 +779,48 @@ async def is_safe_public_url(raw_url: str):
     return True, None
 
 
-async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, max_redirects=3):
-    """Führt GET mit SSRF-Prüfung auf jeder Weiterleitung durch."""
+def _is_youtube_url(raw_url: str) -> bool:
+    """Erlaubt ausschließlich echte YouTube-Domains (SSRF-Schutz für YouTube-Scraper/Feeds)."""
+    try:
+        parsed = urlparse(str(raw_url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    return host in ("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
+
+
+def _sanitize_media_url(raw_url: str, data_prefix: str = "", max_len: int = 500, guild_id=None, max_data_len: int = 262144) -> str:
+    """Erlaubt nur http(s)-URLs, eigene /obs-media/{guild_id}/-Uploads oder explizit freigegebene data:-URLs (ohne SVG)."""
+    raw_s = str(raw_url or "").strip()
+    if not raw_s:
+        return ""
+    if any(ch in raw_s for ch in ("\r", "\n", "\x00", '"', "'")):
+        return ""
+    low = raw_s.lower()
+    if low.startswith(("https://", "http://")):
+        return raw_s[:max_len]
+    if guild_id is not None:
+        gid_s = str(guild_id)
+        u_rel = raw_s[:max_len]
+        if re.fullmatch(rf"/obs-media/{re.escape(gid_s)}/[a-zA-Z0-9_-]{{6,64}}\.(gif|png|jpg|jpeg|webp|mp3|wav|ogg)", u_rel, re.IGNORECASE):
+            return u_rel
+    if data_prefix and low.startswith(data_prefix.lower()):
+        if "image/svg" in low[:64]:
+            return ""
+        if len(raw_s) <= max_data_len:
+            return raw_s
+    return ""
+
+
+def _parse_int_default(val, default: int) -> int:
+    parsed = parse_int(val)
+    return parsed if parsed is not None else default
+
+
+async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, max_redirects=3, max_bytes=2 * 1024 * 1024):
+    """Führt GET mit SSRF-Prüfung auf jeder Weiterleitung und Größenlimit durch."""
     current_url = url
     for _ in range(max_redirects + 1):
         safe, _ = await is_safe_public_url(current_url)
@@ -713,7 +840,13 @@ async def safe_http_get_text(session, url: str, headers=None, timeout_sec=10, ma
                 continue
             if resp.status != 200:
                 return None, resp.status
-            return await resp.text(), 200
+            raw = await resp.content.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                return None, 413
+            try:
+                return raw.decode(resp.charset or "utf-8", errors="replace"), 200
+            except LookupError:
+                return raw.decode("utf-8", errors="replace"), 200
     return None, 0
 
 
@@ -723,17 +856,17 @@ def default_guild_config():
         "prefix": "!",
         "language": "de",
         "timezone": "Europe/Berlin",
-        "default_embed_color": "#5865F2",
-        "accent_color": "#5865F2",
+        "default_embed_color": "#6E7BF2",
+        "accent_color": "#6E7BF2",
         "twitch_monitors": [],
         "social_alerts": [],
         "welcome": {},
         "goodbye": {
             "enabled": False,
             "channel_id": "",
-            "title": "👋 Auf Wiedersehen!",
+            "title": "Auf Wiedersehen",
             "message": "{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.",
-            "color": "#ED4245",
+            "color": "#E5484D",
         },
         "tickets": {},
         "reaction_roles": [],
@@ -745,7 +878,7 @@ def default_guild_config():
         "levels": {
             "enabled": False,
             "channel_id": "",
-            "message": "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!",
+            "message": "{user} hat **Level {level}** erreicht.",
             "xp_per_message": 15,
             "role_rewards": [],
         },
@@ -804,10 +937,10 @@ def default_guild_config():
             "verify_enabled": False,
             "verify_channel_id": "",
             "verify_role_id": "",
-            "verify_title": "✅ Server-Verifizierung",
+            "verify_title": "Server-Verifizierung",
             "verify_desc": "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.",
             "verify_button_label": "Regeln akzeptieren & verifizieren",
-            "verify_color": "#23A55A",
+            "verify_color": "#4CC38A",
         },
         "analytics": {
             "enabled": False,
@@ -817,10 +950,10 @@ def default_guild_config():
             "panel_channel_id": "",
             "review_channel_id": "",
             "accept_role_id": "",
-            "title": "📝 Team-Bewerbung",
+            "title": "Team-Bewerbung",
             "desc": "Du möchtest Teil unseres Teams werden? Klicke unten auf den Button und beantworte kurz unsere Fragen!",
             "button_label": "Jetzt bewerben",
-            "color": "#5865F2",
+            "color": "#6E7BF2",
             "questions": [
                 "Wie heißt du und wie alt bist du?",
                 "Für welche Rolle möchtest du dich bewerben?",
@@ -840,13 +973,13 @@ def default_guild_config():
             "enabled": False,
             "channel_id": "",
             "role_id": "",
-            "message": "🎂 Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉",
+            "message": "Herzlichen Glückwunsch zum Geburtstag, {user}! Alles Gute und viel Spaß heute! 🎉",
         },
         "role_panel_preset": {
             "channel_id": "",
-            "title": "🎭 Wähle deine Rollen",
+            "title": "Wähle deine Rollen",
             "desc": "Klicke auf einen Button oder wähle im Menü unten deine gewünschten Rollen aus – nochmal klicken entfernt sie wieder!",
-            "color": "#5865F2",
+            "color": "#6E7BF2",
             "style": "buttons",
             "items": [],
         },
@@ -858,7 +991,7 @@ def default_guild_config():
         "stream_schedule": {
             "enabled": False,
             "channel_id": "",
-            "title": "📅 Mein Stream-Zeitplan",
+            "title": "Mein Stream-Zeitplan",
             "note": "Alle Zeiten passen sich automatisch deiner lokalen Zeitzone an – inkl. Live-Countdown!",
             "color": "#9146FF",
             "twitch_cmd_enabled": True,
@@ -886,7 +1019,7 @@ def default_guild_config():
         "temp_voice": {
             "enabled": False,
             "hub_channel_id": "",
-            "name_template": "🔊 {user}s Kanal",
+            "name_template": "{user}s Kanal",
             "user_limit": 0,
         },
         "stat_channels": {
@@ -1031,11 +1164,14 @@ def get_guild_obs_alerts_config(guild_id):
 
 
 async def ensure_guild_obs_widget_token(guild_id):
-    cfg = get_guild_obs_alerts_config(guild_id)
-    if not cfg.get("widget_token"):
-        cfg["widget_token"] = secrets.token_urlsafe(24)
-        await save_guild_section(guild_id, "obs_alerts", cfg)
-    return cfg
+    gid_s = str(guild_id)
+    lock = _obs_token_locks.setdefault(("alert", gid_s), asyncio.Lock())
+    async with lock:
+        cfg = get_guild_obs_alerts_config(guild_id)
+        if not cfg.get("widget_token"):
+            cfg["widget_token"] = secrets.token_urlsafe(24)
+            await save_guild_section(guild_id, "obs_alerts", cfg)
+        return cfg
 
 
 def default_obs_chatbox_config():
@@ -1103,11 +1239,14 @@ def get_guild_obs_chatbox_config(guild_id):
 
 
 async def ensure_guild_obs_chatbox_token(guild_id):
-    cfg = get_guild_obs_chatbox_config(guild_id)
-    if not cfg.get("widget_token"):
-        cfg["widget_token"] = secrets.token_urlsafe(24)
-        await save_guild_section(guild_id, "obs_chatbox", cfg)
-    return cfg
+    gid_s = str(guild_id)
+    lock = _obs_token_locks.setdefault(("chat", gid_s), asyncio.Lock())
+    async with lock:
+        cfg = get_guild_obs_chatbox_config(guild_id)
+        if not cfg.get("widget_token"):
+            cfg["widget_token"] = secrets.token_urlsafe(24)
+            await save_guild_section(guild_id, "obs_chatbox", cfg)
+        return cfg
 
 
 def default_twitch_chatbot_config():
@@ -1162,8 +1301,8 @@ def default_twitch_chatbot_config():
             "warnings_before_timeout": 1,
             "timeout_duration": 300,
             "strike_reset_minutes": 30,
-            "warning_message": "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.",
-            "timeout_message": "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!",
+            "warning_message": "@{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout.",
+            "timeout_message": "@{user} wurde für {duration} in den Timeout geschickt ({reason})!",
         },
         "banned_words": [],
         "banned_words_warning": "@{user}, dieses Wort ist im Chat nicht erlaubt!",
@@ -1172,14 +1311,14 @@ def default_twitch_chatbot_config():
 
 
 TWITCH_8BALL_ANSWERS = [
-    "🎱 Ja, absolut!",
-    "🎱 Sieht sehr gut aus!",
-    "🎱 Auf jeden Fall!",
-    "🎱 Frag später noch einmal...",
-    "🎱 Kann ich gerade nicht genau sagen.",
-    "🎱 Eher nicht.",
-    "🎱 Meine Quellen sagen Nein.",
-    "🎱 Sehr unwahrscheinlich!",
+    "Ja, absolut!",
+    "Sieht sehr gut aus!",
+    "Auf jeden Fall!",
+    "Frag später noch einmal...",
+    "Kann ich gerade nicht genau sagen.",
+    "Eher nicht.",
+    "Meine Quellen sagen Nein.",
+    "Sehr unwahrscheinlich!",
 ]
 
 
@@ -1187,28 +1326,28 @@ def default_twitch_module_configs():
     return {
         "chat_alerts": {
             "follow_enabled": True,
-            "follow_msg": "💜 Danke für deinen Follow, @{user}! Willkommen im Stream!",
+            "follow_msg": "Danke für deinen Follow, @{user}! Willkommen im Stream!",
             "sub_enabled": True,
-            "sub_msg": "🌟 Vielen Dank für dein Abo, @{user}!",
+            "sub_msg": "Vielen Dank für dein Abo, @{user}!",
             "resub_enabled": True,
-            "resub_msg": "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!",
+            "resub_msg": "@{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!",
             "subgift_enabled": True,
-            "subgift_msg": "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!",
+            "subgift_msg": "@{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!",
             "community_gift_enabled": True,
             "community_gift_msg": "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!",
             "raid_enabled": True,
-            "raid_msg": "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!",
+            "raid_msg": "@{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!",
             "cheer_enabled": True,
-            "cheer_msg": "💎 Danke für {bits} Bits, @{user}!",
+            "cheer_msg": "Danke für {bits} Bits, @{user}!",
             "cheer_min_bits": 1,
         },
         "uptime": {
-            "online_text": "⏱️ {channel} ist seit {uptime} live!",
-            "offline_text": "⚫ {channel} ist aktuell offline.",
+            "online_text": "{channel} ist seit {uptime} live!",
+            "offline_text": "{channel} ist aktuell offline.",
             "cooldown": 10,
         },
         "shoutout": {
-            "response": "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜",
+            "response": "Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜",
             "userlevel": "mod",
         },
         "eightball": {
@@ -1218,7 +1357,7 @@ def default_twitch_module_configs():
         },
         "dice": {
             "max_sides": 6,
-            "response": "🎲 @{user} würfelt eine {roll} (1–{max})!",
+            "response": "@{user} würfelt eine {roll} (1–{max})!",
             "cooldown": 5,
         },
         "lurk": {
@@ -1226,16 +1365,16 @@ def default_twitch_module_configs():
             "cooldown": 30,
         },
         "commands_list": {
-            "response": "📋 Aktive Befehle: {list}",
+            "response": "Aktive Befehle: {list}",
             "cooldown": 15,
         },
         "quotes_enabled": {
-            "response": "💬 Zitat #{id}: „{text}“ — {author}",
+            "response": "Zitat #{id}: „{text}“ — {author}",
         },
         "coin": {
             "heads": "Kopf",
             "tails": "Zahl",
-            "response": "🪙 @{user} wirft eine Münze: {result}!",
+            "response": "@{user} wirft eine Münze: {result}!",
             "cooldown": 5,
         },
         "love": {
@@ -1248,17 +1387,17 @@ def default_twitch_module_configs():
         },
         "slots": {
             "response": "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}",
-            "win_text": "🎉 JACKPOT!!",
+            "win_text": "JACKPOT!",
             "lose_text": "Viel Glück beim nächsten Mal!",
             "cooldown": 10,
         },
         "followage": {
-            "response": "📅 @{touser} folgt {channel} bereits seit {followage}! 💜",
-            "not_following_text": "📅 @{touser} folgt {channel} aktuell noch nicht.",
+            "response": "@{touser} folgt {channel} bereits seit {followage}! 💜",
+            "not_following_text": "@{touser} folgt {channel} aktuell noch nicht.",
             "cooldown": 10,
         },
         "watchtime": {
-            "response": "⏱️ @{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜",
+            "response": "@{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜",
             "only_when_live": True,
             "cooldown": 10,
         },
@@ -1323,364 +1462,364 @@ SUPPORTED_LANGUAGES = ("de", "en", "fr", "es", "it", "nl", "pl", "tr", "pt", "ja
 
 TRANSLATIONS = {
     "de": {
-        "server_only": "❌ Dieser Befehl funktioniert nur auf einem Server.",
-        "need_vc": "❌ Du musst zuerst in einem Sprachkanal sein!",
-        "same_vc": "❌ Du musst im selben Sprachkanal wie der Bot sein.",
-        "not_in_vc": "❌ Der Bot ist aktuell in keinem Sprachkanal.",
-        "skipped": "⏭️ Aktueller Song wurde übersprungen.",
-        "paused": "⏸️ Musik pausiert.",
-        "resumed": "▶️ Musik fortgesetzt.",
-        "stopped": "⏹️ Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.",
-        "volume_set": "🔊 Lautstärke auf **{pct}%** eingestellt.",
-        "automod_removed": "⚠️ {user}, deine Nachricht enthielt {reason} und wurde entfernt.",
-        "afk_set": "💤 {user} ist jetzt **AFK**: {reason}",
-        "afk_back": "👋 Willkommen zurück {user}, dein AFK-Status wurde entfernt!",
-        "afk_is": "💤 **{name}** ist aktuell AFK: _{reason}_",
-        "help_title": "📘 Bot-Hilfe & Befehlsübersicht",
+        "server_only": "Dieser Befehl funktioniert nur auf einem Server.",
+        "need_vc": "Du musst zuerst in einem Sprachkanal sein!",
+        "same_vc": "Du musst im selben Sprachkanal wie der Bot sein.",
+        "not_in_vc": "Der Bot ist aktuell in keinem Sprachkanal.",
+        "skipped": "Aktueller Song wurde übersprungen.",
+        "paused": "Musik pausiert.",
+        "resumed": "Musik fortgesetzt.",
+        "stopped": "Musik gestoppt, Warteschlange geleert und Sprachkanal verlassen.",
+        "volume_set": "Lautstärke auf **{pct}%** eingestellt.",
+        "automod_removed": "{user}, deine Nachricht enthielt {reason} und wurde entfernt.",
+        "afk_set": "{user} ist jetzt **AFK**: {reason}",
+        "afk_back": "Willkommen zurück {user}, dein AFK-Status wurde entfernt!",
+        "afk_is": "**{name}** ist aktuell AFK: _{reason}_",
+        "help_title": "Bot-Hilfe & Befehlsübersicht",
         "help_desc": "Hier sind alle aktiven Befehle auf diesem Server:",
-        "help_music": "🎵 Musik-Bot (YouTube & SoundCloud)",
-        "help_community": "🏆 Level & Community",
-        "help_mod": "🛡️ Moderation & Hilfsprogramme",
-        "help_support": "🎧 Support & Fragen",
+        "help_music": "Musik-Bot (YouTube & SoundCloud)",
+        "help_community": "Level & Community",
+        "help_mod": "Moderation & Hilfsprogramme",
+        "help_support": "Support & Fragen",
         "help_support_val": "Du brauchst Hilfe oder willst einen Fehler melden? Öffne ein Ticket auf unserem Support-Discord: {url}",
-        "rank_title": "🏆 Rang von {name}",
-        "lb_title": "🏆 Bestenliste • {server}",
-        "lb_empty": "📭 Es wurden auf diesem Server noch keine XP gesammelt.",
-        "warn_title": "⚠️ Verwarnung ausgesprochen",
-        "no_warns": "✅ **{name}** hat keine Verwarnungen.",
-        "warns_cleared": "🗑️ **{count}** Verwarnung(en) von {user} wurden gelöscht.",
-        "need_mod": "❌ Du benötigst Moderations-Rechte für diesen Befehl.",
-        "suggestion_title": "💡 Neuer Community-Vorschlag",
-        "suggestion_status_open": "🟡 Offen – stimmt unten ab!",
-        "suggestion_sent": "✅ Dein Vorschlag wurde in {channel} gepostet!",
-        "invites_title": "📨 Einladungen von {name}",
+        "rank_title": "Rang von {name}",
+        "lb_title": "Bestenliste • {server}",
+        "lb_empty": "Es wurden auf diesem Server noch keine XP gesammelt.",
+        "warn_title": "Verwarnung ausgesprochen",
+        "no_warns": "**{name}** hat keine Verwarnungen.",
+        "warns_cleared": "**{count}** Verwarnung(en) von {user} wurden gelöscht.",
+        "need_mod": "Du benötigst Moderations-Rechte für diesen Befehl.",
+        "suggestion_title": "Neuer Community-Vorschlag",
+        "suggestion_status_open": "Offen – stimmt unten ab!",
+        "suggestion_sent": "Dein Vorschlag wurde in {channel} gepostet!",
+        "invites_title": "Einladungen von {name}",
         "invites_desc": "{user} hat bisher **{count}** Mitglied(er) auf **{server}** eingeladen!",
-        "remind_set": "⏰ Alles klar {user}! Ich erinnere dich <t:{ts}:R> an: **{msg}**",
-        "remind_title": "⏰ Erinnerung!",
+        "remind_set": "Alles klar {user}! Ich erinnere dich <t:{ts}:R> an: **{msg}**",
+        "remind_title": "Erinnerung!",
     },
     "en": {
-        "server_only": "❌ This command can only be used inside a server.",
-        "need_vc": "❌ You must join a voice channel first!",
-        "same_vc": "❌ You need to be in the same voice channel as the bot.",
-        "not_in_vc": "❌ The bot is not currently in a voice channel.",
-        "skipped": "⏭️ Current track skipped.",
-        "paused": "⏸️ Playback paused.",
-        "resumed": "▶️ Playback resumed.",
-        "stopped": "⏹️ Music stopped, queue cleared and left the voice channel.",
-        "volume_set": "🔊 Volume set to **{pct}%**.",
-        "automod_removed": "⚠️ {user}, your message violated Auto-Mod rules ({reason}) and was removed.",
-        "afk_set": "💤 {user} is now **AFK**: {reason}",
-        "afk_back": "👋 Welcome back {user}, your AFK status has been removed!",
-        "afk_is": "💤 **{name}** is currently AFK: _{reason}_",
-        "help_title": "📘 Bot Help & Commands",
+        "server_only": "This command can only be used inside a server.",
+        "need_vc": "You must join a voice channel first!",
+        "same_vc": "You need to be in the same voice channel as the bot.",
+        "not_in_vc": "The bot is not currently in a voice channel.",
+        "skipped": "Current track skipped.",
+        "paused": "Playback paused.",
+        "resumed": "Playback resumed.",
+        "stopped": "Music stopped, queue cleared and left the voice channel.",
+        "volume_set": "Volume set to **{pct}%**.",
+        "automod_removed": "{user}, your message violated Auto-Mod rules ({reason}) and was removed.",
+        "afk_set": "{user} is now **AFK**: {reason}",
+        "afk_back": "Welcome back {user}, your AFK status has been removed!",
+        "afk_is": "**{name}** is currently AFK: _{reason}_",
+        "help_title": "Bot Help & Commands",
         "help_desc": "Here are all active commands on this server:",
-        "help_music": "🎵 Music Bot (YouTube & SoundCloud)",
-        "help_community": "🏆 Levels & Community",
-        "help_mod": "🛡️ Moderation & Utilities",
-        "help_support": "🎧 Support & Questions",
+        "help_music": "Music Bot (YouTube & SoundCloud)",
+        "help_community": "Levels & Community",
+        "help_mod": "Moderation & Utilities",
+        "help_support": "Support & Questions",
         "help_support_val": "Need help or found a bug? Open a ticket on our Support Discord: {url}",
-        "rank_title": "🏆 Rank of {name}",
-        "lb_title": "🏆 Leaderboard • {server}",
-        "lb_empty": "📭 No XP has been earned on this server yet.",
-        "warn_title": "⚠️ Warning issued",
-        "no_warns": "✅ **{name}** has no warnings.",
-        "warns_cleared": "🗑️ Cleared **{count}** warning(s) for {user}.",
-        "need_mod": "❌ You need moderation permissions to use this command.",
-        "suggestion_title": "💡 New Community Suggestion",
-        "suggestion_status_open": "🟡 Open – vote below!",
-        "suggestion_sent": "✅ Your suggestion was posted in {channel}!",
-        "invites_title": "📨 Invites of {name}",
+        "rank_title": "Rank of {name}",
+        "lb_title": "Leaderboard • {server}",
+        "lb_empty": "No XP has been earned on this server yet.",
+        "warn_title": "Warning issued",
+        "no_warns": "**{name}** has no warnings.",
+        "warns_cleared": "Cleared **{count}** warning(s) for {user}.",
+        "need_mod": "You need moderation permissions to use this command.",
+        "suggestion_title": "New Community Suggestion",
+        "suggestion_status_open": "Open – vote below!",
+        "suggestion_sent": "Your suggestion was posted in {channel}!",
+        "invites_title": "Invites of {name}",
         "invites_desc": "{user} has invited **{count}** member(s) to **{server}**!",
-        "remind_set": "⏰ Got it {user}! I will remind you <t:{ts}:R> about: **{msg}**",
-        "remind_title": "⏰ Reminder!",
+        "remind_set": "Got it {user}! I will remind you <t:{ts}:R> about: **{msg}**",
+        "remind_title": "Reminder!",
     },
     "fr": {
-        "server_only": "❌ Cette commande fonctionne uniquement sur un serveur.",
-        "need_vc": "❌ Tu dois d'abord rejoindre un salon vocal !",
-        "same_vc": "❌ Tu dois être dans le même salon vocal que le bot.",
-        "not_in_vc": "❌ Le bot n'est pas dans un salon vocal.",
-        "skipped": "⏭️ Musique suivante !",
-        "paused": "⏸️ Lecture en pause.",
-        "resumed": "▶️ Lecture reprise.",
-        "stopped": "⏹️ Musique arrêtée, file vidée et déconnexion du vocal.",
-        "volume_set": "🔊 Volume réglé sur **{pct}%**.",
-        "automod_removed": "⚠️ {user}, ton message a été supprimé par l'Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} est maintenant **AFK** : {reason}",
-        "afk_back": "👋 Bon retour {user}, ton statut AFK a été retiré !",
-        "afk_is": "💤 **{name}** est actuellement AFK : _{reason}_",
-        "help_title": "📘 Aide & Commandes du Bot",
+        "server_only": "Cette commande fonctionne uniquement sur un serveur.",
+        "need_vc": "Tu dois d'abord rejoindre un salon vocal !",
+        "same_vc": "Tu dois être dans le même salon vocal que le bot.",
+        "not_in_vc": "Le bot n'est pas dans un salon vocal.",
+        "skipped": "Musique suivante !",
+        "paused": "Lecture en pause.",
+        "resumed": "Lecture reprise.",
+        "stopped": "Musique arrêtée, file vidée et déconnexion du vocal.",
+        "volume_set": "Volume réglé sur **{pct}%**.",
+        "automod_removed": "{user}, ton message a été supprimé par l'Auto-Mod ({reason}).",
+        "afk_set": "{user} est maintenant **AFK** : {reason}",
+        "afk_back": "Bon retour {user}, ton statut AFK a été retiré !",
+        "afk_is": "**{name}** est actuellement AFK : _{reason}_",
+        "help_title": "Aide & Commandes du Bot",
         "help_desc": "Voici toutes les commandes actives sur ce serveur :",
-        "help_music": "🎵 Bot Musical (YouTube & SoundCloud)",
-        "help_community": "🏆 Niveaux & Communauté",
-        "help_mod": "🛡️ Modération & Utilitaires",
-        "help_support": "🎧 Support & Questions",
+        "help_music": "Bot Musical (YouTube & SoundCloud)",
+        "help_community": "Niveaux & Communauté",
+        "help_mod": "Modération & Utilitaires",
+        "help_support": "Support & Questions",
         "help_support_val": "Besoin d'aide ? Ouvre un ticket sur notre serveur Support : {url}",
-        "rank_title": "🏆 Rang de {name}",
-        "lb_title": "🏆 Classement • {server}",
-        "lb_empty": "📭 Aucun XP n'a encore été gagné sur ce serveur.",
-        "warn_title": "⚠️ Avertissement émis",
-        "no_warns": "✅ **{name}** n'a aucun avertissement.",
-        "warns_cleared": "🗑️ **{count}** avertissement(s) supprimé(s) pour {user}.",
-        "need_mod": "❌ Permissions de modération requises.",
-        "suggestion_title": "💡 Nouvelle Suggestion",
-        "suggestion_status_open": "🟡 Ouvert – votez ci-dessous !",
-        "suggestion_sent": "✅ Ta suggestion a été publiée dans {channel} !",
-        "invites_title": "📨 Invitations de {name}",
+        "rank_title": "Rang de {name}",
+        "lb_title": "Classement • {server}",
+        "lb_empty": "Aucun XP n'a encore été gagné sur ce serveur.",
+        "warn_title": "Avertissement émis",
+        "no_warns": "**{name}** n'a aucun avertissement.",
+        "warns_cleared": "**{count}** avertissement(s) supprimé(s) pour {user}.",
+        "need_mod": "Permissions de modération requises.",
+        "suggestion_title": "Nouvelle Suggestion",
+        "suggestion_status_open": "Ouvert – votez ci-dessous !",
+        "suggestion_sent": "Ta suggestion a été publiée dans {channel} !",
+        "invites_title": "Invitations de {name}",
         "invites_desc": "{user} a invité **{count}** membre(s) sur **{server}** !",
-        "remind_set": "⏰ C'est noté {user} ! Rappel <t:{ts}:R> : **{msg}**",
-        "remind_title": "⏰ Rappel !",
+        "remind_set": "C'est noté {user} ! Rappel <t:{ts}:R> : **{msg}**",
+        "remind_title": "Rappel !",
     },
     "es": {
-        "server_only": "❌ Este comando solo funciona en un servidor.",
-        "need_vc": "❌ ¡Primero debes unirte a un canal de voz!",
-        "same_vc": "❌ Debes estar en el mismo canal de voz que el bot.",
-        "not_in_vc": "❌ El bot no está en ningún canal de voz.",
-        "skipped": "⏭️ Canción omitida.",
-        "paused": "⏸️ Reproducción pausada.",
-        "resumed": "▶️ Reproducción reanudada.",
-        "stopped": "⏹️ Música detenida y canal de voz abandonado.",
-        "volume_set": "🔊 Volumen ajustado al **{pct}%**.",
-        "automod_removed": "⚠️ {user}, tu mensaje fue eliminado por Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} ahora está **AFK**: {reason}",
-        "afk_back": "👋 ¡Bienvenido de vuelta {user}, tu estado AFK fue eliminado!",
-        "afk_is": "💤 **{name}** está actualmente AFK: _{reason}_",
-        "help_title": "📘 Ayuda y Comandos del Bot",
+        "server_only": "Este comando solo funciona en un servidor.",
+        "need_vc": "¡Primero debes unirte a un canal de voz!",
+        "same_vc": "Debes estar en el mismo canal de voz que el bot.",
+        "not_in_vc": "El bot no está en ningún canal de voz.",
+        "skipped": "Canción omitida.",
+        "paused": "Reproducción pausada.",
+        "resumed": "Reproducción reanudada.",
+        "stopped": "Música detenida y canal de voz abandonado.",
+        "volume_set": "Volumen ajustado al **{pct}%**.",
+        "automod_removed": "{user}, tu mensaje fue eliminado por Auto-Mod ({reason}).",
+        "afk_set": "{user} ahora está **AFK**: {reason}",
+        "afk_back": "¡Bienvenido de vuelta {user}, tu estado AFK fue eliminado!",
+        "afk_is": "**{name}** está actualmente AFK: _{reason}_",
+        "help_title": "Ayuda y Comandos del Bot",
         "help_desc": "Aquí están todos los comandos activos en este servidor:",
-        "help_music": "🎵 Bot de Música (YouTube & SoundCloud)",
-        "help_community": "🏆 Niveles y Comunidad",
-        "help_mod": "🛡️ Moderación y Utilidades",
-        "help_support": "🎧 Soporte y Preguntas",
+        "help_music": "Bot de Música (YouTube & SoundCloud)",
+        "help_community": "Niveles y Comunidad",
+        "help_mod": "Moderación y Utilidades",
+        "help_support": "Soporte y Preguntas",
         "help_support_val": "¿Necesitas ayuda? Abre un ticket en nuestro Discord de Soporte: {url}",
-        "rank_title": "🏆 Rango de {name}",
-        "lb_title": "🏆 Clasificación • {server}",
-        "lb_empty": "📭 Aún no se ha ganado XP en este servidor.",
-        "warn_title": "⚠️ Advertencia emitida",
-        "no_warns": "✅ **{name}** no tiene advertencias.",
-        "warns_cleared": "🗑️ Se eliminaron **{count}** advertencia(s) de {user}.",
-        "need_mod": "❌ Necesitas permisos de moderación para este comando.",
-        "suggestion_title": "💡 Nueva Sugerencia",
-        "suggestion_status_open": "🟡 Abierto – ¡vota abajo!",
-        "suggestion_sent": "✅ ¡Tu sugerencia se publicó en {channel}!",
-        "invites_title": "📨 Invitaciones de {name}",
+        "rank_title": "Rango de {name}",
+        "lb_title": "Clasificación • {server}",
+        "lb_empty": "Aún no se ha ganado XP en este servidor.",
+        "warn_title": "Advertencia emitida",
+        "no_warns": "**{name}** no tiene advertencias.",
+        "warns_cleared": "Se eliminaron **{count}** advertencia(s) de {user}.",
+        "need_mod": "Necesitas permisos de moderación para este comando.",
+        "suggestion_title": "Nueva Sugerencia",
+        "suggestion_status_open": "Abierto – ¡vota abajo!",
+        "suggestion_sent": "¡Tu sugerencia se publicó en {channel}!",
+        "invites_title": "Invitaciones de {name}",
         "invites_desc": "¡{user} ha invitado a **{count}** miembro(s) a **{server}**!",
-        "remind_set": "⏰ ¡Listo {user}! Te recordaré <t:{ts}:R>: **{msg}**",
-        "remind_title": "⏰ ¡Recordatorio!",
+        "remind_set": "¡Listo {user}! Te recordaré <t:{ts}:R>: **{msg}**",
+        "remind_title": "¡Recordatorio!",
     },
     "it": {
-        "server_only": "❌ Questo comando funziona solo in un server.",
-        "need_vc": "❌ Devi prima entrare in un canale vocale!",
-        "same_vc": "❌ Devi essere nello stesso canale vocale del bot.",
-        "not_in_vc": "❌ Il bot non è in un canale vocale.",
-        "skipped": "⏭️ Brano saltato.",
-        "paused": "⏸️ Riproduzione in pausa.",
-        "resumed": "▶️ Riproduzione ripresa.",
-        "stopped": "⏹️ Musica fermata e canale vocale lasciato.",
-        "volume_set": "🔊 Volume impostato al **{pct}%**.",
-        "automod_removed": "⚠️ {user}, il tuo messaggio è stato rimosso da Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} è ora **AFK**: {reason}",
-        "afk_back": "👋 Bentornato {user}, stato AFK rimosso!",
-        "afk_is": "💤 **{name}** è attualmente AFK: _{reason}_",
-        "help_title": "📘 Aiuto e Comandi del Bot",
+        "server_only": "Questo comando funziona solo in un server.",
+        "need_vc": "Devi prima entrare in un canale vocale!",
+        "same_vc": "Devi essere nello stesso canale vocale del bot.",
+        "not_in_vc": "Il bot non è in un canale vocale.",
+        "skipped": "Brano saltato.",
+        "paused": "Riproduzione in pausa.",
+        "resumed": "Riproduzione ripresa.",
+        "stopped": "Musica fermata e canale vocale lasciato.",
+        "volume_set": "Volume impostato al **{pct}%**.",
+        "automod_removed": "{user}, il tuo messaggio è stato rimosso da Auto-Mod ({reason}).",
+        "afk_set": "{user} è ora **AFK**: {reason}",
+        "afk_back": "Bentornato {user}, stato AFK rimosso!",
+        "afk_is": "**{name}** è attualmente AFK: _{reason}_",
+        "help_title": "Aiuto e Comandi del Bot",
         "help_desc": "Ecco tutti i comandi attivi su questo server:",
-        "help_music": "🎵 Bot Musica (YouTube & SoundCloud)",
-        "help_community": "🏆 Livelli & Community",
-        "help_mod": "🛡️ Moderazione & Utilità",
-        "help_support": "🎧 Supporto & Domande",
+        "help_music": "Bot Musica (YouTube & SoundCloud)",
+        "help_community": "Livelli & Community",
+        "help_mod": "Moderazione & Utilità",
+        "help_support": "Supporto & Domande",
         "help_support_val": "Hai bisogno di aiuto? Apri un ticket sul nostro Discord di Supporto: {url}",
-        "rank_title": "🏆 Grado di {name}",
-        "lb_title": "🏆 Classifica • {server}",
-        "lb_empty": "📭 Nessun XP guadagnato su questo server.",
-        "warn_title": "⚠️ Ammonizione emessa",
-        "no_warns": "✅ **{name}** non ha ammonizioni.",
-        "warns_cleared": "🗑️ Rimosse **{count}** ammonizioni per {user}.",
-        "need_mod": "❌ Servono i permessi di moderazione.",
-        "suggestion_title": "💡 Nuovo Suggerimento",
-        "suggestion_status_open": "🟡 Aperto – vota sotto!",
-        "suggestion_sent": "✅ Il tuo suggerimento è stato pubblicato in {channel}!",
-        "invites_title": "📨 Inviti di {name}",
+        "rank_title": "Grado di {name}",
+        "lb_title": "Classifica • {server}",
+        "lb_empty": "Nessun XP guadagnato su questo server.",
+        "warn_title": "Ammonizione emessa",
+        "no_warns": "**{name}** non ha ammonizioni.",
+        "warns_cleared": "Rimosse **{count}** ammonizioni per {user}.",
+        "need_mod": "Servono i permessi di moderazione.",
+        "suggestion_title": "Nuovo Suggerimento",
+        "suggestion_status_open": "Aperto – vota sotto!",
+        "suggestion_sent": "Il tuo suggerimento è stato pubblicato in {channel}!",
+        "invites_title": "Inviti di {name}",
         "invites_desc": "{user} ha invitato **{count}** membro/i su **{server}**!",
-        "remind_set": "⏰ Perfetto {user}! Ti avviserò <t:{ts}:R>: **{msg}**",
-        "remind_title": "⏰ Promemoria!",
+        "remind_set": "Perfetto {user}! Ti avviserò <t:{ts}:R>: **{msg}**",
+        "remind_title": "Promemoria!",
     },
     "nl": {
-        "server_only": "❌ Dit commando werkt alleen op een server.",
-        "need_vc": "❌ Ga eerst in een spraakkanaal zitten!",
-        "same_vc": "❌ Je moet in hetzelfde spraakkanaal als de bot zitten.",
-        "not_in_vc": "❌ De bot zit momenteel niet in een spraakkanaal.",
-        "skipped": "⏭️ Huidig nummer overgeslagen.",
-        "paused": "⏸️ Muziek gepauzeerd.",
-        "resumed": "▶️ Muziek hervat.",
-        "stopped": "⏹️ Muziek gestopt en spraakkanaal verlaten.",
-        "volume_set": "🔊 Volume ingesteld op **{pct}%**.",
-        "automod_removed": "⚠️ {user}, je bericht is verwijderd door Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} is nu **AFK**: {reason}",
-        "afk_back": "👋 Welkom terug {user}, je AFK-status is verwijderd!",
-        "afk_is": "💤 **{name}** is momenteel AFK: _{reason}_",
-        "help_title": "📘 Bot Help & Commando's",
+        "server_only": "Dit commando werkt alleen op een server.",
+        "need_vc": "Ga eerst in een spraakkanaal zitten!",
+        "same_vc": "Je moet in hetzelfde spraakkanaal als de bot zitten.",
+        "not_in_vc": "De bot zit momenteel niet in een spraakkanaal.",
+        "skipped": "Huidig nummer overgeslagen.",
+        "paused": "Muziek gepauzeerd.",
+        "resumed": "Muziek hervat.",
+        "stopped": "Muziek gestopt en spraakkanaal verlaten.",
+        "volume_set": "Volume ingesteld op **{pct}%**.",
+        "automod_removed": "{user}, je bericht is verwijderd door Auto-Mod ({reason}).",
+        "afk_set": "{user} is nu **AFK**: {reason}",
+        "afk_back": "Welkom terug {user}, je AFK-status is verwijderd!",
+        "afk_is": "**{name}** is momenteel AFK: _{reason}_",
+        "help_title": "Bot Help & Commando's",
         "help_desc": "Hier zijn alle actieve commando's op deze server:",
-        "help_music": "🎵 Muziekbot (YouTube & SoundCloud)",
-        "help_community": "🏆 Levels & Community",
-        "help_mod": "🛡️ Moderatie & Hulpmiddelen",
-        "help_support": "🎧 Support & Vragen",
+        "help_music": "Muziekbot (YouTube & SoundCloud)",
+        "help_community": "Levels & Community",
+        "help_mod": "Moderatie & Hulpmiddelen",
+        "help_support": "Support & Vragen",
         "help_support_val": "Hulp nodig? Open een ticket op onze Support Discord: {url}",
-        "rank_title": "🏆 Rang van {name}",
-        "lb_title": "🏆 Ranglijst • {server}",
-        "lb_empty": "📭 Er is nog geen XP verdiend op deze server.",
-        "warn_title": "⚠️ Waarschuwing gegeven",
-        "no_warns": "✅ **{name}** heeft geen waarschuwingen.",
-        "warns_cleared": "🗑️ **{count}** waarschuwing(en) verwijderd voor {user}.",
-        "need_mod": "❌ Je hebt moderatierechten nodig.",
-        "suggestion_title": "💡 Nieuwe Suggestie",
-        "suggestion_status_open": "🟡 Open – stem hieronder!",
-        "suggestion_sent": "✅ Je suggestie is geplaatst in {channel}!",
-        "invites_title": "📨 Uitnodigingen van {name}",
+        "rank_title": "Rang van {name}",
+        "lb_title": "Ranglijst • {server}",
+        "lb_empty": "Er is nog geen XP verdiend op deze server.",
+        "warn_title": "Waarschuwing gegeven",
+        "no_warns": "**{name}** heeft geen waarschuwingen.",
+        "warns_cleared": "**{count}** waarschuwing(en) verwijderd voor {user}.",
+        "need_mod": "Je hebt moderatierechten nodig.",
+        "suggestion_title": "Nieuwe Suggestie",
+        "suggestion_status_open": "Open – stem hieronder!",
+        "suggestion_sent": "Je suggestie is geplaatst in {channel}!",
+        "invites_title": "Uitnodigingen van {name}",
         "invites_desc": "{user} heeft **{count}** lid/leden uitgenodigd voor **{server}**!",
-        "remind_set": "⏰ Komt goed {user}! Ik herinner je <t:{ts}:R> aan: **{msg}**",
-        "remind_title": "⏰ Herinnering!",
+        "remind_set": "Komt goed {user}! Ik herinner je <t:{ts}:R> aan: **{msg}**",
+        "remind_title": "Herinnering!",
     },
     "pl": {
-        "server_only": "❌ Ta komenda działa tylko na serwerze.",
-        "need_vc": "❌ Najpierw dołącz do kanału głosowego!",
-        "same_vc": "❌ Musisz być na tym samym kanale głosowym co bot.",
-        "not_in_vc": "❌ Bot nie znajduje się na żadnym kanale głosowym.",
-        "skipped": "⏭️ Pominięto utwór.",
-        "paused": "⏸️ Wstrzymano odtwarzanie.",
-        "resumed": "▶️ Wznowiono odtwarzanie.",
-        "stopped": "⏹️ Zatrzymano muzykę i opuszczono kanał głosowy.",
-        "volume_set": "🔊 Głośność ustawiona na **{pct}%**.",
-        "automod_removed": "⚠️ {user}, Twoja wiadomość została usunięta przez Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} jest teraz **AFK**: {reason}",
-        "afk_back": "👋 Witaj ponownie {user}, status AFK został usunięty!",
-        "afk_is": "💤 **{name}** jest obecnie AFK: _{reason}_",
-        "help_title": "📘 Pomoc i Komendy Bota",
+        "server_only": "Ta komenda działa tylko na serwerze.",
+        "need_vc": "Najpierw dołącz do kanału głosowego!",
+        "same_vc": "Musisz być na tym samym kanale głosowym co bot.",
+        "not_in_vc": "Bot nie znajduje się na żadnym kanale głosowym.",
+        "skipped": "Pominięto utwór.",
+        "paused": "Wstrzymano odtwarzanie.",
+        "resumed": "Wznowiono odtwarzanie.",
+        "stopped": "Zatrzymano muzykę i opuszczono kanał głosowy.",
+        "volume_set": "Głośność ustawiona na **{pct}%**.",
+        "automod_removed": "{user}, Twoja wiadomość została usunięta przez Auto-Mod ({reason}).",
+        "afk_set": "{user} jest teraz **AFK**: {reason}",
+        "afk_back": "Witaj ponownie {user}, status AFK został usunięty!",
+        "afk_is": "**{name}** jest obecnie AFK: _{reason}_",
+        "help_title": "Pomoc i Komendy Bota",
         "help_desc": "Oto wszystkie aktywne komendy na tym serwerze:",
-        "help_music": "🎵 Bot Muzyczny (YouTube & SoundCloud)",
-        "help_community": "🏆 Poziomy i Społeczność",
-        "help_mod": "🛡️ Moderacja i Narzędzia",
-        "help_support": "🎧 Pomoc i Pytania",
+        "help_music": "Bot Muzyczny (YouTube & SoundCloud)",
+        "help_community": "Poziomy i Społeczność",
+        "help_mod": "Moderacja i Narzędzia",
+        "help_support": "Pomoc i Pytania",
         "help_support_val": "Potrzebujesz pomocy? Otwórz ticket na naszym Discordzie: {url}",
-        "rank_title": "🏆 Ranga użytkownika {name}",
-        "lb_title": "🏆 Ranking • {server}",
-        "lb_empty": "📭 Na tym serwerze nikt jeszcze nie zdobył XP.",
-        "warn_title": "⚠️ Ostrzeżenie wydane",
-        "no_warns": "✅ **{name}** nie ma żadnych ostrzeżeń.",
-        "warns_cleared": "🗑️ Usunięto **{count}** ostrzeżeń dla {user}.",
-        "need_mod": "❌ Wymagane uprawnienia moderacyjne.",
-        "suggestion_title": "💡 Nowa Propozycja",
-        "suggestion_status_open": "🟡 Otwarte – zagłosuj poniżej!",
-        "suggestion_sent": "✅ Twoja propozycja została wysłana na {channel}!",
-        "invites_title": "📨 Zaproszenia użytkownika {name}",
+        "rank_title": "Ranga użytkownika {name}",
+        "lb_title": "Ranking • {server}",
+        "lb_empty": "Na tym serwerze nikt jeszcze nie zdobył XP.",
+        "warn_title": "Ostrzeżenie wydane",
+        "no_warns": "**{name}** nie ma żadnych ostrzeżeń.",
+        "warns_cleared": "Usunięto **{count}** ostrzeżeń dla {user}.",
+        "need_mod": "Wymagane uprawnienia moderacyjne.",
+        "suggestion_title": "Nowa Propozycja",
+        "suggestion_status_open": "Otwarte – zagłosuj poniżej!",
+        "suggestion_sent": "Twoja propozycja została wysłana na {channel}!",
+        "invites_title": "Zaproszenia użytkownika {name}",
         "invites_desc": "{user} zaprosił(a) **{count}** osób na **{server}**!",
-        "remind_set": "⏰ Jasne {user}! Przypomnę Ci <t:{ts}:R>: **{msg}**",
-        "remind_title": "⏰ Przypomnienie!",
+        "remind_set": "Jasne {user}! Przypomnę Ci <t:{ts}:R>: **{msg}**",
+        "remind_title": "Przypomnienie!",
     },
     "tr": {
-        "server_only": "❌ Bu komut yalnızca bir sunucuda kullanılabilir.",
-        "need_vc": "❌ Önce bir ses kanalına katılmalısın!",
-        "same_vc": "❌ Bot ile aynı ses kanalında olmalısın.",
-        "not_in_vc": "❌ Bot şu anda bir ses kanalında değil.",
-        "skipped": "⏭️ Şarkı atlandı.",
-        "paused": "⏸️ Müzik duraklatıldı.",
-        "resumed": "▶️ Müzik devam ediyor.",
-        "stopped": "⏹️ Müzik durduruldu ve ses kanalından çıkıldı.",
-        "volume_set": "🔊 Ses seviyesi **%{pct}** olarak ayarlandı.",
-        "automod_removed": "⚠️ {user}, mesajın Auto-Mod tarafından silindi ({reason}).",
-        "afk_set": "💤 {user} artık **AFK**: {reason}",
-        "afk_back": "👋 Tekrar hoş geldin {user}, AFK durumun kaldırıldı!",
-        "afk_is": "💤 **{name}** şu anda AFK: _{reason}_",
-        "help_title": "📘 Bot Yardım & Komutlar",
+        "server_only": "Bu komut yalnızca bir sunucuda kullanılabilir.",
+        "need_vc": "Önce bir ses kanalına katılmalısın!",
+        "same_vc": "Bot ile aynı ses kanalında olmalısın.",
+        "not_in_vc": "Bot şu anda bir ses kanalında değil.",
+        "skipped": "Şarkı atlandı.",
+        "paused": "Müzik duraklatıldı.",
+        "resumed": "Müzik devam ediyor.",
+        "stopped": "Müzik durduruldu ve ses kanalından çıkıldı.",
+        "volume_set": "Ses seviyesi **%{pct}** olarak ayarlandı.",
+        "automod_removed": "{user}, mesajın Auto-Mod tarafından silindi ({reason}).",
+        "afk_set": "{user} artık **AFK**: {reason}",
+        "afk_back": "Tekrar hoş geldin {user}, AFK durumun kaldırıldı!",
+        "afk_is": "**{name}** şu anda AFK: _{reason}_",
+        "help_title": "Bot Yardım & Komutlar",
         "help_desc": "Bu sunucudaki tüm aktif komutlar:",
-        "help_music": "🎵 Müzik Botu (YouTube & SoundCloud)",
-        "help_community": "🏆 Seviye & Topluluk",
-        "help_mod": "🛡️ Moderasyon & Araçlar",
-        "help_support": "🎧 Destek & Sorular",
+        "help_music": "Müzik Botu (YouTube & SoundCloud)",
+        "help_community": "Seviye & Topluluk",
+        "help_mod": "Moderasyon & Araçlar",
+        "help_support": "Destek & Sorular",
         "help_support_val": "Yardıma mı ihtiyacın var? Destek sunucumuzda ticket aç: {url}",
-        "rank_title": "🏆 {name} Sıralaması",
-        "lb_title": "🏆 Liderlik Tablosu • {server}",
-        "lb_empty": "📭 Bu sunucuda henüz XP kazanılmadı.",
-        "warn_title": "⚠️ Uyarı Verildi",
-        "no_warns": "✅ **{name}** hiç uyarı almamış.",
-        "warns_cleared": "🗑️ {user} kullanıcısının **{count}** uyarısı silindi.",
-        "need_mod": "❌ Moderasyon yetkisine ihtiyacın var.",
-        "suggestion_title": "💡 Yeni Topluluk Önerisi",
-        "suggestion_status_open": "🟡 Açık – aşağıdan oy ver!",
-        "suggestion_sent": "✅ Önerin {channel} kanalına gönderildi!",
-        "invites_title": "📨 {name} Davetleri",
+        "rank_title": "{name} Sıralaması",
+        "lb_title": "Liderlik Tablosu • {server}",
+        "lb_empty": "Bu sunucuda henüz XP kazanılmadı.",
+        "warn_title": "Uyarı Verildi",
+        "no_warns": "**{name}** hiç uyarı almamış.",
+        "warns_cleared": "{user} kullanıcısının **{count}** uyarısı silindi.",
+        "need_mod": "Moderasyon yetkisine ihtiyacın var.",
+        "suggestion_title": "Yeni Topluluk Önerisi",
+        "suggestion_status_open": "Açık – aşağıdan oy ver!",
+        "suggestion_sent": "Önerin {channel} kanalına gönderildi!",
+        "invites_title": "{name} Davetleri",
         "invites_desc": "{user} şimdiye kadar **{server}** sunucusuna **{count}** kişi davet etti!",
-        "remind_set": "⏰ Tamam {user}! Sana <t:{ts}:R> hatırlatacağım: **{msg}**",
-        "remind_title": "⏰ Hatırlatma!",
+        "remind_set": "Tamam {user}! Sana <t:{ts}:R> hatırlatacağım: **{msg}**",
+        "remind_title": "Hatırlatma!",
     },
     "pt": {
-        "server_only": "❌ Este comando só funciona em um servidor.",
-        "need_vc": "❌ Você precisa entrar em um canal de voz primeiro!",
-        "same_vc": "❌ Você precisa estar no mesmo canal de voz que o bot.",
-        "not_in_vc": "❌ O bot não está em nenhum canal de voz.",
-        "skipped": "⏭️ Música pulada.",
-        "paused": "⏸️ Reprodução pausada.",
-        "resumed": "▶️ Reprodução retomada.",
-        "stopped": "⏹️ Música parada e canal de voz deixado.",
-        "volume_set": "🔊 Volume definido para **{pct}%**.",
-        "automod_removed": "⚠️ {user}, sua mensagem foi removida pelo Auto-Mod ({reason}).",
-        "afk_set": "💤 {user} agora está **AFK**: {reason}",
-        "afk_back": "👋 Bem-vindo de volta {user}, seu status AFK foi removido!",
-        "afk_is": "💤 **{name}** está atualmente AFK: _{reason}_",
-        "help_title": "📘 Ajuda e Comandos do Bot",
+        "server_only": "Este comando só funciona em um servidor.",
+        "need_vc": "Você precisa entrar em um canal de voz primeiro!",
+        "same_vc": "Você precisa estar no mesmo canal de voz que o bot.",
+        "not_in_vc": "O bot não está em nenhum canal de voz.",
+        "skipped": "Música pulada.",
+        "paused": "Reprodução pausada.",
+        "resumed": "Reprodução retomada.",
+        "stopped": "Música parada e canal de voz deixado.",
+        "volume_set": "Volume definido para **{pct}%**.",
+        "automod_removed": "{user}, sua mensagem foi removida pelo Auto-Mod ({reason}).",
+        "afk_set": "{user} agora está **AFK**: {reason}",
+        "afk_back": "Bem-vindo de volta {user}, seu status AFK foi removido!",
+        "afk_is": "**{name}** está atualmente AFK: _{reason}_",
+        "help_title": "Ajuda e Comandos do Bot",
         "help_desc": "Aqui estão todos os comandos ativos neste servidor:",
-        "help_music": "🎵 Bot de Música (YouTube & SoundCloud)",
-        "help_community": "🏆 Níveis e Comunidade",
-        "help_mod": "🛡️ Moderação e Utilitários",
-        "help_support": "🎧 Suporte e Dúvidas",
+        "help_music": "Bot de Música (YouTube & SoundCloud)",
+        "help_community": "Níveis e Comunidade",
+        "help_mod": "Moderação e Utilitários",
+        "help_support": "Suporte e Dúvidas",
         "help_support_val": "Precisa de ajuda? Abra um ticket no nosso Discord de Suporte: {url}",
-        "rank_title": "🏆 Rank de {name}",
-        "lb_title": "🏆 Classificação • {server}",
-        "lb_empty": "📭 Nenhum XP foi ganho neste servidor ainda.",
-        "warn_title": "⚠️ Aviso emitido",
-        "no_warns": "✅ **{name}** não possui avisos.",
-        "warns_cleared": "🗑️ **{count}** aviso(s) removidos de {user}.",
-        "need_mod": "❌ Você precisa de permissões de moderação.",
-        "suggestion_title": "💡 Nova Sugestão",
-        "suggestion_status_open": "🟡 Aberto – vote abaixo!",
-        "suggestion_sent": "✅ Sua sugestão foi enviada em {channel}!",
-        "invites_title": "📨 Convites de {name}",
+        "rank_title": "Rank de {name}",
+        "lb_title": "Classificação • {server}",
+        "lb_empty": "Nenhum XP foi ganho neste servidor ainda.",
+        "warn_title": "Aviso emitido",
+        "no_warns": "**{name}** não possui avisos.",
+        "warns_cleared": "**{count}** aviso(s) removidos de {user}.",
+        "need_mod": "Você precisa de permissões de moderação.",
+        "suggestion_title": "Nova Sugestão",
+        "suggestion_status_open": "Aberto – vote abaixo!",
+        "suggestion_sent": "Sua sugestão foi enviada em {channel}!",
+        "invites_title": "Convites de {name}",
         "invites_desc": "{user} convidou **{count}** membro(s) para **{server}**!",
-        "remind_set": "⏰ Combinado {user}! Vou lembrar você <t:{ts}:R>: **{msg}**",
-        "remind_title": "⏰ Lembrete!",
+        "remind_set": "Combinado {user}! Vou lembrar você <t:{ts}:R>: **{msg}**",
+        "remind_title": "Lembrete!",
     },
     "ja": {
-        "server_only": "❌ このコマンドはサーバー内でのみ使用できます。",
-        "need_vc": "❌ 先にボイスチャンネルに参加してください！",
-        "same_vc": "❌ ボットと同じボイスチャンネルにいる必要があります。",
-        "not_in_vc": "❌ ボットは現在ボイスチャンネルにいません。",
-        "skipped": "⏭️ 現在の曲をスキップしました。",
-        "paused": "⏸️ 再生を一時停止しました。",
-        "resumed": "▶️ 再生を再開しました。",
-        "stopped": "⏹️ 音楽を停止し、ボイスチャンネルから退出しました。",
-        "volume_set": "🔊 音量を **{pct}%** に設定しました。",
-        "automod_removed": "⚠️ {user}、あなたのメッセージはAuto-Modにより削除されました ({reason})。",
-        "afk_set": "💤 {user} は **AFK** になりました: {reason}",
-        "afk_back": "👋 おかえりなさい {user}、AFKステータスを解除しました！",
-        "afk_is": "💤 **{name}** は現在AFKです: _{reason}_",
-        "help_title": "📘 ボットヘルプ＆コマンド一覧",
+        "server_only": "このコマンドはサーバー内でのみ使用できます。",
+        "need_vc": "先にボイスチャンネルに参加してください！",
+        "same_vc": "ボットと同じボイスチャンネルにいる必要があります。",
+        "not_in_vc": "ボットは現在ボイスチャンネルにいません。",
+        "skipped": "現在の曲をスキップしました。",
+        "paused": "再生を一時停止しました。",
+        "resumed": "再生を再開しました。",
+        "stopped": "音楽を停止し、ボイスチャンネルから退出しました。",
+        "volume_set": "音量を **{pct}%** に設定しました。",
+        "automod_removed": "{user}、あなたのメッセージはAuto-Modにより削除されました ({reason})。",
+        "afk_set": "{user} は **AFK** になりました: {reason}",
+        "afk_back": "おかえりなさい {user}、AFKステータスを解除しました！",
+        "afk_is": "**{name}** は現在AFKです: _{reason}_",
+        "help_title": "ボットヘルプ＆コマンド一覧",
         "help_desc": "このサーバーで利用可能なコマンド：",
-        "help_music": "🎵 音楽ボット (YouTube & SoundCloud)",
-        "help_community": "🏆 レベル＆コミュニティ",
-        "help_mod": "🛡️ モデレーション＆ツール",
-        "help_support": "🎧 サポート＆質問",
+        "help_music": "音楽ボット (YouTube & SoundCloud)",
+        "help_community": "レベル＆コミュニティ",
+        "help_mod": "モデレーション＆ツール",
+        "help_support": "サポート＆質問",
         "help_support_val": "質問やバグ報告はこちらのサポートDiscordでチケットを作成してください: {url}",
-        "rank_title": "🏆 {name} のランク",
-        "lb_title": "🏆 ランキング • {server}",
-        "lb_empty": "📭 このサーバーではまだXPが獲得されていません。",
-        "warn_title": "⚠️ 警告を発行しました",
-        "no_warns": "✅ **{name}** に警告はありません。",
-        "warns_cleared": "🗑️ {user} の警告を **{count}** 件削除しました。",
-        "need_mod": "❌ このコマンドにはモデレーター権限が必要です。",
-        "suggestion_title": "💡 新しい提案",
-        "suggestion_status_open": "🟡 オープン – 下から投票してください！",
-        "suggestion_sent": "✅ 提案を {channel} に投稿しました！",
-        "invites_title": "📨 {name} の招待数",
+        "rank_title": "{name} のランク",
+        "lb_title": "ランキング • {server}",
+        "lb_empty": "このサーバーではまだXPが獲得されていません。",
+        "warn_title": "警告を発行しました",
+        "no_warns": "**{name}** に警告はありません。",
+        "warns_cleared": "{user} の警告を **{count}** 件削除しました。",
+        "need_mod": "このコマンドにはモデレーター権限が必要です。",
+        "suggestion_title": "新しい提案",
+        "suggestion_status_open": "オープン – 下から投票してください！",
+        "suggestion_sent": "提案を {channel} に投稿しました！",
+        "invites_title": "{name} の招待数",
         "invites_desc": "{user} はこれまでに **{server}** へ **{count}** 人を招待しました！",
-        "remind_set": "⏰ 了解しました {user}！<t:{ts}:R> にリマインドします: **{msg}**",
-        "remind_title": "⏰ リマインダー！",
+        "remind_set": "了解しました {user}！<t:{ts}:R> にリマインドします: **{msg}**",
+        "remind_title": "リマインダー！",
     },
 }
 
@@ -1694,9 +1833,9 @@ def get_guild_lang(guild_id) -> str:
 
 def get_guild_embed_color(guild_id) -> int:
     if not guild_id:
-        return 0x5865F2
+        return 0x6E7BF2
     g_cfg = get_guild_config(guild_id)
-    return parse_color(g_cfg.get("default_embed_color") or g_cfg.get("accent_color", "#5865F2"), default=0x5865F2)
+    return parse_color(g_cfg.get("default_embed_color") or g_cfg.get("accent_color", "#6E7BF2"), default=0x6E7BF2)
 
 
 def t(guild_id, key: str, **kwargs) -> str:
@@ -1709,9 +1848,10 @@ def t(guild_id, key: str, **kwargs) -> str:
 
 
 def load_server_data():
-    global server_data_cache
+    global server_data_cache, _server_data_loaded_ok
     if not os.path.exists(SERVER_DATA_FILE):
         server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
+        _server_data_loaded_ok = True
         return server_data_cache
     try:
         with open(SERVER_DATA_FILE, "r", encoding="utf-8") as f:
@@ -1721,29 +1861,64 @@ def load_server_data():
             data.setdefault("active_giveaways", [])
             data.setdefault("active_reminders", [])
             server_data_cache = data
+            _server_data_loaded_ok = True
         else:
-            server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
+            print(f"{SERVER_DATA_FILE} enthält kein JSON-Objekt – Überschreiben blockiert.")
+            _server_data_loaded_ok = False
     except Exception as e:
-        print(f"⚠️ Konnte {SERVER_DATA_FILE} nicht lesen: {e}")
-        server_data_cache = {"guilds": {}, "active_giveaways": [], "active_reminders": []}
+        print(f"Konnte {SERVER_DATA_FILE} nicht lesen (Überschreiben zur Sicherheit blockiert): {e}")
+        _server_data_loaded_ok = False
     return server_data_cache
 
 
 def save_server_data():
-    tmp_file = f"{SERVER_DATA_FILE}.tmp"
-    try:
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(server_data_cache, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_file, SERVER_DATA_FILE)
-        return True
-    except Exception as e:
-        print(f"⚠️ Konnte {SERVER_DATA_FILE} nicht speichern: {e}")
-        try:
-            if os.path.exists(tmp_file):
-                os.remove(tmp_file)
-        except OSError:
-            pass
+    if not _server_data_loaded_ok and os.path.exists(SERVER_DATA_FILE):
+        print(f"Speichern abgebrochen: {SERVER_DATA_FILE} konnte zuvor nicht sauber geladen werden.")
         return False
+    tmp_file = f"{SERVER_DATA_FILE}.{os.getpid()}.tmp"
+    with _server_data_save_lock:
+        try:
+            payload = copy.deepcopy(server_data_cache)
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except Exception:
+                    pass
+            os.replace(tmp_file, SERVER_DATA_FILE)
+            return True
+        except Exception as e:
+            print(f"Konnte {SERVER_DATA_FILE} nicht speichern: {e}")
+            try:
+                if os.path.exists(tmp_file):
+                    os.remove(tmp_file)
+            except OSError:
+                pass
+            return False
+
+
+def schedule_server_data_save(delay: float = 5.0):
+    """Entprelltes asynchrones Speichern von server_data.json ohne Blockieren der Event-Loop."""
+    global _pending_server_data_save_task
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        save_server_data()
+        return
+    if _pending_server_data_save_task and not _pending_server_data_save_task.done():
+        return
+
+    async def _delayed_save():
+        try:
+            await asyncio.sleep(max(0.5, float(delay)))
+            await asyncio.to_thread(save_server_data)
+        except asyncio.CancelledError:
+            pass
+        except Exception as err:
+            print(f"Verzögertes Speichern von {SERVER_DATA_FILE} fehlgeschlagen: {err}")
+
+    _pending_server_data_save_task = loop.create_task(_delayed_save())
 
 
 def get_guild_runtime_data(guild_id):
@@ -1815,7 +1990,7 @@ def load_config():
         return config_cache
     except Exception as e:
         config_loaded_ok = False
-        print(f"❌ Fehler beim Lesen der {CONFIG_FILE}: {e}")
+        print(f"Fehler beim Lesen der {CONFIG_FILE}: {e}")
         return None
 
 
@@ -1827,21 +2002,25 @@ def get_guild_config(guild_id):
     cfg = get_config()
     guilds = cfg.get("guilds", {})
     if not isinstance(guilds, dict):
-        return default_guild_config()
+        return copy.deepcopy(default_guild_config())
 
     raw = guilds.get(str(guild_id))
     if not isinstance(raw, dict):
-        return default_guild_config()
+        return copy.deepcopy(default_guild_config())
 
-    merged = default_guild_config()
-    merged.update(raw)
+    merged = copy.deepcopy(default_guild_config())
+    for k, v in raw.items():
+        if isinstance(v, dict) and isinstance(merged.get(k), dict):
+            merged[k].update(copy.deepcopy(v))
+        else:
+            merged[k] = copy.deepcopy(v)
     return merged
 
 
 def save_config(new_config):
     global config_cache, config_loaded_ok
     if not config_loaded_ok and os.path.exists(CONFIG_FILE):
-        print(f"❌ Speichern abgebrochen: {CONFIG_FILE} konnte zuvor nicht sauber geladen werden (Schutz vor Datenverlust).")
+        print(f"Speichern abgebrochen: {CONFIG_FILE} konnte zuvor nicht sauber geladen werden (Schutz vor Datenverlust).")
         return False
 
     tmp_file = f"{CONFIG_FILE}.tmp"
@@ -1877,7 +2056,7 @@ def save_config(new_config):
         config_loaded_ok = True
         return True
     except Exception as e:
-        print(f"❌ Fehler beim Speichern der {CONFIG_FILE}: {e}")
+        print(f"Fehler beim Speichern der {CONFIG_FILE}: {e}")
         try:
             if os.path.exists(tmp_file):
                 os.remove(tmp_file)
@@ -1979,7 +2158,7 @@ async def migrate_legacy_config_if_needed():
             }
             new_cfg["guilds"] = guilds
             if save_config(new_cfg):
-                print(f"🔄 Bestehende Einstellungen automatisch auf Server {owner_guild_id} (Multi-Server-Struktur) migriert.")
+                print(f"Bestehende Einstellungen automatisch auf Server {owner_guild_id} (Multi-Server-Struktur) migriert.")
 
     # Auch eventuelle alte twitch_state.json Keys (ohne "<guild_id>:") migrieren
     migrated_state = False
@@ -1993,38 +2172,51 @@ async def migrate_legacy_config_if_needed():
 
 # --- TWITCH-STATUS PERSISTENZ (VERHINDERT DOPPEL-ALERTS BEI NEUSTARTS) ---
 def load_twitch_state():
-    global twitch_streamers_state
+    global twitch_streamers_state, _twitch_state_loaded_ok
     if not os.path.exists(TWITCH_STATE_FILE):
         twitch_streamers_state = {}
+        _twitch_state_loaded_ok = True
         return twitch_streamers_state
     try:
         with open(TWITCH_STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             twitch_streamers_state = data
+            _twitch_state_loaded_ok = True
         else:
-            twitch_streamers_state = {}
+            print(f"{TWITCH_STATE_FILE} enthält kein JSON-Objekt – Überschreiben blockiert.")
+            _twitch_state_loaded_ok = False
     except Exception as e:
-        print(f"⚠️ Konnte {TWITCH_STATE_FILE} nicht lesen (starte mit leerem Status): {e}")
-        twitch_streamers_state = {}
+        print(f"Konnte {TWITCH_STATE_FILE} nicht lesen (Überschreiben zur Sicherheit blockiert): {e}")
+        _twitch_state_loaded_ok = False
     return twitch_streamers_state
 
 
 def save_twitch_state():
-    tmp_file = f"{TWITCH_STATE_FILE}.tmp"
-    try:
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(twitch_streamers_state, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_file, TWITCH_STATE_FILE)
-        return True
-    except Exception as e:
-        print(f"⚠️ Konnte {TWITCH_STATE_FILE} nicht speichern: {e}")
-        try:
-            if os.path.exists(tmp_file):
-                os.remove(tmp_file)
-        except OSError:
-            pass
+    if not _twitch_state_loaded_ok and os.path.exists(TWITCH_STATE_FILE):
+        print(f"Speichern abgebrochen: {TWITCH_STATE_FILE} konnte zuvor nicht sauber geladen werden.")
         return False
+    tmp_file = f"{TWITCH_STATE_FILE}.{os.getpid()}.tmp"
+    with _twitch_state_save_lock:
+        try:
+            payload = copy.deepcopy(twitch_streamers_state)
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except Exception:
+                    pass
+            os.replace(tmp_file, TWITCH_STATE_FILE)
+            return True
+        except Exception as e:
+            print(f"Konnte {TWITCH_STATE_FILE} nicht speichern: {e}")
+            try:
+                if os.path.exists(tmp_file):
+                    os.remove(tmp_file)
+            except OSError:
+                pass
+            return False
 
 
 def parse_uptime_seconds(text):
@@ -2051,7 +2243,7 @@ def parse_int(value):
         return None
 
 
-def parse_color(value, default=0x5865F2):
+def parse_color(value, default=0x6E7BF2):
     if isinstance(value, int) and not isinstance(value, bool):
         if 0 <= value <= 0xFFFFFF:
             return value
@@ -2068,7 +2260,7 @@ def parse_color(value, default=0x5865F2):
     return default
 
 
-def color_to_hex(value, default="#5865F2"):
+def color_to_hex(value, default="#6E7BF2"):
     if isinstance(value, str):
         cleaned = value.strip().lstrip("#")
         if len(cleaned) == 6:
@@ -2106,17 +2298,34 @@ async def resolve_oauth_user_id(token: str):
     if cached and cached.get("expires_at", 0) > now:
         return cached.get("user_id", ""), None
 
-    async with oauth_fetch_lock:
+    tok_lock = oauth_token_locks.get(token_hash)
+    if tok_lock is None:
+        tok_lock = asyncio.Lock()
+        oauth_token_locks[token_hash] = tok_lock
+        while len(oauth_token_locks) > 1000:
+            oldest_tk = next(iter(oauth_token_locks), None)
+            if oldest_tk is None or oldest_tk == token_hash:
+                break
+            oauth_token_locks.pop(oldest_tk, None)
+    else:
+        oauth_token_locks.move_to_end(token_hash)
+
+    async with tok_lock:
         now = time.time()
         cached = oauth_user_cache.get(token_hash)
         if cached and cached.get("expires_at", 0) > now:
             return cached.get("user_id", ""), None
 
-        # Abgelaufene Cache-Einträge gelegentlich aufräumen
+        # Abgelaufene Cache-Einträge gelegentlich aufräumen (harte Obergrenze gegen RAM-Wachstum)
         if len(oauth_user_cache) > 500:
             for k in list(oauth_user_cache.keys()):
                 if oauth_user_cache[k].get("expires_at", 0) < now:
                     oauth_user_cache.pop(k, None)
+            while len(oauth_user_cache) > 2000:
+                oldest_uk = next(iter(oauth_user_cache), None)
+                if oldest_uk is None:
+                    break
+                oauth_user_cache.pop(oldest_uk, None)
 
         last_status = 0
         try:
@@ -2155,8 +2364,8 @@ async def resolve_oauth_user_id(token: str):
                             continue
 
                         if resp.status == 429:
-                            # Falls ein kurz abgelaufener Cache-Eintrag vorhanden ist, als Notfall-Fallback nutzen
-                            if cached and cached.get("user_id"):
+                            # Falls ein kurz abgelaufener Cache-Eintrag (max. 5 Min.) vorhanden ist, als Notfall-Fallback nutzen
+                            if cached and cached.get("user_id") and (time.time() - cached.get("expires_at", 0)) <= 300:
                                 return cached["user_id"], None
                             return "", json_response(
                                 {"error": "Discord-API kurzzeitig überlastet. Bitte in wenigen Sekunden erneut versuchen."},
@@ -2168,8 +2377,8 @@ async def resolve_oauth_user_id(token: str):
                             status=502,
                         )
         except Exception as e:
-            print(f"⚠️ Fehler bei Discord-OAuth-Prüfung (/users/@me): {e}")
-            if cached and cached.get("user_id"):
+            print(f"Fehler bei Discord-OAuth-Prüfung (/users/@me): {e}")
+            if cached and cached.get("user_id") and (time.time() - cached.get("expires_at", 0)) <= 300:
                 return cached["user_id"], None
             return "", json_response(
                 {"error": "Verbindung zur Discord-Authentifizierung fehlgeschlagen."},
@@ -2360,22 +2569,44 @@ async def close_ticket_channel(interaction: discord.Interaction):
     channel = interaction.channel
     if not channel:
         if not interaction.response.is_done():
-            await interaction.response.send_message("❌ Kanal nicht gefunden.", ephemeral=True)
+            await interaction.response.send_message("Kanal nicht gefunden.", ephemeral=True)
         return
 
     if channel.id in closing_ticket_channels:
         if not interaction.response.is_done():
-            await interaction.response.send_message("⏳ Dieses Ticket wird bereits geschlossen...", ephemeral=True)
+            await interaction.response.send_message("Dieses Ticket wird bereits geschlossen...", ephemeral=True)
+        return
+
+    guild = interaction.guild
+    if not guild or not isinstance(channel, discord.TextChannel):
+        if not interaction.response.is_done():
+            await interaction.response.send_message("Nur in einem Ticket-Textkanal möglich.", ephemeral=True)
+        return
+
+    topic_s = str(getattr(channel, "topic", "") or "")
+    cat_name = str(channel.category.name).upper() if channel.category else ""
+    creator_match = re.search(r"creator:(\d{15,22})", topic_s)
+    creator_uid = parse_int(creator_match.group(1)) if creator_match else None
+    is_ticket_ch = (cat_name == "TICKETS") or bool(creator_uid) or channel.name.lower().startswith("ticket-")
+    if not is_ticket_ch:
+        if not interaction.response.is_done():
+            await interaction.response.send_message("Dieser Kanal ist kein Ticket-Kanal.", ephemeral=True)
+        return
+
+    member = interaction.user
+    is_creator = bool(creator_uid and member and member.id == creator_uid)
+    if not (is_creator or _is_ticket_staff(member, guild)):
+        if not interaction.response.is_done():
+            await interaction.response.send_message("Nur der Ticket-Ersteller oder das Support-Team darf dieses Ticket schließen.", ephemeral=True)
         return
 
     closing_ticket_channels.add(channel.id)
     try:
-        guild = interaction.guild
         t_cfg = get_guild_config(guild.id).get("tickets", {}) if guild else {}
         want_transcript = bool(isinstance(t_cfg, dict) and t_cfg.get("transcript_enabled", False))
 
         if not interaction.response.is_done():
-            notice_txt = "🔒 Erstelle HTML-Transkript & schließe das Ticket in 5 Sekunden..." if want_transcript else "🔒 Das Ticket wird in 5 Sekunden geschlossen..."
+            notice_txt = "Erstelle HTML-Transkript & schließe das Ticket in 5 Sekunden..." if want_transcript else "Das Ticket wird in 5 Sekunden geschlossen..."
             await interaction.response.send_message(notice_txt)
 
         if want_transcript and guild and isinstance(channel, discord.TextChannel):
@@ -2390,22 +2621,28 @@ async def close_ticket_channel(interaction: discord.Interaction):
                 safe_fname = re.sub(r"[^a-zA-Z0-9_-]", "-", channel.name)[:40] or "ticket"
                 fname = f"transcript-{safe_fname}-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M')}.html"
 
-                # Ticket-Ersteller aus den Kanal-Berechtigungen ermitteln (für Summary & optionale DM)
-                ticket_creator = None
-                for target_obj, ow in channel.overwrites.items():
-                    if isinstance(target_obj, discord.Member) and not target_obj.bot and ow.read_messages is True:
-                        ticket_creator = target_obj
-                        break
+                # Ticket-Ersteller bevorzugt aus Kanal-Topic (creator:<id>), sonst Fallback über Overwrites
+                ticket_creator = guild.get_member(creator_uid) if creator_uid else None
+                if not ticket_creator and creator_uid:
+                    try:
+                        ticket_creator = await guild.fetch_member(creator_uid)
+                    except Exception:
+                        ticket_creator = None
+                if not ticket_creator:
+                    for target_obj, ow in channel.overwrites.items():
+                        if isinstance(target_obj, discord.Member) and not target_obj.bot and ow.read_messages is True:
+                            ticket_creator = target_obj
+                            break
 
                 tr_emb = discord.Embed(
-                    title=f"📄 Ticket-Transkript: #{channel.name}",
+                    title=f"Ticket-Transkript: #{channel.name}",
                     description=f"Das Ticket wurde von {interaction.user.mention} geschlossen. Die vollständige HTML-Datei ist angehängt.",
-                    color=0x5865F2,
+                    color=0x6E7BF2,
                     timestamp=datetime.now(timezone.utc),
                 )
-                tr_emb.add_field(name="💬 Nachrichten", value=str(len(msgs)), inline=True)
+                tr_emb.add_field(name="Nachrichten", value=str(len(msgs)), inline=True)
                 if ticket_creator:
-                    tr_emb.add_field(name="👤 Ersteller", value=f"{ticket_creator.mention} (`{ticket_creator.name}`)", inline=True)
+                    tr_emb.add_field(name="Ersteller", value=f"{ticket_creator.mention} (`{ticket_creator.name}`)", inline=True)
 
                 # Zielkanal: eigener Transkript-Kanal -> sonst Fallback Server-Log
                 target_cid = parse_int(t_cfg.get("transcript_channel_id"))
@@ -2420,27 +2657,27 @@ async def close_ticket_channel(interaction: discord.Interaction):
                 if t_cfg.get("transcript_send_dm") and ticket_creator:
                     try:
                         await ticket_creator.send(
-                            content=f"📄 Hier ist dein Ticket-Transkript von **{guild.name}** (`#{channel.name}`):",
+                            content=f"Hier ist dein Ticket-Transkript von **{guild.name}** (`#{channel.name}`):",
                             file=discord.File(io.BytesIO(html_bytes), filename=fname),
                         )
                     except Exception:
                         pass
             except Exception as tr_err:
-                print(f"⚠️ Ticket-Transkript fehlgeschlagen ({channel.id}): {tr_err}")
+                print(f"Ticket-Transkript fehlgeschlagen ({channel.id}): {tr_err}")
 
         await asyncio.sleep(5)
         await channel.delete(reason=f"Ticket geschlossen von {interaction.user}")
     except discord.Forbidden:
         try:
-            await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung, diesen Kanal zu löschen!", ephemeral=True)
+            await interaction.followup.send("Dem Bot fehlt die Berechtigung, diesen Kanal zu löschen!", ephemeral=True)
         except Exception:
             pass
     except discord.NotFound:
         pass
     except Exception as e:
-        print(f"❌ Fehler beim Schließen des Tickets {channel.id}: {e}")
+        print(f"Fehler beim Schließen des Tickets {channel.id}: {e}")
         try:
-            await interaction.followup.send("❌ Fehler beim Schließen des Tickets.", ephemeral=True)
+            await interaction.followup.send("Fehler beim Schließen des Tickets.", ephemeral=True)
         except Exception:
             pass
     finally:
@@ -2451,14 +2688,14 @@ async def close_ticket_channel(interaction: discord.Interaction):
 class TempVoiceControlView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(discord.ui.Button(label="Umbenennen", emoji="✏️", style=discord.ButtonStyle.primary, custom_id="tv_ctrl:rename", row=0))
-        self.add_item(discord.ui.Button(label="Limit setzen", emoji="👥", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:limit", row=0))
-        self.add_item(discord.ui.Button(label="Sperren", emoji="🔒", style=discord.ButtonStyle.danger, custom_id="tv_ctrl:lock", row=0))
-        self.add_item(discord.ui.Button(label="Öffnen", emoji="🔓", style=discord.ButtonStyle.success, custom_id="tv_ctrl:unlock", row=0))
-        self.add_item(discord.ui.Button(label="Nutzer trennen", emoji="👢", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:kick", row=1))
+        self.add_item(discord.ui.Button(label="Umbenennen", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:rename", row=0))
+        self.add_item(discord.ui.Button(label="Limit setzen", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:limit", row=0))
+        self.add_item(discord.ui.Button(label="Sperren", style=discord.ButtonStyle.danger, custom_id="tv_ctrl:lock", row=0))
+        self.add_item(discord.ui.Button(label="Öffnen", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:unlock", row=0))
+        self.add_item(discord.ui.Button(label="Nutzer trennen", style=discord.ButtonStyle.secondary, custom_id="tv_ctrl:kick", row=1))
 
 
-class TempVoiceRenameModal(discord.ui.Modal, title="✏️ Sprachkanal umbenennen"):
+class TempVoiceRenameModal(discord.ui.Modal, title="Sprachkanal umbenennen"):
     new_name = discord.ui.TextInput(label="Neuer Kanalname", placeholder="z. B. 🎮 Gaming-Runde", max_length=90, required=True)
 
     def __init__(self, vc: discord.VoiceChannel):
@@ -2469,18 +2706,22 @@ class TempVoiceRenameModal(discord.ui.Modal, title="✏️ Sprachkanal umbenenne
     async def on_submit(self, interaction: discord.Interaction):
         val = str(self.new_name.value or "").strip()[:90]
         if not val:
-            await interaction.response.send_message("❌ Bitte gib einen Namen ein.", ephemeral=True)
+            await interaction.response.send_message("Bitte gib einen Namen ein.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         try:
-            await self.vc.edit(name=val, reason=f"Temp-Voice umbenannt von {interaction.user}")
-            await interaction.response.send_message(f"✅ Kanal umbenannt in **{val}**!", ephemeral=True)
+            await asyncio.wait_for(
+                self.vc.edit(name=val, reason=f"Temp-Voice umbenannt von {interaction.user}"),
+                timeout=5.0,
+            )
+            await interaction.followup.send(f"Kanal umbenannt in **{val}**!", ephemeral=True)
         except discord.Forbidden:
-            await interaction.response.send_message("❌ Dem Bot fehlen Rechte zum Umbenennen.", ephemeral=True)
-        except discord.HTTPException:
-            await interaction.response.send_message("⏳ Discord erlaubt nur max. 2 Umbenennungen alle 10 Minuten.", ephemeral=True)
+            await interaction.followup.send("Dem Bot fehlen Rechte zum Umbenennen.", ephemeral=True)
+        except (discord.HTTPException, asyncio.TimeoutError):
+            await interaction.followup.send("Discord erlaubt nur max. 2 Umbenennungen alle 10 Minuten.", ephemeral=True)
 
 
-class TempVoiceLimitModal(discord.ui.Modal, title="👥 Nutzerlimit festlegen"):
+class TempVoiceLimitModal(discord.ui.Modal, title="Nutzerlimit festlegen"):
     limit_val = discord.ui.TextInput(label="Maximale Nutzer (0 = unbegrenzt, max. 99)", placeholder="z. B. 5", max_length=2, required=True)
 
     def __init__(self, vc: discord.VoiceChannel):
@@ -2491,14 +2732,15 @@ class TempVoiceLimitModal(discord.ui.Modal, title="👥 Nutzerlimit festlegen"):
     async def on_submit(self, interaction: discord.Interaction):
         num = parse_int(str(self.limit_val.value or "").strip())
         if num is None or num < 0 or num > 99:
-            await interaction.response.send_message("❌ Bitte gib eine Zahl zwischen `0` und `99` ein.", ephemeral=True)
+            await interaction.response.send_message("Bitte gib eine Zahl zwischen `0` und `99` ein.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True)
         try:
             await self.vc.edit(user_limit=num, reason=f"Temp-Voice Limit von {interaction.user}")
             txt = "unbegrenzt" if num == 0 else f"max. **{num}** Nutzer"
-            await interaction.response.send_message(f"✅ Nutzerlimit gesetzt auf: {txt}.", ephemeral=True)
+            await interaction.followup.send(f"Nutzerlimit gesetzt auf: {txt}.", ephemeral=True)
         except Exception:
-            await interaction.response.send_message("❌ Konnte das Nutzerlimit nicht ändern.", ephemeral=True)
+            await interaction.followup.send("Konnte das Nutzerlimit nicht ändern.", ephemeral=True)
 
 
 class TempVoiceKickSelect(discord.ui.Select):
@@ -2511,13 +2753,13 @@ class TempVoiceKickSelect(discord.ui.Select):
         uid = parse_int(self.values[0])
         target = self.vc.guild.get_member(uid) if uid else None
         if not target or not target.voice or target.voice.channel != self.vc:
-            await interaction.response.send_message("ℹ️ Dieser Nutzer ist nicht mehr im Kanal.", ephemeral=True)
+            await interaction.response.send_message("Dieser Nutzer ist nicht mehr im Kanal.", ephemeral=True)
             return
         try:
             await target.move_to(None, reason=f"Temp-Voice Disconnect durch {interaction.user}")
-            await interaction.response.send_message(f"👢 {target.mention} wurde aus dem Sprachkanal getrennt.", ephemeral=True)
+            await interaction.response.send_message(f"{target.mention} wurde aus dem Sprachkanal getrennt.", ephemeral=True)
         except Exception:
-            await interaction.response.send_message("❌ Konnte das Mitglied nicht trennen.", ephemeral=True)
+            await interaction.response.send_message("Konnte das Mitglied nicht trennen.", ephemeral=True)
 
 
 class TempVoiceKickView(discord.ui.View):
@@ -2531,7 +2773,7 @@ async def handle_temp_voice_control_interaction(interaction: discord.Interaction
     vc = interaction.channel
     member = interaction.user
     if not guild or not isinstance(vc, discord.VoiceChannel) or not isinstance(member, discord.Member):
-        await interaction.response.send_message("❌ Dieses Panel funktioniert nur in deinem temporären Sprachkanal.", ephemeral=True)
+        await interaction.response.send_message("Dieses Panel funktioniert nur in deinem temporären Sprachkanal.", ephemeral=True)
         return
     gdata = get_guild_runtime_data(guild.id)
     owners_map = gdata.get("temp_voice_owners", {})
@@ -2542,7 +2784,7 @@ async def handle_temp_voice_control_interaction(interaction: discord.Interaction
         or member.guild_permissions.manage_channels
     )
     if not is_allowed:
-        await interaction.response.send_message("❌ Nur der Kanal-Ersteller (oder Admins) darf diesen Kanal steuern.", ephemeral=True)
+        await interaction.response.send_message("Nur der Kanal-Ersteller (oder Admins) darf diesen Kanal steuern.", ephemeral=True)
         return
 
     if action == "rename":
@@ -2550,25 +2792,27 @@ async def handle_temp_voice_control_interaction(interaction: discord.Interaction
     elif action == "limit":
         await interaction.response.send_modal(TempVoiceLimitModal(vc))
     elif action == "lock":
+        await interaction.response.defer(ephemeral=True)
         try:
             ow = vc.overwrites_for(guild.default_role)
             ow.connect = False
             await vc.set_permissions(guild.default_role, overwrite=ow, reason=f"Temp-Voice gesperrt von {member}")
-            await interaction.response.send_message("🔒 Dein Sprachkanal ist jetzt **gesperrt** (niemand neues kann beitreten).", ephemeral=True)
+            await interaction.followup.send("Dein Sprachkanal ist jetzt **gesperrt** (niemand neues kann beitreten).", ephemeral=True)
         except Exception:
-            await interaction.response.send_message("❌ Konnte den Kanal nicht sperren.", ephemeral=True)
+            await interaction.followup.send("Konnte den Kanal nicht sperren.", ephemeral=True)
     elif action == "unlock":
+        await interaction.response.defer(ephemeral=True)
         try:
             ow = vc.overwrites_for(guild.default_role)
             ow.connect = None
             await vc.set_permissions(guild.default_role, overwrite=ow, reason=f"Temp-Voice geöffnet von {member}")
-            await interaction.response.send_message("🔓 Dein Sprachkanal ist jetzt wieder **offen**!", ephemeral=True)
+            await interaction.followup.send("Dein Sprachkanal ist jetzt wieder **offen**!", ephemeral=True)
         except Exception:
-            await interaction.response.send_message("❌ Konnte den Kanal nicht öffnen.", ephemeral=True)
+            await interaction.followup.send("Konnte den Kanal nicht öffnen.", ephemeral=True)
     elif action == "kick":
         targets = [m for m in vc.members if m.id != member.id and not m.guild_permissions.administrator]
         if not targets:
-            await interaction.response.send_message("ℹ️ Es befindet sich kein anderer Nutzer im Kanal, der getrennt werden kann.", ephemeral=True)
+            await interaction.response.send_message("Es befindet sich kein anderer Nutzer im Kanal, der getrennt werden kann.", ephemeral=True)
             return
         await interaction.response.send_message("Wähle den Nutzer aus, den du aus deinem Kanal trennen möchtest:", view=TempVoiceKickView(vc, targets), ephemeral=True)
 
@@ -2601,18 +2845,18 @@ class PersistentTicketCloseView(discord.ui.View):
 
     @discord.ui.button(
         label="Ticket übernehmen",
-        style=discord.ButtonStyle.success,
-        emoji="🙋",
+        style=discord.ButtonStyle.secondary,
         custom_id="persistent_ticket_claim",
     )
     async def claim_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
         guild = interaction.guild
         if not guild or not _is_ticket_staff(interaction.user, guild):
             await interaction.response.send_message(
-                "❌ Nur Admins oder eingetragene Support-Rollen können ein Ticket übernehmen.",
+                "Nur Admins oder eingetragene Support-Rollen können ein Ticket übernehmen.",
                 ephemeral=True,
             )
             return
+        await interaction.response.defer()
         msg = interaction.message
         if msg and msg.embeds:
             emb = msg.embeds[0].copy()
@@ -2625,12 +2869,11 @@ class PersistentTicketCloseView(discord.ui.View):
                 await msg.edit(embed=emb, view=PersistentTicketCloseView())
             except Exception:
                 pass
-        await interaction.response.send_message(f"🙋 **{interaction.user.mention}** bearbeitet jetzt dieses Ticket!")
+        await interaction.followup.send(f"**{interaction.user.mention}** bearbeitet jetzt dieses Ticket.")
 
     @discord.ui.button(
         label="Ticket schließen",
         style=discord.ButtonStyle.danger,
-        emoji="🔒",
         custom_id="persistent_ticket_close",
     )
     async def close_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2732,21 +2975,44 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
     member = interaction.user
 
     if not guild:
-        await interaction.response.send_message("❌ Tickets können nur auf einem Server erstellt werden.", ephemeral=True)
+        await interaction.response.send_message("Tickets können nur auf einem Server erstellt werden.", ephemeral=True)
         return
 
     if not interaction.response.is_done():
         await interaction.response.defer(ephemeral=True)
 
+    # Anti-Spam: Cooldown & max. 3 offene Tickets pro Mitglied
+    now_mono = time.monotonic()
+    cd_key = (guild.id, member.id)
+    if (now_mono - _ticket_open_cooldowns.get(cd_key, 0.0)) < 15.0:
+        await interaction.followup.send("Bitte warte kurz (15 Sek.), bevor du ein weiteres Ticket öffnest.", ephemeral=True)
+        return
+    if len(_ticket_open_cooldowns) > 2000:
+        for ck in list(_ticket_open_cooldowns.keys()):
+            if (now_mono - _ticket_open_cooldowns[ck]) > 60.0:
+                _ticket_open_cooldowns.pop(ck, None)
+
     g_cfg = get_guild_config(guild.id)
     t_cfg = g_cfg.get("tickets", {}) if isinstance(g_cfg.get("tickets"), dict) else {}
 
     category = discord.utils.get(guild.categories, name="TICKETS")
+    if category:
+        open_by_user = sum(
+            1 for ch in category.text_channels
+            if f"creator:{member.id}" in str(ch.topic or "")
+        )
+        if open_by_user >= 3:
+            await interaction.followup.send("Du hast bereits **3 offene Tickets**! Bitte schließe erst eines, bevor du ein neues eröffnest.", ephemeral=True)
+            return
+        if len(category.channels) >= 50:
+            category = None
     if not category:
         try:
             category = await guild.create_category("TICKETS")
         except (discord.Forbidden, discord.HTTPException):
             category = None
+
+    _ticket_open_cooldowns[cd_key] = now_mono
 
     btn_label = str((button_cfg or {}).get("label") or "Support").strip()
     btn_emoji = str((button_cfg or {}).get("emoji") or "🎫").strip()
@@ -2781,15 +3047,20 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
             )
 
     try:
-        channel = await guild.create_text_channel(name=clean_name, category=category, overwrites=overwrites)
+        channel = await guild.create_text_channel(
+            name=clean_name,
+            category=category,
+            overwrites=overwrites,
+            topic=f"Support-Ticket ({btn_label[:40]}) | creator:{member.id}",
+        )
 
         custom_open = str((button_cfg or {}).get("open_message") or "").strip()
         open_msg = custom_open or t_cfg.get(
             "open_message",
             "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern.",
         )
-        embed_color = parse_color(t_cfg.get("embed_color", "#23a55a"), default=0x23A55A)
-        title_str = f"{btn_emoji} {btn_label}" if btn_emoji else f"🎫 {btn_label}"
+        embed_color = parse_color(t_cfg.get("embed_color", "#23a55a"), default=0x4CC38A)
+        title_str = f"{btn_emoji} {btn_label}" if btn_emoji else f"{btn_label}"
 
         embed = discord.Embed(
             title=title_str,
@@ -2797,10 +3068,10 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
             color=embed_color,
         )
         if button_cfg:
-            embed.add_field(name="📂 Kategorie", value=f"{btn_emoji} {btn_label}".strip(), inline=True)
+            embed.add_field(name="Kategorie", value=f"{btn_emoji} {btn_label}".strip(), inline=True)
         if support_roles:
             embed.add_field(
-                name="🛡️ Zuständiges Team",
+                name="Zuständiges Team",
                 value=", ".join(r.mention for r in support_roles),
                 inline=True if button_cfg else False,
             )
@@ -2831,11 +3102,12 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
             send_kwargs["files"] = open_files
 
         await channel.send(**send_kwargs)
-        await interaction.followup.send(f"✅ Dein Ticket (**{btn_label}**) wurde erstellt: {channel.mention}", ephemeral=True)
+        await interaction.followup.send(f"Dein Ticket (**{btn_label}**) wurde erstellt: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
-        await interaction.followup.send("❌ Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Fehler beim Erstellen des Tickets: {e}", ephemeral=True)
+        print(f"Fehler beim Erstellen des Tickets ({guild.id}/{member.id}): {e}")
+        await interaction.followup.send("Fehler beim Erstellen des Tickets. Bitte versuche es später erneut.", ephemeral=True)
 
 
 class PersistentTicketButton(discord.ui.View):
@@ -2845,7 +3117,6 @@ class PersistentTicketButton(discord.ui.View):
     @discord.ui.button(
         label="Ticket erstellen",
         style=discord.ButtonStyle.primary,
-        emoji="🎫",
         custom_id="persistent_ticket_create",
     )
     async def create_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2865,9 +3136,9 @@ async def apply_suggestion_status(message: discord.Message, status_key: str, act
         return False, "Diese Nachricht enthält kein Vorschlags-Embed."
 
     status_map = {
-        "open": ("🟡 Offen – stimmt unten ab!", 0x5865F2, False),
-        "accepted": (f"🟢 Angenommen (von {actor.display_name})", 0x23A55A, True),
-        "closed": (f"🔴 Geschlossen (von {actor.display_name})", 0xED4245, True),
+        "open": ("Offen – stimmt unten ab!", 0x6E7BF2, False),
+        "accepted": (f"Angenommen (von {actor.display_name})", 0x4CC38A, True),
+        "closed": (f"Geschlossen (von {actor.display_name})", 0xE5484D, True),
     }
     label, color_int, should_lock_thread = status_map.get(status_key, status_map["closed"])
 
@@ -2896,6 +3167,13 @@ async def apply_suggestion_status(message: discord.Message, status_key: str, act
     thread = getattr(message, "thread", None)
     if thread is None and message.guild:
         thread = message.guild.get_thread(message.id)
+    if thread is None and message.guild:
+        try:
+            fetched = await message.guild.fetch_channel(message.id)
+            if isinstance(fetched, discord.Thread):
+                thread = fetched
+        except Exception:
+            thread = None
     if thread:
         try:
             await thread.edit(locked=should_lock_thread, archived=should_lock_thread)
@@ -2912,30 +3190,29 @@ class PersistentSuggestionView(discord.ui.View):
     async def _handle_status_change(self, interaction: discord.Interaction, status_key: str):
         if not interaction.guild or not _can_moderate_suggestions(interaction.user):
             await interaction.response.send_message(
-                "❌ Nur Admins und Moderatoren können den Status eines Vorschlags ändern.",
+                "Nur Admins und Moderatoren können den Status eines Vorschlags ändern.",
                 ephemeral=True,
             )
             return
         if not interaction.message:
-            await interaction.response.send_message("❌ Nachricht nicht gefunden.", ephemeral=True)
+            await interaction.response.send_message("Nachricht nicht gefunden.", ephemeral=True)
             return
 
         await interaction.response.defer(ephemeral=True)
         try:
             ok, result_label = await apply_suggestion_status(interaction.message, status_key, interaction.user)
             if ok:
-                await interaction.followup.send(f"✅ Status geändert auf: **{result_label}**", ephemeral=True)
+                await interaction.followup.send(f"Status geändert auf: **{result_label}**", ephemeral=True)
             else:
-                await interaction.followup.send(f"❌ {result_label}", ephemeral=True)
+                await interaction.followup.send(f"{result_label}", ephemeral=True)
         except discord.Forbidden:
-            await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung, diese Nachricht zu bearbeiten.", ephemeral=True)
+            await interaction.followup.send("Dem Bot fehlt die Berechtigung, diese Nachricht zu bearbeiten.", ephemeral=True)
         except Exception as e:
-            await interaction.followup.send(f"❌ Fehler beim Ändern des Status: {e}", ephemeral=True)
+            await interaction.followup.send(f"Fehler beim Ändern des Status: {e}", ephemeral=True)
 
     @discord.ui.button(
         label="Annehmen",
-        style=discord.ButtonStyle.success,
-        emoji="✅",
+        style=discord.ButtonStyle.secondary,
         custom_id="persistent_suggestion_accept",
     )
     async def accept_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2944,7 +3221,6 @@ class PersistentSuggestionView(discord.ui.View):
     @discord.ui.button(
         label="Schließen",
         style=discord.ButtonStyle.danger,
-        emoji="🔒",
         custom_id="persistent_suggestion_close",
     )
     async def close_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2953,7 +3229,6 @@ class PersistentSuggestionView(discord.ui.View):
     @discord.ui.button(
         label="Wieder öffnen",
         style=discord.ButtonStyle.secondary,
-        emoji="🔓",
         custom_id="persistent_suggestion_reopen",
     )
     async def reopen_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2971,7 +3246,53 @@ class MorgensBot(commands.Bot):
             cmd_names = ", ".join(f"/{c.name}" for c in synced)
             print(f"⚡ {len(synced)} Slash-Command(s) synchronisiert: {cmd_names}")
         except Exception as e:
-            print(f"⚠️ Fehler beim Synchronisieren der Slash-Commands: {e}")
+            print(f"Fehler beim Synchronisieren der Slash-Commands: {e}")
+
+    async def close(self):
+        global api_runner, api_server_started
+        try:
+            for gid, worker in list(twitch_chatbots.items()):
+                try:
+                    await worker.stop()
+                except Exception:
+                    pass
+            twitch_chatbots.clear()
+        except Exception:
+            pass
+        try:
+            for gid, bridge in list(obs_multi_bridges.items()):
+                try:
+                    await bridge.stop()
+                except Exception:
+                    pass
+            obs_multi_bridges.clear()
+        except Exception:
+            pass
+        try:
+            for ws_map in (obs_alert_ws_clients, obs_chatbox_ws_clients):
+                for ws_set in list(ws_map.values()):
+                    for ws in list(ws_set):
+                        try:
+                            await ws.close(code=1001, message=b"Bot shutting down")
+                        except Exception:
+                            pass
+                ws_map.clear()
+        except Exception:
+            pass
+        try:
+            if api_runner is not None:
+                await api_runner.cleanup()
+                api_runner = None
+                api_server_started = False
+        except Exception:
+            pass
+        try:
+            save_server_data()
+            save_twitch_state()
+            save_social_state()
+        except Exception:
+            pass
+        await super().close()
 
 
 intents = discord.Intents.default()
@@ -3051,7 +3372,7 @@ def _build_ffmpeg_before_options(ffmpeg_exe: str, stream_url: str, http_headers=
     if isinstance(http_headers, dict):
         ua = str(http_headers.get("User-Agent") or http_headers.get("user-agent") or "").strip()
     if ua:
-        safe_ua = ua.replace('"', "").replace("\r", "").replace("\n", "")[:220]
+        safe_ua = ua.replace('"', "").replace("\\", "").replace("\r", "").replace("\n", "")[:220]
         if safe_ua:
             parts.append(f'-user_agent "{safe_ua}"')
 
@@ -3289,19 +3610,22 @@ def _resolve_stream_sync(webpage_url):
 
 def build_now_playing_embed(track, volume_pct=50, queued_count=0):
     source_name, color_int, icon = detect_music_source(track.get("source") or track.get("webpage_url"))
+    safe_title = str(track.get("title") or "Unbekannter Titel")[:250]
+    safe_url = str(track.get("webpage_url") or "")
+    desc_val = f"**[{safe_title}]({safe_url})**" if safe_url.startswith(("http://", "https://")) else f"**{safe_title}**"
     embed = discord.Embed(
-        title=f"{icon} Spielt jetzt ({source_name})",
-        description=f"**[{track.get('title', 'Unbekannter Titel')}]({track.get('webpage_url', '')})**",
+        title=f"{icon} Spielt jetzt ({source_name})"[:256],
+        description=desc_val[:4000],
         color=color_int,
     )
-    embed.add_field(name="⏱️ Dauer", value=format_duration(track.get("duration")), inline=True)
-    embed.add_field(name="🔊 Lautstärke", value=f"{volume_pct}%", inline=True)
-    embed.add_field(name="👤 Angefragt von", value=track.get("requester", "Unbekannt"), inline=True)
+    embed.add_field(name="Dauer", value=format_duration(track.get("duration")), inline=True)
+    embed.add_field(name="Lautstärke", value=f"{volume_pct}%", inline=True)
+    embed.add_field(name="Angefragt von", value=str(track.get("requester") or "Unbekannt")[:100], inline=True)
     if track.get("uploader"):
-        embed.add_field(name="🎤 Kanal / Artist", value=track["uploader"], inline=True)
+        embed.add_field(name="Kanal / Artist", value=str(track["uploader"])[:200], inline=True)
     if queued_count > 0:
-        embed.add_field(name="📋 Warteschlange", value=f"{queued_count} weitere(r) Song(s)", inline=True)
-    if track.get("thumbnail"):
+        embed.add_field(name="Warteschlange", value=f"{queued_count} weitere(r) Song(s)", inline=True)
+    if track.get("thumbnail") and str(track["thumbnail"]).startswith(("http://", "https://")):
         embed.set_thumbnail(url=track["thumbnail"])
     return embed
 
@@ -3322,7 +3646,7 @@ class MusicControlView(discord.ui.View):
             return False
         return True
 
-    @discord.ui.button(label="Pause / Weiter", style=discord.ButtonStyle.secondary, emoji="⏯️")
+    @discord.ui.button(label="Pause / Weiter", style=discord.ButtonStyle.secondary)
     async def toggle_pause(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._check_same_vc(interaction):
             return
@@ -3334,9 +3658,9 @@ class MusicControlView(discord.ui.View):
             vc.resume()
             await interaction.response.send_message(t(self.guild_id, "resumed"), ephemeral=True)
         else:
-            await interaction.response.send_message("ℹ️ —", ephemeral=True)
+            await interaction.response.send_message("—", ephemeral=True)
 
-    @discord.ui.button(label="Überspringen", style=discord.ButtonStyle.primary, emoji="⏭️")
+    @discord.ui.button(label="Überspringen", style=discord.ButtonStyle.secondary)
     async def skip_track(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._check_same_vc(interaction):
             return
@@ -3347,15 +3671,16 @@ class MusicControlView(discord.ui.View):
             vc.stop()
             await interaction.response.send_message(t(self.guild_id, "skipped"))
         else:
-            await interaction.response.send_message("ℹ️ —", ephemeral=True)
+            await interaction.response.send_message("—", ephemeral=True)
 
-    @discord.ui.button(label="Stopp", style=discord.ButtonStyle.danger, emoji="⏹️")
+    @discord.ui.button(label="Stopp", style=discord.ButtonStyle.danger)
     async def stop_music(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._check_same_vc(interaction):
             return
+        await interaction.response.defer()
         player = get_music_player(self.guild_id)
         await player.stop_and_clear(interaction.guild, disconnect=True)
-        await interaction.response.send_message(t(self.guild_id, "stopped"))
+        await interaction.followup.send(t(self.guild_id, "stopped"))
 
 
 class GuildMusicPlayer:
@@ -3369,15 +3694,18 @@ class GuildMusicPlayer:
         self.idle_task = None
         self.empty_channel_task = None
         self._manual_stop = False
+        self._play_gen = 0
         self._active_buffered = None
 
     def cancel_idle_timer(self):
-        if self.idle_task and not self.idle_task.done():
+        cur = asyncio.current_task()
+        if self.idle_task and not self.idle_task.done() and self.idle_task is not cur:
             self.idle_task.cancel()
         self.idle_task = None
 
     def cancel_empty_channel_timer(self):
-        if self.empty_channel_task and not self.empty_channel_task.done():
+        cur = asyncio.current_task()
+        if self.empty_channel_task and not self.empty_channel_task.done() and self.empty_channel_task is not cur:
             self.empty_channel_task.cancel()
         self.empty_channel_task = None
 
@@ -3396,7 +3724,7 @@ class GuildMusicPlayer:
             except asyncio.CancelledError:
                 pass
             except Exception as e:
-                print(f"⚠️ Fehler im Empty-Channel-Timer ({guild.id}): {e}")
+                print(f"Fehler im Empty-Channel-Timer ({guild.id}): {e}")
 
         self.empty_channel_task = asyncio.create_task(_empty_disconnect())
 
@@ -3413,18 +3741,19 @@ class GuildMusicPlayer:
                         ch = guild.get_channel(self.text_channel_id)
                         if ch:
                             try:
-                                await ch.send("💤 Keine Aktivität mehr – ich habe den Sprachkanal verlassen.")
+                                await ch.send("Keine Aktivität mehr – ich habe den Sprachkanal verlassen.")
                             except Exception:
                                 pass
             except asyncio.CancelledError:
                 pass
             except Exception as e:
-                print(f"⚠️ Fehler im Musik-Idle-Timer ({guild.id}): {e}")
+                print(f"Fehler im Musik-Idle-Timer ({guild.id}): {e}")
 
         self.idle_task = asyncio.create_task(_idle_disconnect())
 
     async def stop_and_clear(self, guild, disconnect=True):
         self._manual_stop = True
+        self._play_gen += 1
         self.cancel_idle_timer()
         self.cancel_empty_channel_timer()
         self.queue.clear()
@@ -3444,6 +3773,7 @@ class GuildMusicPlayer:
 
     async def play_next(self, guild, announce_in_channel=True):
         async with self.lock:
+            my_gen = self._play_gen
             vc = guild.voice_client
             if not vc or not vc.is_connected():
                 self.current = None
@@ -3486,15 +3816,17 @@ class GuildMusicPlayer:
                         else:
                             stream_url = None
                     except Exception as ex:
-                        print(f"⚠️ Konnte Stream für '{track.get('title')}' nicht laden: {ex}")
+                        print(f"Konnte Stream für '{track.get('title')}' nicht laden: {ex}")
                         stream_url = None
 
-                if not stream_url:
+                if self._play_gen != my_gen:
+                    return None
+                if not stream_url or not str(stream_url).startswith(("http://", "https://")):
                     if self.text_channel_id:
                         ch = guild.get_channel(self.text_channel_id)
                         if ch:
                             try:
-                                await ch.send(f"⚠️ Konnte **{track.get('title', 'Track')}** nicht abspielen – überspringe...")
+                                await ch.send(f"Konnte **{track.get('title', 'Track')}** nicht abspielen – überspringe...")
                             except Exception:
                                 pass
                     continue
@@ -3521,10 +3853,12 @@ class GuildMusicPlayer:
                     # Vor vc.play() ca. 0,4 Sek. vorpuffern -> AudioPlayer-Takt startet ohne Lag/Zeitraffer!
                     await asyncio.to_thread(buffered_audio.prebuffer, 20, 2.0)
 
-                    # Falls Voice-Client während des Vorpufferns getrennt wurde
-                    if not vc.is_connected():
+                    # Falls Voice-Client während des Vorpufferns getrennt oder /stop aufgerufen wurde
+                    if not vc.is_connected() or self._play_gen != my_gen:
                         buffered_audio.cleanup()
                         self.current = None
+                        if self._play_gen != my_gen:
+                            return None
                         self.queue.clear()
                         return None
 
@@ -3536,7 +3870,7 @@ class GuildMusicPlayer:
 
                     def _after_playback(err):
                         if err:
-                            print(f"⚠️ Audio-Wiedergabefehler auf '{guild.name}': {err}")
+                            print(f"Audio-Wiedergabefehler auf '{guild.name}': {err}")
 
                         async def _handle_finished():
                             played_seconds = base_offset + (buffered_audio.frames_played * 0.02)
@@ -3560,7 +3894,7 @@ class GuildMusicPlayer:
                                 played_track["extracted_at"] = 0
                                 played_track["_resume_at"] = max(0, int(played_seconds) - 1)
                                 print(
-                                    f"🔄 Musik-Stream auf '{guild.name}' bei {int(played_seconds)}s/{int(expected_dur)}s "
+                                    f"Musik-Stream auf '{guild.name}' bei {int(played_seconds)}s/{int(expected_dur)}s "
                                     f"unterbrochen – setze nahtlos fort (Versuch {retries + 1}/2)..."
                                 )
                                 self.queue.appendleft(played_track)
@@ -3575,7 +3909,7 @@ class GuildMusicPlayer:
                             try:
                                 done_fut.result()
                             except Exception as cb_err:
-                                print(f"⚠️ Fehler beim Starten des nächsten Songs auf '{guild.name}': {cb_err}")
+                                print(f"Fehler beim Starten des nächsten Songs auf '{guild.name}': {cb_err}")
 
                         fut.add_done_callback(_log_future_err)
 
@@ -3596,7 +3930,7 @@ class GuildMusicPlayer:
 
                     return track
                 except Exception as play_err:
-                    print(f"❌ Fehler beim Starten der Audiowiedergabe auf '{guild.name}': {play_err}")
+                    print(f"Fehler beim Starten der Audiowiedergabe auf '{guild.name}': {play_err}")
                     if buffered_audio is not None:
                         try:
                             buffered_audio.cleanup()
@@ -3634,21 +3968,21 @@ async def slash_play(interaction: discord.Interaction, link: str):
 
     if yt_dlp is None:
         await interaction.response.send_message(
-            "❌ Das Paket `yt-dlp` ist auf dem Bot-Host noch nicht installiert (siehe `requirements.txt`).",
+            "Das Paket `yt-dlp` ist auf dem Bot-Host noch nicht installiert (siehe `requirements.txt`).",
             ephemeral=True,
         )
         return
 
     if not find_ffmpeg_executable():
         await interaction.response.send_message(
-            "❌ `ffmpeg` wurde auf dem Bot-Host nicht gefunden. Bitte FFmpeg auf dem Server bereitstellen.",
+            "`ffmpeg` wurde auf dem Bot-Host nicht gefunden. Bitte FFmpeg auf dem Server bereitstellen.",
             ephemeral=True,
         )
         return
 
     normalized_query, validation_error = validate_music_query(link)
     if validation_error:
-        await interaction.response.send_message(f"❌ {validation_error}", ephemeral=True)
+        await interaction.response.send_message(f"{validation_error}", ephemeral=True)
         return
 
     target_vc = interaction.user.voice.channel
@@ -3657,7 +3991,7 @@ async def slash_play(interaction: discord.Interaction, link: str):
     if existing_vc and existing_vc.is_connected() and existing_vc.channel != target_vc:
         if existing_vc.is_playing() or existing_vc.is_paused():
             await interaction.response.send_message(
-                f"❌ Ich spiele bereits Musik in **{existing_vc.channel.name}**. Komm dazu oder stoppe die Wiedergabe zuerst!",
+                f"Ich spiele bereits Musik in **{existing_vc.channel.name}**. Komm dazu oder stoppe die Wiedergabe zuerst!",
                 ephemeral=True,
             )
             return
@@ -3666,20 +4000,28 @@ async def slash_play(interaction: discord.Interaction, link: str):
 
     # Sprachkanal betreten oder wechseln
     try:
+        if existing_vc is not None and not existing_vc.is_connected():
+            try:
+                await existing_vc.disconnect(force=True)
+            except Exception:
+                pass
+            existing_vc = None
         if not existing_vc or not existing_vc.is_connected():
             await target_vc.connect(self_deaf=True, reconnect=True, timeout=60.0)
         elif existing_vc.channel != target_vc:
             await existing_vc.move_to(target_vc)
     except discord.Forbidden:
-        await interaction.followup.send(f"❌ Mir fehlen Berechtigungen, um **{target_vc.name}** beizutreten oder dort zu sprechen.")
+        await interaction.followup.send(f"Mir fehlen Berechtigungen, um **{target_vc.name}** beizutreten oder dort zu sprechen.")
         return
     except RuntimeError as rt_err:
+        print(f"Sprachverbindung RuntimeError ({guild.id}): {rt_err}")
         await interaction.followup.send(
-            f"❌ Sprachverbindung fehlgeschlagen (`PyNaCl` auf dem Bot-Host installiert?): {rt_err}"
+            "Sprachverbindung fehlgeschlagen (`PyNaCl` auf dem Bot-Host installiert?)."
         )
         return
     except Exception as e:
-        await interaction.followup.send(f"❌ Konnte dem Sprachkanal nicht beitreten: {e}")
+        print(f"Konnte Sprachkanal nicht betreten ({guild.id}): {e}")
+        await interaction.followup.send("Konnte dem Sprachkanal nicht beitreten.")
         return
 
     # Audio-Infos von YouTube / SoundCloud laden (im Hintergrund-Thread, blockiert den Bot nicht)
@@ -3690,11 +4032,18 @@ async def slash_play(interaction: discord.Interaction, link: str):
             interaction.user.display_name,
         )
     except Exception as e:
-        await interaction.followup.send(f"❌ Konnte den Link nicht laden (YouTube/SoundCloud-Fehler): `{str(e)[:250]}`")
+        print(f"Extraktionsfehler in /play ({guild.id}): {e}")
+        player_err = get_music_player(guild.id)
+        if not (guild.voice_client and (guild.voice_client.is_playing() or guild.voice_client.is_paused())):
+            player_err.start_idle_timer(guild)
+        await interaction.followup.send("Konnte den Link nicht laden (YouTube/SoundCloud-Fehler).")
         return
 
     if not tracks:
-        await interaction.followup.send("❌ Es wurde kein abspielbarer Track gefunden.")
+        player_empty = get_music_player(guild.id)
+        if not (guild.voice_client and (guild.voice_client.is_playing() or guild.voice_client.is_paused())):
+            player_empty.start_idle_timer(guild)
+        await interaction.followup.send("Es wurde kein abspielbarer Track gefunden.")
         return
 
     player = get_music_player(guild.id)
@@ -3705,15 +4054,19 @@ async def slash_play(interaction: discord.Interaction, link: str):
     vc = guild.voice_client
     was_busy = bool(vc and (vc.is_playing() or vc.is_paused()))
 
-    for t in tracks:
-        player.queue.append(t)
+    for track in tracks:
+        player.queue.append(track)
 
+    started_new = False
+    started_track = None
     if not was_busy:
         started_track = await player.play_next(guild, announce_in_channel=False)
         if not started_track:
-            await interaction.followup.send("❌ Konnte die Audiowiedergabe nicht starten.")
+            await interaction.followup.send("Konnte die Audiowiedergabe nicht starten.")
             return
+        started_new = any(started_track is tr for tr in tracks)
 
+    if started_new:
         embed = build_now_playing_embed(
             started_track,
             volume_pct=int(round(player.volume * 100)),
@@ -3725,11 +4078,11 @@ async def slash_play(interaction: discord.Interaction, link: str):
     else:
         if is_playlist:
             embed = discord.Embed(
-                title="📋 Playlist zur Warteschlange hinzugefügt",
+                title="Playlist zur Warteschlange hinzugefügt",
                 description=f"**{len(tracks)} Songs** wurden zur Warteschlange hinzugefügt.",
                 color=get_guild_embed_color(guild.id),
             )
-            embed.add_field(name="📋 Gesamt in Warteschlange", value=str(len(player.queue)), inline=True)
+            embed.add_field(name="Gesamt in Warteschlange", value=str(len(player.queue)), inline=True)
             await interaction.followup.send(embed=embed)
         else:
             added = tracks[0]
@@ -3739,8 +4092,8 @@ async def slash_play(interaction: discord.Interaction, link: str):
                 description=f"**[{added.get('title', 'Unbekannter Titel')}]({added.get('webpage_url', '')})**",
                 color=color_int,
             )
-            embed.add_field(name="⏱️ Dauer", value=format_duration(added.get("duration")), inline=True)
-            embed.add_field(name="📋 Position", value=f"#{len(player.queue)}", inline=True)
+            embed.add_field(name="Dauer", value=format_duration(added.get("duration")), inline=True)
+            embed.add_field(name="Position", value=f"#{len(player.queue)}", inline=True)
             if added.get("thumbnail"):
                 embed.set_thumbnail(url=added["thumbnail"])
             await interaction.followup.send(embed=embed)
@@ -3762,7 +4115,7 @@ async def slash_skip(interaction: discord.Interaction):
         guild.voice_client.stop()
         await interaction.response.send_message(t(gid, "skipped"))
     else:
-        await interaction.response.send_message("ℹ️ —", ephemeral=True)
+        await interaction.response.send_message("—", ephemeral=True)
 
 
 @bot.tree.command(name="pause", description="Pausiert die aktuelle Musikwiedergabe")
@@ -3779,7 +4132,7 @@ async def slash_pause(interaction: discord.Interaction):
         guild.voice_client.pause()
         await interaction.response.send_message(t(gid, "paused"))
     else:
-        await interaction.response.send_message("ℹ️ —", ephemeral=True)
+        await interaction.response.send_message("—", ephemeral=True)
 
 
 @bot.tree.command(name="resume", description="Setzt die pausierte Musikwiedergabe fort")
@@ -3796,7 +4149,7 @@ async def slash_resume(interaction: discord.Interaction):
         guild.voice_client.resume()
         await interaction.response.send_message(t(gid, "resumed"))
     else:
-        await interaction.response.send_message("ℹ️ —", ephemeral=True)
+        await interaction.response.send_message("—", ephemeral=True)
 
 
 @bot.tree.command(name="queue", description="Zeigt den aktuellen Song und die Warteschlange an")
@@ -3808,27 +4161,30 @@ async def slash_queue(interaction: discord.Interaction):
 
     player = get_music_player(guild.id)
     if not player.current and not player.queue:
-        await interaction.response.send_message("📭 —", ephemeral=True)
+        await interaction.response.send_message("—", ephemeral=True)
         return
 
     lines = []
     if player.current:
-        lines.append(
-            f"**▶️** [{player.current.get('title')}]({player.current.get('webpage_url')}) "
-            f"(`{format_duration(player.current.get('duration'))}`)"
-        )
+        cur_t = str(player.current.get("title") or "Track")[:120]
+        cur_u = str(player.current.get("webpage_url") or "")
+        cur_lbl = f"[{cur_t}]({cur_u})" if cur_u.startswith(("http://", "https://")) else cur_t
+        lines.append(f"**▶️** {cur_lbl} (`{format_duration(player.current.get('duration'))}`)")
 
     if player.queue:
         lines.append("\n**📋 Queue:**")
         for idx, track in enumerate(list(player.queue)[:15], start=1):
-            lines.append(
-                f"`{idx}.` [{track.get('title')}]({track.get('webpage_url')}) "
-                f"(`{format_duration(track.get('duration'))}`)"
-            )
+            tr_t = str(track.get("title") or "Track")[:120]
+            tr_u = str(track.get("webpage_url") or "")
+            tr_lbl = f"[{tr_t}]({tr_u})" if tr_u.startswith(("http://", "https://")) else tr_t
+            lines.append(f"`{idx}.` {tr_lbl} (`{format_duration(track.get('duration'))}`)")
         if len(player.queue) > 15:
             lines.append(f"_+{len(player.queue) - 15}_")
 
-    embed = discord.Embed(title="🎵 Queue", description="\n".join(lines), color=get_guild_embed_color(guild.id))
+    desc_txt = "\n".join(lines)
+    if len(desc_txt) > 4000:
+        desc_txt = desc_txt[:3997] + "…"
+    embed = discord.Embed(title="Queue", description=desc_txt, color=get_guild_embed_color(guild.id))
     await interaction.response.send_message(embed=embed)
 
 
@@ -3863,9 +4219,10 @@ async def slash_stop(interaction: discord.Interaction):
         await interaction.response.send_message(t(gid, "same_vc"), ephemeral=True)
         return
 
+    await interaction.response.defer()
     player = get_music_player(guild.id)
     await player.stop_and_clear(guild, disconnect=True)
-    await interaction.response.send_message(t(gid, "stopped"))
+    await interaction.followup.send(t(gid, "stopped"))
 
 
 # --- AUTOMATISCHER GITHUB SELF-UPDATER (OHNE config.json ANZUFASSEN) ---
@@ -3875,6 +4232,10 @@ def get_github_update_settings():
     repo = str(os.environ.get("GITHUB_REPO") or cfg.get("github_repo") or DEFAULT_GITHUB_REPO).strip()
     repo = re.sub(r"^https?://(www\.)?github\.com/", "", repo, flags=re.IGNORECASE).strip("/").removesuffix(".git")
     branch = str(os.environ.get("GITHUB_BRANCH") or cfg.get("github_branch") or DEFAULT_GITHUB_BRANCH).strip() or "main"
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or ".." in repo:
+        repo = ""
+    if not re.fullmatch(r"[A-Za-z0-9_./-]+", branch) or ".." in branch:
+        branch = "main"
     return bool(enabled), repo, branch
 
 
@@ -3962,7 +4323,8 @@ async def perform_github_update_check(trigger_restart=True):
                     pass
                 base_raw_url = f"https://raw.githubusercontent.com/{repo}/{resolved_ref}"
 
-                # 1) main.py von GitHub abrufen
+                # 1) main.py von GitHub abrufen (max. 5 MB)
+                max_dl = 5 * 1024 * 1024
                 async with session.get(
                     f"{base_raw_url}/main.py?t={cache_bust}",
                     headers=headers,
@@ -3970,7 +4332,9 @@ async def perform_github_update_check(trigger_restart=True):
                 ) as resp:
                     if resp.status != 200:
                         return False, f"GitHub-Abruf für main.py fehlgeschlagen (HTTP {resp.status})."
-                    remote_main = await resp.read()
+                    remote_main = await resp.content.read(max_dl + 1)
+                    if len(remote_main) > max_dl:
+                        return False, "Heruntergeladene main.py überschreitet 5 MB – Update abgebrochen."
 
                 local_main = _read_local_file_bytes(script_path)
                 if local_main is None or _normalized_sha256(remote_main) != _normalized_sha256(local_main):
@@ -3983,7 +4347,7 @@ async def perform_github_update_check(trigger_restart=True):
                             return False, "Heruntergeladene main.py scheint unvollständig – Update abgebrochen."
                         ast.parse(remote_text)
                     except Exception as syntax_err:
-                        print(f"❌ GitHub-Update abgebrochen (Syntaxfehler in neuer main.py): {syntax_err}")
+                        print(f"GitHub-Update abgebrochen (Syntaxfehler in neuer main.py): {syntax_err}")
                         return False, f"Syntaxfehler in GitHub main.py – Update abgebrochen: {syntax_err}"
 
                     main_changed = True
@@ -3996,8 +4360,8 @@ async def perform_github_update_check(trigger_restart=True):
                     timeout=aiohttp.ClientTimeout(total=15),
                 ) as html_resp:
                     if html_resp.status == 200:
-                        remote_html = await html_resp.read()
-                        if len(remote_html) > 2000 and b"</html>" in remote_html.lower():
+                        remote_html = await html_resp.content.read(max_dl + 1)
+                        if len(remote_html) <= max_dl and len(remote_html) > 2000 and b"</html>" in remote_html.lower():
                             local_html = _read_local_file_bytes(html_path)
                             if local_html is None or _normalized_sha256(remote_html) != _normalized_sha256(local_html):
                                 html_changed = True
@@ -4012,8 +4376,8 @@ async def perform_github_update_check(trigger_restart=True):
                         timeout=aiohttp.ClientTimeout(total=10),
                     ) as pwa_resp:
                         if pwa_resp.status == 200:
-                            remote_pwa = await pwa_resp.read()
-                            if remote_pwa:
+                            remote_pwa = await pwa_resp.content.read(max_dl + 1)
+                            if remote_pwa and len(remote_pwa) <= max_dl:
                                 local_pwa = _read_local_file_bytes(fpath)
                                 if local_pwa is None or _normalized_sha256(remote_pwa, binary=is_bin) != _normalized_sha256(local_pwa, binary=is_bin):
                                     pwa_updates.append((fpath, fname, remote_pwa, is_bin))
@@ -4025,7 +4389,9 @@ async def perform_github_update_check(trigger_restart=True):
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as req_resp:
                     if req_resp.status == 200:
-                        remote_req = await req_resp.read()
+                        remote_req = await req_resp.content.read(262145)
+                        if len(remote_req) > 262144:
+                            remote_req = b""
                         local_req = _read_local_file_bytes(req_path)
                         if remote_req.strip() and (
                             local_req is None or _normalized_sha256(remote_req) != _normalized_sha256(local_req)
@@ -4042,15 +4408,15 @@ async def perform_github_update_check(trigger_restart=True):
         try:
             for fpath, fname, raw_bytes, is_bin in pwa_updates:
                 _write_file_atomic(fpath, raw_bytes, binary=is_bin)
-                print(f"📱 PWA-Datei '{fname}' von GitHub aktualisiert!")
+                print(f"PWA-Datei '{fname}' von GitHub aktualisiert!")
 
             if html_changed and new_html_bytes is not None:
                 _write_file_atomic(html_path, new_html_bytes)
-                print(f"🌐 Neue index.html (Dashboard) von GitHub ({repo}@{branch}) aktualisiert!")
+                print(f"Neue index.html (Dashboard) von GitHub ({repo}@{branch}) aktualisiert!")
 
             if req_changed and new_req_bytes is not None:
                 _write_file_atomic(req_path, new_req_bytes)
-                print("📦 Neue requirements.txt von GitHub geladen – installiere Pakete...")
+                print("Neue requirements.txt von GitHub geladen – installiere Pakete...")
                 proc = await asyncio.create_subprocess_exec(
                     sys.executable,
                     "-m",
@@ -4062,11 +4428,18 @@ async def perform_github_update_check(trigger_restart=True):
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
-                _, stderr_data = await proc.communicate()
+                try:
+                    _, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=120)
+                except asyncio.TimeoutError:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    return False, "pip install hat das Zeitlimit (120s) überschritten – Update gestoppt."
                 if proc.returncode != 0:
-                    print(f"⚠️ pip install Warnung: {stderr_data.decode('utf-8', errors='ignore')[:300]}")
+                    print(f"pip install Warnung: {stderr_data.decode('utf-8', errors='ignore')[:300]}")
                 else:
-                    print("✅ Pakete aus requirements.txt erfolgreich aktualisiert.")
+                    print("Pakete aus requirements.txt erfolgreich aktualisiert.")
 
             if main_changed and new_main_bytes is not None:
                 # Automatisches Rollback-Backup der funktionierenden main.py vor dem Überschreiben
@@ -4084,21 +4457,43 @@ async def perform_github_update_check(trigger_restart=True):
         if (main_changed or req_changed) and trigger_restart:
             asyncio.create_task(_restart_bot_process())
             return True, f"Update von `{repo}` ({branch}) installiert – Bot startet jetzt neu!"
+        if main_changed or req_changed:
+            return True, f"Update von `{repo}` ({branch}) heruntergeladen – Neustart erforderlich, um Änderungen zu aktivieren."
 
-        return True, f"Dashboard (`index.html`) von `{repo}` ({branch}) live aktualisiert (kein Neustart nötig)!"
+        return True, f"Dashboard (`index.html`) / PWA-Dateien von `{repo}` ({branch}) live aktualisiert (kein Neustart nötig)!"
 
 
 async def _restart_bot_process():
     global api_runner, api_server_started
     await asyncio.sleep(1.5)
-    print("🔄 Starte Bot nach GitHub-Update sauber neu...")
+    print("Starte Bot nach GitHub-Update sauber neu...")
+    try:
+        save_server_data()
+        save_twitch_state()
+        save_social_state()
+    except Exception as e:
+        print(f"Fehler beim Sichern der Statusdateien vor Neustart: {e}")
+
+    try:
+        for w in list(twitch_chatbots.values()):
+            await w.stop()
+        twitch_chatbots.clear()
+    except Exception:
+        pass
+    try:
+        for b in list(obs_multi_bridges.values()):
+            await b.stop()
+        obs_multi_bridges.clear()
+    except Exception:
+        pass
+
     try:
         if api_runner is not None:
             await api_runner.cleanup()
             api_runner = None
             api_server_started = False
     except Exception as e:
-        print(f"⚠️ Fehler beim Schließen der API vor Neustart: {e}")
+        print(f"Fehler beim Schließen der API vor Neustart: {e}")
 
     try:
         for vc in list(bot.voice_clients):
@@ -4108,14 +4503,19 @@ async def _restart_bot_process():
 
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+    cmd = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
+    if os.name == "nt":
+        subprocess.Popen(cmd, close_fds=False)
+        os._exit(0)
+    else:
+        os.execv(sys.executable, cmd)
 
 
 @tasks.loop(minutes=AUTO_UPDATE_CHECK_MINUTES)
 async def check_github_auto_update():
     updated, msg = await perform_github_update_check(trigger_restart=True)
     if updated:
-        print(f"🚀 Auto-Updater: {msg}")
+        print(f"Auto-Updater: {msg}")
 
 
 @check_github_auto_update.before_loop
@@ -4126,6 +4526,7 @@ async def before_github_auto_update():
 
 @bot.tree.command(name="update", description="Prüft GitHub sofort auf neue Bot-Updates (nur für den Bot-Besitzer)")
 async def slash_update(interaction: discord.Interaction):
+    await interaction.response.defer(ephemeral=True)
     try:
         app_info = await bot.application_info()
         allowed_ids = set()
@@ -4138,15 +4539,14 @@ async def slash_update(interaction: discord.Interaction):
         allowed_ids = set()
 
     if interaction.user.id not in allowed_ids:
-        await interaction.response.send_message("❌ Nur der Bot-Besitzer darf Bot-Updates auslösen.", ephemeral=True)
+        await interaction.followup.send("Nur der Bot-Besitzer darf Bot-Updates auslösen.", ephemeral=True)
         return
 
-    await interaction.response.defer(ephemeral=True)
     updated, msg = await perform_github_update_check(trigger_restart=True)
     if updated:
-        await interaction.followup.send(f"✅ {msg}", ephemeral=True)
+        await interaction.followup.send(f"{msg}", ephemeral=True)
     else:
-        await interaction.followup.send(f"ℹ️ {msg}", ephemeral=True)
+        await interaction.followup.send(f"{msg}", ephemeral=True)
 
 
 # --- LEVEL-, BESTENLISTEN- & MITGLIED-DER-WOCHE SLASH-COMMANDS ---
@@ -4155,7 +4555,7 @@ async def slash_update(interaction: discord.Interaction):
 async def slash_rank(interaction: discord.Interaction, mitglied: discord.Member = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
 
     target = mitglied or interaction.user
@@ -4179,9 +4579,9 @@ async def slash_rank(interaction: discord.Interaction, mitglied: discord.Member 
         description=f"{bar} **{progress}/{needed} XP** → Level **{level + 1}**",
         color=get_guild_embed_color(guild.id),
     )
-    embed.add_field(name="📊 Rank", value=f"#{rank_pos}", inline=True)
+    embed.add_field(name="Rank", value=f"#{rank_pos}", inline=True)
     embed.add_field(name="⭐ Level", value=str(level), inline=True)
-    embed.add_field(name="✨ XP", value=str(xp), inline=True)
+    embed.add_field(name="XP", value=str(xp), inline=True)
     if target.display_avatar:
         embed.set_thumbnail(url=target.display_avatar.url)
     await interaction.response.send_message(embed=embed)
@@ -4191,7 +4591,7 @@ async def slash_rank(interaction: discord.Interaction, mitglied: discord.Member 
 async def slash_leaderboard(interaction: discord.Interaction):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
 
     gdata = get_guild_runtime_data(guild.id)
@@ -4223,14 +4623,14 @@ async def slash_leaderboard(interaction: discord.Interaction):
 async def slash_member_of_week(interaction: discord.Interaction):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
 
     gdata = get_guild_runtime_data(guild.id)
     week_key = current_iso_week_key()
     weekly_bucket = gdata.get("weekly", {}).get(week_key, {})
     if not weekly_bucket:
-        await interaction.response.send_message("📭 Diese Woche wurden noch keine Nachrichten erfasst.", ephemeral=True)
+        await interaction.response.send_message("Diese Woche wurden noch keine Nachrichten erfasst.", ephemeral=True)
         return
 
     top = sorted(weekly_bucket.items(), key=lambda kv: int(kv[1].get("messages", 0)), reverse=True)[:5]
@@ -4243,9 +4643,9 @@ async def slash_member_of_week(interaction: discord.Interaction):
         lines.append(f"{medals[idx - 1]} **{name}** — **{count}** Nachrichten")
 
     embed = discord.Embed(
-        title=f"🌟 Mitglied der Woche ({week_key})",
+        title=f"Mitglied der Woche ({week_key})",
         description="\n".join(lines),
-        color=0x23A55A,
+        color=0x4CC38A,
     )
     await interaction.response.send_message(embed=embed)
 
@@ -4256,16 +4656,29 @@ async def slash_member_of_week(interaction: discord.Interaction):
 async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member, grund: str):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.moderate_members or perms.kick_members):
         await interaction.response.send_message(t(guild.id, "need_mod"), ephemeral=True)
         return
     if mitglied.bot:
-        await interaction.response.send_message("❌ Bots können nicht verwarnt werden.", ephemeral=True)
+        await interaction.response.send_message("Bots können nicht verwarnt werden.", ephemeral=True)
+        return
+    if mitglied.id == interaction.user.id:
+        await interaction.response.send_message("Du kannst dich nicht selbst verwarnen.", ephemeral=True)
+        return
+    if mitglied.id == guild.owner_id or (
+        interaction.user.id != guild.owner_id and mitglied.top_role >= interaction.user.top_role
+    ):
+        await interaction.response.send_message(
+            "Du kannst kein Mitglied mit einer gleich hohen oder höheren Rolle verwarnen.",
+            ephemeral=True,
+        )
         return
 
+    await interaction.response.defer()
+    clean_reason = grund.strip()[:250] or "-"
     g_cfg = get_guild_config(guild.id)
     w_cfg = g_cfg.get("warnings_config", {}) if isinstance(g_cfg.get("warnings_config"), dict) else {}
     gdata = get_guild_runtime_data(guild.id)
@@ -4273,7 +4686,7 @@ async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member,
     user_warns = warns_map.setdefault(str(mitglied.id), [])
     user_warns.append(
         {
-            "reason": grund.strip()[:250],
+            "reason": clean_reason,
             "mod": interaction.user.display_name,
             "user_name": mitglied.display_name,
             "at": int(time.time()),
@@ -4300,19 +4713,20 @@ async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member,
         except discord.Forbidden:
             punishment_note = "\n⚠️ Automatische Strafe fehlgeschlagen (fehlende Bot-Rechte)."
         except Exception as ex:
-            punishment_note = f"\n⚠️ Automatische Strafe fehlgeschlagen: {ex}"
+            print(f"Auto-Strafe in /warn fehlgeschlagen ({guild.id}): {ex}")
+            punishment_note = "\n⚠️ Automatische Strafe fehlgeschlagen."
 
     embed = discord.Embed(
         title=t(guild.id, "warn_title"),
         description=(
             f"**User:** {mitglied.mention}\n"
             f"**Mod:** {interaction.user.mention}\n"
-            f"**Reason:** {grund}\n"
+            f"**Reason:** {clean_reason}\n"
             f"**Total:** `{count}`{punishment_note}"
         ),
-        color=0xF0B232,
+        color=0xE5A93C,
     )
-    await interaction.response.send_message(embed=embed)
+    await interaction.followup.send(embed=embed)
 
     log_cid = parse_int(w_cfg.get("log_channel_id"))
     if log_cid and log_cid != interaction.channel_id:
@@ -4329,9 +4743,14 @@ async def slash_warn(interaction: discord.Interaction, mitglied: discord.Member,
 async def slash_warnings(interaction: discord.Interaction, mitglied: discord.Member = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     target = mitglied or interaction.user
+    if target.id != interaction.user.id:
+        perms = interaction.user.guild_permissions
+        if not (perms.administrator or perms.moderate_members or perms.kick_members):
+            await interaction.response.send_message(t(guild.id, "need_mod"), ephemeral=True)
+            return
     gdata = get_guild_runtime_data(guild.id)
     user_warns = gdata.get("warnings", {}).get(str(target.id), [])
     if not user_warns:
@@ -4340,13 +4759,13 @@ async def slash_warnings(interaction: discord.Interaction, mitglied: discord.Mem
 
     lines = []
     for idx, w in enumerate(user_warns[-15:], start=1):
-        lines.append(f"`{idx}.` **{w.get('reason', '-')}** _(von {w.get('mod', 'Mod')})_")
+        lines.append(f"`{idx}.` **{str(w.get('reason', '-'))[:200]}** _(von {str(w.get('mod', 'Mod'))[:40]})_")
     embed = discord.Embed(
-        title=f"⚠️ Verwarnungen von {target.display_name} ({len(user_warns)})",
-        description="\n".join(lines),
-        color=0xF0B232,
+        title=f"Verwarnungen von {target.display_name} ({len(user_warns)})"[:256],
+        description="\n".join(lines)[:4096],
+        color=0xE5A93C,
     )
-    await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 @bot.tree.command(name="clearwarns", description="Löscht alle Verwarnungen eines Mitglieds (nur Moderatoren)")
@@ -4354,11 +4773,22 @@ async def slash_warnings(interaction: discord.Interaction, mitglied: discord.Mem
 async def slash_clearwarns(interaction: discord.Interaction, mitglied: discord.Member):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.moderate_members or perms.kick_members):
         await interaction.response.send_message(t(guild.id, "need_mod"), ephemeral=True)
+        return
+    if mitglied.id == interaction.user.id and interaction.user.id != guild.owner_id:
+        await interaction.response.send_message("Du kannst deine eigenen Verwarnungen nicht löschen.", ephemeral=True)
+        return
+    if mitglied.id == guild.owner_id or (
+        interaction.user.id != guild.owner_id and mitglied.top_role >= interaction.user.top_role
+    ):
+        await interaction.response.send_message(
+            "Du kannst keine Verwarnungen des Server-Besitzers oder eines gleich-/höherrangigen Mitglieds löschen.",
+            ephemeral=True,
+        )
         return
 
     gdata = get_guild_runtime_data(guild.id)
@@ -4373,18 +4803,18 @@ async def slash_clearwarns(interaction: discord.Interaction, mitglied: discord.M
 async def slash_suggestion(interaction: discord.Interaction, text: str):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     g_cfg = get_guild_config(guild.id)
     s_cfg = g_cfg.get("suggestions", {}) if isinstance(g_cfg.get("suggestions"), dict) else {}
     if not s_cfg.get("enabled") or not s_cfg.get("channel_id"):
-        await interaction.response.send_message("❌ Die Vorschlagsbox ist auf diesem Server noch nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Die Vorschlagsbox ist auf diesem Server noch nicht aktiviert.", ephemeral=True)
         return
 
     cid = parse_int(s_cfg.get("channel_id"))
     ch = guild.get_channel(cid) if cid else None
-    if not ch:
-        await interaction.response.send_message("❌ Vorschlags-Kanal nicht gefunden.", ephemeral=True)
+    if not isinstance(ch, discord.TextChannel):
+        await interaction.response.send_message("Vorschlags-Kanal nicht gefunden.", ephemeral=True)
         return
 
     embed = discord.Embed(
@@ -4398,6 +4828,7 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
     )
     embed.add_field(name="Status", value=t(guild.id, "suggestion_status_open"), inline=True)
 
+    await interaction.response.defer(ephemeral=True)
     try:
         msg = await ch.send(embed=embed, view=PersistentSuggestionView())
         await msg.add_reaction("👍")
@@ -4407,11 +4838,11 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
                 await msg.create_thread(name=f"Diskussion: {text.strip()[:70]}")
             except Exception:
                 pass
-        await interaction.response.send_message(t(guild.id, "suggestion_sent", channel=ch.mention), ephemeral=True)
+        await interaction.followup.send(t(guild.id, "suggestion_sent", channel=ch.mention), ephemeral=True)
     except discord.Forbidden:
-        await interaction.response.send_message("❌ Dem Bot fehlen Berechtigungen im Vorschlags-Kanal.", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlen Berechtigungen im Vorschlags-Kanal.", ephemeral=True)
     except Exception as e:
-        await interaction.response.send_message(f"❌ Fehler beim Posten des Vorschlags: {e}", ephemeral=True)
+        await interaction.followup.send(f"Fehler beim Posten des Vorschlags: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="vorschlag-status", description="Ändert den Status eines Vorschlags (nur Admins & Moderatoren)")
@@ -4422,9 +4853,9 @@ async def slash_suggestion(interaction: discord.Interaction, text: str):
 )
 @app_commands.choices(
     status=[
-        app_commands.Choice(name="🔴 Geschlossen", value="closed"),
-        app_commands.Choice(name="🟢 Angenommen", value="accepted"),
-        app_commands.Choice(name="🟡 Offen", value="open"),
+        app_commands.Choice(name="Geschlossen", value="closed"),
+        app_commands.Choice(name="Angenommen", value="accepted"),
+        app_commands.Choice(name="Offen", value="open"),
     ]
 )
 async def slash_suggestion_status(
@@ -4435,47 +4866,45 @@ async def slash_suggestion_status(
 ):
     guild = interaction.guild
     if not guild or not _can_moderate_suggestions(interaction.user):
-        await interaction.response.send_message("❌ Nur Admins und Moderatoren dürfen diesen Befehl nutzen.", ephemeral=True)
+        await interaction.response.send_message("Nur Admins und Moderatoren dürfen diesen Befehl nutzen.", ephemeral=True)
         return
 
     msg_id = parse_int(nachrichten_id)
     if not msg_id:
-        await interaction.response.send_message("❌ Ungültige Nachrichten-ID.", ephemeral=True)
+        await interaction.response.send_message("Ungültige Nachrichten-ID.", ephemeral=True)
         return
 
     await interaction.response.defer(ephemeral=True)
 
     g_cfg = get_guild_config(guild.id)
     s_cfg = g_cfg.get("suggestions", {}) if isinstance(g_cfg.get("suggestions"), dict) else {}
-    candidate_channels = []
-    if interaction.channel:
-        candidate_channels.append(interaction.channel)
     scid = parse_int(s_cfg.get("channel_id"))
-    if scid:
-        sch = guild.get_channel(scid)
-        if sch and sch not in candidate_channels:
-            candidate_channels.append(sch)
+    if not scid:
+        await interaction.followup.send("Die Vorschlagsbox ist auf diesem Server nicht konfiguriert.", ephemeral=True)
+        return
+    sch = guild.get_channel(scid)
+    if not isinstance(sch, discord.TextChannel):
+        await interaction.followup.send("Konfigurierter Vorschlags-Kanal nicht gefunden.", ephemeral=True)
+        return
 
-    target_msg = None
-    for ch in candidate_channels:
-        try:
-            target_msg = await ch.fetch_message(msg_id)
-            break
-        except Exception:
-            continue
+    try:
+        target_msg = await sch.fetch_message(msg_id)
+    except Exception:
+        target_msg = None
 
-    if not target_msg:
-        await interaction.followup.send("❌ Vorschlags-Nachricht nicht gefunden (prüfe Nachrichten-ID und Kanal).", ephemeral=True)
+    if not target_msg or target_msg.author.id != bot.user.id:
+        await interaction.followup.send("Vorschlags-Nachricht im Vorschlags-Kanal nicht gefunden (prüfe Nachrichten-ID).", ephemeral=True)
         return
 
     try:
         ok, label = await apply_suggestion_status(target_msg, status.value, interaction.user, comment=kommentar)
         if ok:
-            await interaction.followup.send(f"✅ Vorschlag aktualisiert → **{label}**", ephemeral=True)
+            await interaction.followup.send(f"Vorschlag aktualisiert → **{label}**", ephemeral=True)
         else:
-            await interaction.followup.send(f"❌ {label}", ephemeral=True)
+            await interaction.followup.send(f"{label}", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Fehler beim Aktualisieren: {e}", ephemeral=True)
+        print(f"Fehler bei /vorschlag-status ({guild.id}): {e}")
+        await interaction.followup.send("Fehler beim Aktualisieren des Vorschlags.", ephemeral=True)
 
 
 @bot.tree.command(name="invites", description="Zeigt an, wie viele Mitglieder jemand eingeladen hat")
@@ -4483,8 +4912,9 @@ async def slash_suggestion_status(
 async def slash_invites(interaction: discord.Interaction, mitglied: discord.Member = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
+    await interaction.response.defer()
     target = mitglied or interaction.user
     gdata = get_guild_runtime_data(guild.id)
     entry = gdata.get("invites", {}).get(str(target.id), {})
@@ -4503,7 +4933,7 @@ async def slash_invites(interaction: discord.Interaction, mitglied: discord.Memb
         description=t(guild.id, "invites_desc", user=target.mention, count=count_display, server=guild.name),
         color=get_guild_embed_color(guild.id),
     )
-    await interaction.response.send_message(embed=embed)
+    await interaction.followup.send(embed=embed)
 
 
 @bot.tree.command(name="remind", description="Erstellt eine neustart-feste persönliche Erinnerung nach X Minuten")
@@ -4511,13 +4941,16 @@ async def slash_invites(interaction: discord.Interaction, mitglied: discord.Memb
 async def slash_remind(interaction: discord.Interaction, minuten: app_commands.Range[int, 1, 10080], nachricht: str):
     remind_at = int(time.time()) + (minuten * 60)
     clean_msg = nachricht.strip()[:1000]
+    if not clean_msg:
+        await interaction.response.send_message("Bitte gib einen Erinnerungstext ein.", ephemeral=True)
+        return
     reminders_list = server_data_cache.setdefault("active_reminders", [])
 
     # Pro Nutzer maximal 10 aktive persönliche Erinnerungen (Anti-Spam)
     user_active = [r for r in reminders_list if str(r.get("user_id")) == str(interaction.user.id)]
     if len(user_active) >= 10:
         await interaction.response.send_message(
-            "❌ Du hast bereits 10 aktive Erinnerungen. Warte bitte, bis eine davon ausgelöst wurde.",
+            "Du hast bereits 10 aktive Erinnerungen. Warte bitte, bis eine davon ausgelöst wurde.",
             ephemeral=True,
         )
         return
@@ -4545,22 +4978,26 @@ async def slash_remind(interaction: discord.Interaction, minuten: app_commands.R
 async def slash_afk(interaction: discord.Interaction, grund: str = "Gerade nicht am Platz"):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     g_cfg = get_guild_config(guild.id)
     afk_cfg = g_cfg.get("afk_settings", {"enabled": True})
     if isinstance(afk_cfg, dict) and not afk_cfg.get("enabled", True):
-        await interaction.response.send_message("❌ Das AFK-System ist auf diesem Server deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Das AFK-System ist auf diesem Server deaktiviert.", ephemeral=True)
         return
 
+    clean_afk_reason = grund.strip()[:200] or "AFK"
     gdata = get_guild_runtime_data(guild.id)
     gdata.setdefault("afk", {})[str(interaction.user.id)] = {
-        "reason": grund.strip()[:200] or "AFK",
+        "reason": clean_afk_reason,
         "since": int(time.time()),
         "name": interaction.user.display_name,
     }
-    save_server_data()
-    await interaction.response.send_message(t(guild.id, "afk_set", user=interaction.user.mention, reason=grund))
+    schedule_server_data_save()
+    await interaction.response.send_message(
+        t(guild.id, "afk_set", user=interaction.user.mention, reason=clean_afk_reason),
+        allowed_mentions=discord.AllowedMentions(users=True, everyone=False, roles=False),
+    )
 
 
 @bot.tree.command(name="help", description="Zeigt alle verfügbaren Bot-Befehle auf diesem Server an")
@@ -4592,7 +5029,7 @@ async def slash_help(interaction: discord.Interaction):
         inline=False,
     )
     embed.add_field(
-        name="🛠️ Hilfsprogramme",
+        name="Hilfsprogramme",
         value="`/steal` (Discord/7TV/BTTV) • `/7tv` • `/google` • `/wetter` • `/ask` (KI-Hilfe) • 🎵 Spotify-Rolle",
         inline=False,
     )
@@ -4610,7 +5047,7 @@ async def slash_help(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-@bot.tree.command(name="serverstats-setup", description="Erstellt automatisch die Kategorie '📊 SERVER STATS 📊' mit Zähler-Kanälen")
+@bot.tree.command(name="serverstats-setup", description="Erstellt automatisch die Kategorie 'SERVER STATS 📊' mit Zähler-Kanälen")
 @app_commands.describe(
     typ="Textkanäle (# members-112) oder Sprachkanäle (🔊 👥 Mitglieder: 112)",
     mit_bots="Auch einen Bot-Zähler erstellen?",
@@ -4630,10 +5067,10 @@ async def slash_serverstats_setup(
 ):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -4641,7 +5078,7 @@ async def slash_serverstats_setup(
     try:
         _, created = await create_server_stats_setup(
             guild,
-            category_name="📊 SERVER STATS 📊",
+            category_name="SERVER STATS 📊",
             channel_type=ch_type,
             include_members=True,
             include_bots=mit_bots,
@@ -4650,14 +5087,14 @@ async def slash_serverstats_setup(
         )
         list_txt = ", ".join(f"`{n}`" for n in created)
         await interaction.followup.send(
-            f"✅ **📊 SERVER STATS 📊** wurde eingerichtet! Erstellte Kanäle: {list_txt}\n"
+            f"**📊 SERVER STATS 📊** wurde eingerichtet! Erstellte Kanäle: {list_txt}\n"
             f"Sie werden ab jetzt automatisch aktualisiert.",
             ephemeral=True,
         )
     except discord.Forbidden:
-        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Fehler beim Einrichten der Server Stats: {e}", ephemeral=True)
+        await interaction.followup.send(f"Fehler beim Einrichten der Server Stats: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="invite", description="Zeigt den Einladungs- & Dashboard-Link, um den Bot auf deinen Server zu holen")
@@ -4670,7 +5107,7 @@ async def slash_invite(interaction: discord.Interaction):
     dashboard_url = str(get_config().get("dashboard_url") or DEFAULT_DASHBOARD_URL).strip()
 
     embed = discord.Embed(
-        title="🤖 Hol dir den Morgens-Bot kostenlos auf deinen Server!",
+        title="Hol dir den Morgens-Bot kostenlos auf deinen Server!",
         description=(
             "Alle Funktionen **100 % kostenlos ohne Paywall**:\n"
             "• 🟣 **Twitch Chatbot & OBS Overlays** (OBS Alert Box mit GIFs/Sounds & **Multi-Plattform Chat-Box** mit 10 Designs für Twitch, Kick, YouTube, TikTok & Discord!)\n"
@@ -4680,14 +5117,14 @@ async def slash_invite(interaction: discord.Interaction):
             "• 🛡️ **Auto-Mod, Honeypot, Warnsystem, 📋 Server-Log (Banns/Kicks/Voice/Gelöscht) & Join/Leave-Log**\n"
             "• 🏆 **Level, Bestenliste, Giveaways, Vorschlagsbox, 10 Sprachen & 🤖 KI-Hilfe (`/ask`)**"
         ),
-        color=0x5865F2,
+        color=0x6E7BF2,
     )
     embed.set_footer(text=f"Aktiv auf {len(bot.guilds)} Server(n) • Made by Mr_Morgens")
 
     view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Bot auf deinen Server einladen", style=discord.ButtonStyle.link, url=invite_url, emoji="➕"))
-    view.add_item(discord.ui.Button(label="Web-Dashboard öffnen", style=discord.ButtonStyle.link, url=dashboard_url, emoji="🌐"))
-    view.add_item(discord.ui.Button(label="Support-Server (Ticket)", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL, emoji="🎧"))
+    view.add_item(discord.ui.Button(label="Bot einladen", style=discord.ButtonStyle.link, url=invite_url))
+    view.add_item(discord.ui.Button(label="Dashboard öffnen", style=discord.ButtonStyle.link, url=dashboard_url))
+    view.add_item(discord.ui.Button(label="Support-Server", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL))
     await interaction.response.send_message(embed=embed, view=view)
 
 
@@ -4742,32 +5179,47 @@ def sanitize_discord_emoji_name(raw_name: str, fallback: str = "emote") -> str:
     return clean[:32]
 
 
-async def _download_first_fitting_image(session, urls, max_bytes=256000):
-    """Lädt die erste Discord-kompatible Bilddatei (PNG/GIF/JPG <= 256 KB) herunter."""
+async def _download_first_fitting_image(session, urls, max_bytes=256000, check_ssrf: bool = False):
+    """Lädt die erste Discord-kompatible Bilddatei (PNG/GIF/JPG <= 256 KB) mit Größen- & optionalem Redirect-SSRF-Schutz."""
     last_err = "Bilddatei konnte nicht geladen werden."
     for u in urls:
         if not u:
             continue
-        full_u = f"https:{u}" if u.startswith("//") else u
+        current_u = f"https:{u}" if u.startswith("//") else u
         try:
-            async with session.get(
-                full_u,
-                headers={"User-Agent": "MorgensDiscordBot/2.20"},
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as resp:
-                if resp.status != 200:
-                    last_err = f"HTTP {resp.status}"
-                    continue
-                ctype = (resp.headers.get("Content-Type") or "").lower()
-                raw = await resp.read()
-                if not raw:
-                    continue
-                if "webp" in ctype or raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-                    last_err = "WebP wird von Discord-Emojis nicht unterstützt."
-                    continue
-                if len(raw) <= max_bytes:
-                    return raw, full_u, None
-                last_err = f"Datei zu groß ({len(raw) // 1024} KB > 256 KB)."
+            for _ in range(4):
+                if check_ssrf:
+                    ok_s, s_err = await is_safe_public_url(current_u)
+                    if not ok_s:
+                        last_err = s_err or "Unsichere URL blockiert."
+                        break
+                async with session.get(
+                    current_u,
+                    headers={"User-Agent": "MorgensDiscordBot/2.20"},
+                    timeout=aiohttp.ClientTimeout(total=10),
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status in (301, 302, 303, 307, 308):
+                        loc = resp.headers.get("Location")
+                        if not loc:
+                            last_err = f"HTTP {resp.status}"
+                            break
+                        current_u = urljoin(current_u, loc)
+                        continue
+                    if resp.status != 200:
+                        last_err = f"HTTP {resp.status}"
+                        break
+                    ctype = (resp.headers.get("Content-Type") or "").lower()
+                    raw = await resp.content.read(max_bytes + 1)
+                    if not raw:
+                        break
+                    if len(raw) > max_bytes:
+                        last_err = f"Datei zu groß (> {max_bytes // 1024} KB)."
+                        break
+                    if "webp" in ctype or (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+                        last_err = "WebP wird von Discord-Emojis nicht unterstützt."
+                        break
+                    return raw, current_u, None
         except Exception as e:
             last_err = str(e)[:120]
     return None, None, last_err
@@ -4890,7 +5342,7 @@ async def fetch_emote_asset(source: str, custom_name: str = ""):
                     if u not in candidates:
                         candidates.append(u)
 
-            img, used_u, err = await _download_first_fitting_image(session, candidates)
+            img, used_u, err = await _download_first_fitting_image(session, candidates, check_ssrf=True)
             return img, ename, used_u, err
 
         # 3) BetterTTV (BTTV) URL: https://betterttv.com/emotes/<id>
@@ -4926,10 +5378,13 @@ async def fetch_emote_asset(source: str, custom_name: str = ""):
 
         # 4) Direkte Bild-URL (https://...)
         if src.startswith(("https://", "http://")):
+            ok_url, url_err = await is_safe_public_url(src)
+            if not ok_url:
+                return None, None, None, f"Unsichere URL blockiert: {url_err}"
             url_base = src.split("?")[0].rstrip("/").split("/")[-1]
             stem = url_base.rsplit(".", 1)[0] if "." in url_base else "emote"
             ename = sanitize_discord_emoji_name(custom_name or stem)
-            img, used_u, err = await _download_first_fitting_image(session, [src])
+            img, used_u, err = await _download_first_fitting_image(session, [src], check_ssrf=True)
             return img, ename, used_u, err
 
     return None, None, None, "Unbekanntes Format. Nutze ein Discord-Emoji (`:name:`), einen **7TV-Link**, einen **BetterTTV-Link** oder eine direkte PNG/GIF-URL."
@@ -4957,6 +5412,8 @@ async def sync_member_spotify_role(member: discord.Member):
     )
     has_role = role in member.roles
     try:
+        if not _is_role_safe_for_auto_grant(role):
+            return
         if listening_spotify and not has_role:
             await member.add_roles(role, reason="Hört aktuell Spotify (Hilfsprogramme)")
         elif not listening_spotify and has_role:
@@ -4973,21 +5430,21 @@ async def sync_member_spotify_role(member: discord.Member):
 async def slash_steal(interaction: discord.Interaction, quelle: str, name: str = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     u_cfg = get_guild_utilities_config(guild.id)
     if not u_cfg.get("allow_steal", True):
-        await interaction.response.send_message("❌ Emoji-Kopieren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Emoji-Kopieren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.manage_expressions or perms.manage_emojis):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
         return
 
     await interaction.response.defer()
     img_bytes, emoji_name, _, err = await fetch_emote_asset(quelle, name or "")
     if err or not img_bytes:
-        await interaction.followup.send(f"❌ Konnte das Emoji nicht laden: {err}")
+        await interaction.followup.send(f"Konnte das Emoji nicht laden: {err}")
         return
     try:
         created = await guild.create_custom_emoji(
@@ -4996,16 +5453,16 @@ async def slash_steal(interaction: discord.Interaction, quelle: str, name: str =
             reason=f"Kopiert via /steal von {interaction.user}",
         )
         embed = discord.Embed(
-            title="✅ Emoji erfolgreich hinzugefügt!",
+            title="Emoji erfolgreich hinzugefügt!",
             description=f"{created} wurde als **`:{created.name}:`** auf **{guild.name}** hochgeladen!",
             color=get_guild_embed_color(guild.id),
         )
         embed.set_thumbnail(url=str(created.url))
         await interaction.followup.send(embed=embed)
     except discord.Forbidden:
-        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung **„Emojis verwalten“** auf diesem Server!")
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung **„Emojis verwalten“** auf diesem Server!")
     except discord.HTTPException as e:
-        await interaction.followup.send(f"❌ Discord konnte das Emoji nicht erstellen (evtl. Emoji-Limit erreicht): {e}")
+        await interaction.followup.send(f"Discord konnte das Emoji nicht erstellen (evtl. Emoji-Limit erreicht): {e}")
 
 
 @bot.tree.command(name="7tv", description="Sucht ein 7TV-Emote oder lädt einen 7TV-Link direkt als Server-Emoji hoch")
@@ -5016,15 +5473,15 @@ async def slash_steal(interaction: discord.Interaction, quelle: str, name: str =
 async def slash_7tv(interaction: discord.Interaction, link_oder_suche: str, name: str = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     u_cfg = get_guild_utilities_config(guild.id)
     if not u_cfg.get("allow_steal", True):
-        await interaction.response.send_message("❌ 7TV-Emoji-Upload ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("7TV-Emoji-Upload ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     perms = interaction.user.guild_permissions
     if not (perms.administrator or perms.manage_expressions or perms.manage_emojis):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Emojis / Ausdrücke verwalten“.", ephemeral=True)
         return
 
     await interaction.response.defer()
@@ -5033,13 +5490,16 @@ async def slash_7tv(interaction: discord.Interaction, link_oder_suche: str, name
     if "7tv.app/emotes/" not in target.lower() and not re.fullmatch(r"[0-9a-fA-F]{24}|01[0-9A-HJKMNP-TV-Z]{24}", target):
         found, s_err = await search_7tv_emotes(target, limit=1)
         if s_err or not found:
-            await interaction.followup.send(f"❌ Kein 7TV-Emote für `{target}` gefunden ({s_err or 'keine Treffer'}).")
+            await interaction.followup.send(
+                f"Kein 7TV-Emote für `{target[:120]}` gefunden ({s_err or 'keine Treffer'}).",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
             return
         source_url = found[0]["url"]
 
     img_bytes, emoji_name, _, err = await fetch_emote_asset(source_url, name or "")
     if err or not img_bytes:
-        await interaction.followup.send(f"❌ 7TV-Emote konnte nicht geladen werden: {err}")
+        await interaction.followup.send(f"7TV-Emote konnte nicht geladen werden: {err}")
         return
     try:
         created = await guild.create_custom_emoji(
@@ -5048,16 +5508,16 @@ async def slash_7tv(interaction: discord.Interaction, link_oder_suche: str, name
             reason=f"7TV-Emote hinzugefügt via /7tv von {interaction.user}",
         )
         embed = discord.Embed(
-            title="✨ 7TV-Emote hochgeladen!",
+            title="7TV-Emote hochgeladen!",
             description=f"{created} (**`:{created.name}:`**) wurde direkt von 7TV auf **{guild.name}** hinzugefügt!",
             color=0x29B6F6,
         )
         embed.set_thumbnail(url=str(created.url))
         await interaction.followup.send(embed=embed)
     except discord.Forbidden:
-        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung **„Emojis verwalten“**!")
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung **„Emojis verwalten“**!")
     except discord.HTTPException as e:
-        await interaction.followup.send(f"❌ Upload fehlgeschlagen (evtl. Server-Emoji-Limit voll): {e}")
+        await interaction.followup.send(f"Upload fehlgeschlagen (evtl. Server-Emoji-Limit voll): {e}")
 
 
 @bot.tree.command(name="lock", description="Sperrt einen Textkanal für @everyone (Raid- & Überfallschutz)")
@@ -5068,33 +5528,36 @@ async def slash_7tv(interaction: discord.Interaction, link_oder_suche: str, name
 async def slash_lock(interaction: discord.Interaction, kanal: discord.TextChannel = None, grund: str = "Schutz vor Spam / Raid"):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     if not get_guild_utilities_config(guild.id).get("allow_lock", True):
-        await interaction.response.send_message("❌ Kanal-Sperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Kanal-Sperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
         return
 
     target_ch = kanal or interaction.channel
     if not isinstance(target_ch, discord.TextChannel):
-        await interaction.response.send_message("❌ Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
+        await interaction.response.send_message("Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
         return
+    clean_reason = str(grund or "Schutz vor Spam / Raid").strip()[:200] or "Schutz vor Spam / Raid"
+    await interaction.response.defer()
     try:
         ow = target_ch.overwrites_for(guild.default_role)
         ow.send_messages = False
-        await target_ch.set_permissions(guild.default_role, overwrite=ow, reason=f"/lock von {interaction.user}: {grund}")
+        await target_ch.set_permissions(guild.default_role, overwrite=ow, reason=f"/lock von {interaction.user}: {clean_reason}")
         embed = discord.Embed(
-            title="🔒 Textkanal gesperrt",
-            description=f"{target_ch.mention} wurde von {interaction.user.mention} gesperrt.\n**Grund:** {grund}",
-            color=0xED4245,
+            title="Textkanal gesperrt",
+            description=f"{target_ch.mention} wurde von {interaction.user.mention} gesperrt.\n**Grund:** {clean_reason}",
+            color=0xE5484D,
         )
-        await interaction.response.send_message(embed=embed)
+        await interaction.followup.send(embed=embed)
     except discord.Forbidden:
-        await interaction.response.send_message("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
     except Exception as e:
-        await interaction.response.send_message(f"❌ Fehler beim Sperren: {e}", ephemeral=True)
+        print(f"Fehler in /lock ({guild.id}): {e}")
+        await interaction.followup.send("Fehler beim Sperren des Kanals.", ephemeral=True)
 
 
 @bot.tree.command(name="unlock", description="Entsperrt einen zuvor gesperrten Textkanal wieder für @everyone")
@@ -5102,33 +5565,35 @@ async def slash_lock(interaction: discord.Interaction, kanal: discord.TextChanne
 async def slash_unlock(interaction: discord.Interaction, kanal: discord.TextChannel = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     if not get_guild_utilities_config(guild.id).get("allow_lock", True):
-        await interaction.response.send_message("❌ Kanal-Entsperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Kanal-Entsperren ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_channels):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Kanäle verwalten“.", ephemeral=True)
         return
 
     target_ch = kanal or interaction.channel
     if not isinstance(target_ch, discord.TextChannel):
-        await interaction.response.send_message("❌ Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
+        await interaction.response.send_message("Bitte wähle einen gültigen Textkanal aus.", ephemeral=True)
         return
+    await interaction.response.defer()
     try:
         ow = target_ch.overwrites_for(guild.default_role)
         ow.send_messages = None
         await target_ch.set_permissions(guild.default_role, overwrite=ow, reason=f"/unlock von {interaction.user}")
         embed = discord.Embed(
-            title="🔓 Textkanal entsperrt",
+            title="Textkanal entsperrt",
             description=f"{target_ch.mention} wurde von {interaction.user.mention} wieder freigegeben!",
-            color=0x23A55A,
+            color=0x4CC38A,
         )
-        await interaction.response.send_message(embed=embed)
+        await interaction.followup.send(embed=embed)
     except discord.Forbidden:
-        await interaction.response.send_message("❌ Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung „Kanäle verwalten“!", ephemeral=True)
     except Exception as e:
-        await interaction.response.send_message(f"❌ Fehler beim Entsperren: {e}", ephemeral=True)
+        print(f"Fehler in /unlock ({guild.id}): {e}")
+        await interaction.followup.send("Fehler beim Entsperren des Kanals.", ephemeral=True)
 
 
 @bot.tree.command(name="clear", description="Löscht unerwünschte Nachrichten im aktuellen Kanal (1–100)")
@@ -5139,16 +5604,16 @@ async def slash_unlock(interaction: discord.Interaction, kanal: discord.TextChan
 async def slash_clear(interaction: discord.Interaction, anzahl: app_commands.Range[int, 1, 100], benutzer: discord.Member = None):
     guild = interaction.guild
     if not guild:
-        await interaction.response.send_message("❌ Nur auf einem Server verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server verfügbar.", ephemeral=True)
         return
     if not get_guild_utilities_config(guild.id).get("allow_clear", True):
-        await interaction.response.send_message("❌ Nachrichten löschen (/clear) ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Nachrichten löschen (/clear) ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_messages):
-        await interaction.response.send_message("❌ Du benötigst die Berechtigung „Nachrichten verwalten“.", ephemeral=True)
+        await interaction.response.send_message("Du benötigst die Berechtigung „Nachrichten verwalten“.", ephemeral=True)
         return
     if not isinstance(interaction.channel, discord.TextChannel):
-        await interaction.response.send_message("❌ Nur in Textkanälen verfügbar.", ephemeral=True)
+        await interaction.response.send_message("Nur in Textkanälen verfügbar.", ephemeral=True)
         return
 
     await interaction.response.defer(ephemeral=True)
@@ -5163,13 +5628,13 @@ async def slash_clear(interaction: discord.Interaction, anzahl: app_commands.Ran
         deleted = await interaction.channel.purge(limit=anzahl, check=_check, reason=f"/clear von {interaction.user}")
         extra = f" von {benutzer.mention}" if benutzer else ""
         await interaction.followup.send(
-            f"🧹 **{len(deleted)}** Nachricht(en){extra} wurden gelöscht! *(Angepinnte Nachrichten bleiben geschützt.)*",
+            f"**{len(deleted)}** Nachricht(en){extra} wurden gelöscht! *(Angepinnte Nachrichten bleiben geschützt.)*",
             ephemeral=True,
         )
     except discord.Forbidden:
-        await interaction.followup.send("❌ Dem Bot fehlt die Berechtigung „Nachrichten verwalten“!", ephemeral=True)
+        await interaction.followup.send("Dem Bot fehlt die Berechtigung „Nachrichten verwalten“!", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Fehler beim Löschen: {e}", ephemeral=True)
+        await interaction.followup.send(f"Fehler beim Löschen: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="google", description="Sucht auf Google nach deinen Lieblingsdingen und zeigt Direkt-Ergebnisse")
@@ -5177,15 +5642,18 @@ async def slash_clear(interaction: discord.Interaction, anzahl: app_commands.Ran
 async def slash_google(interaction: discord.Interaction, suchbegriff: str):
     guild = interaction.guild
     if guild and not get_guild_utilities_config(guild.id).get("allow_google", True):
-        await interaction.response.send_message("❌ Google-Suche ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Google-Suche ist auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
-    q = suchbegriff.strip()[:200]
+    q = suchbegriff.strip()[:120]
     if not q:
-        await interaction.response.send_message("❌ Bitte gib einen Suchbegriff ein.", ephemeral=True)
+        await interaction.response.send_message("Bitte gib einen Suchbegriff ein.", ephemeral=True)
         return
 
     await interaction.response.defer()
-    q_enc = quote(q)
+    q_enc = quote(q, safe="")
+    while len(q_enc) > 220 and len(q) > 10:
+        q = q[:-5].strip()
+        q_enc = quote(q, safe="")
     google_url = f"https://www.google.com/search?q={q_enc}"
     google_img_url = f"https://www.google.com/search?tbm=isch&q={q_enc}"
     google_news_url = f"https://www.google.com/search?tbm=nws&q={q_enc}"
@@ -5208,8 +5676,13 @@ async def slash_google(interaction: discord.Interaction, suchbegriff: str):
                         if ddg.get("AbstractURL"):
                             top_links.append((ddg.get("Heading") or q, ddg["AbstractURL"]))
                     if ddg.get("Image"):
-                        img = str(ddg["Image"])
-                        thumb_url = img if img.startswith("http") else f"https://duckduckgo.com{img}"
+                        img = str(ddg["Image"]).strip()
+                        if img.startswith(("https://", "http://")):
+                            thumb_url = img
+                        elif img.startswith("/"):
+                            thumb_url = f"https://duckduckgo.com{img}"
+                        else:
+                            thumb_url = f"https://duckduckgo.com/{img}"
                     for rt in (ddg.get("RelatedTopics") or [])[:4]:
                         if isinstance(rt, dict) and rt.get("FirstURL") and rt.get("Text"):
                             top_links.append((str(rt["Text"])[:85], str(rt["FirstURL"])))
@@ -5234,26 +5707,42 @@ async def slash_google(interaction: discord.Interaction, suchbegriff: str):
         pass
 
     embed = discord.Embed(
-        title=f"🔎 Google-Suche: {q}",
+        title=f"Google-Suche: {q}",
         url=google_url,
         description=summary or f"Hier sind deine direkten Google-Suchergebnisse für **{q}**:",
         color=0x4285F4,
     )
     if top_links:
-        links_txt = "\n".join(f"• [{title}]({url})" for title, url in top_links[:4])
-        embed.add_field(name="📌 Gefundene Treffer", value=links_txt[:1000], inline=False)
+        link_lines = []
+        total_len = 0
+        for title, url in top_links[:4]:
+            safe_u = str(url or "").strip()
+            if not safe_u.startswith(("https://", "http://")):
+                continue
+            safe_t = str(title or "Link").replace("[", "(").replace("]", ")")[:80]
+            line = f"• [{safe_t}]({safe_u})"
+            if total_len + len(line) + 1 > 980:
+                break
+            link_lines.append(line)
+            total_len += len(line) + 1
+        if link_lines:
+            embed.add_field(name="📌 Gefundene Treffer", value="\n".join(link_lines), inline=False)
     embed.add_field(
-        name="🌐 Direkt auf Google öffnen",
+        name="Direkt auf Google öffnen",
         value=f"[Web-Suche]({google_url}) • [Bilder]({google_img_url}) • [News]({google_news_url})",
         inline=False,
     )
-    if thumb_url:
+    if thumb_url and thumb_url.startswith(("https://", "http://")):
         embed.set_thumbnail(url=thumb_url)
     embed.set_footer(text=f"Angefragt von {interaction.user.display_name}")
 
     view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Auf Google öffnen", style=discord.ButtonStyle.link, url=google_url, emoji="🔎"))
-    await interaction.followup.send(embed=embed, view=view)
+    view.add_item(discord.ui.Button(label="Auf Google öffnen", style=discord.ButtonStyle.link, url=google_url))
+    try:
+        await interaction.followup.send(embed=embed, view=view)
+    except discord.HTTPException as http_err:
+        print(f"/google Embed-Fehler: {http_err}")
+        await interaction.followup.send(f"Ergebnisse für **{q[:80]}**: {google_url}", allowed_mentions=discord.AllowedMentions.none())
 
 
 @bot.tree.command(name="wetter", description="Zeigt die aktuellsten Wetterdaten für deine Stadt oder Region")
@@ -5261,11 +5750,11 @@ async def slash_google(interaction: discord.Interaction, suchbegriff: str):
 async def slash_wetter(interaction: discord.Interaction, ort: str):
     guild = interaction.guild
     if guild and not get_guild_utilities_config(guild.id).get("allow_weather", True):
-        await interaction.response.send_message("❌ Wetterdaten (/wetter) sind auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
+        await interaction.response.send_message("Wetterdaten (/wetter) sind auf diesem Server im Dashboard deaktiviert.", ephemeral=True)
         return
     city = ort.strip()[:100]
     if not city:
-        await interaction.response.send_message("❌ Bitte gib einen Ort an.", ephemeral=True)
+        await interaction.response.send_message("Bitte gib einen Ort an.", ephemeral=True)
         return
 
     await interaction.response.defer()
@@ -5276,12 +5765,15 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
                 timeout=aiohttp.ClientTimeout(total=8),
             ) as gresp:
                 if gresp.status != 200:
-                    await interaction.followup.send("❌ Wetter-Standortdienst aktuell nicht erreichbar.")
+                    await interaction.followup.send("Wetter-Standortdienst aktuell nicht erreichbar.")
                     return
                 gdata = await gresp.json()
             results = gdata.get("results") or []
             if not results:
-                await interaction.followup.send(f"❌ Ort **`{city}`** wurde nicht gefunden. Prüfe bitte die Schreibweise.")
+                await interaction.followup.send(
+                    f"Ort **`{city}`** wurde nicht gefunden. Prüfe bitte die Schreibweise.",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
                 return
             loc = results[0]
             lat, lon = loc["latitude"], loc["longitude"]
@@ -5297,7 +5789,7 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
                 timeout=aiohttp.ClientTimeout(total=8),
             ) as wresp:
                 if wresp.status != 200:
-                    await interaction.followup.send("❌ Wetterdaten konnten nicht abgerufen werden.")
+                    await interaction.followup.send("Wetterdaten konnten nicht abgerufen werden.")
                     return
                 wdata = await wresp.json()
 
@@ -5324,7 +5816,7 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
             color=0x38BDF8,
         )
         embed.add_field(name="🌡️ Temperatur", value=f"**{temp} °C** (gefühlt {feels} °C)", inline=True)
-        embed.add_field(name="📊 Heute Min / Max", value=f"{t_min} °C / {t_max} °C", inline=True)
+        embed.add_field(name="Heute Min / Max", value=f"{t_min} °C / {t_max} °C", inline=True)
         embed.add_field(name="💧 Luftfeuchtigkeit", value=f"{humid} %", inline=True)
         embed.add_field(name="💨 Wind", value=f"{wind} km/h", inline=True)
         embed.add_field(name="☔ Niederschlag", value=f"{precip} mm", inline=True)
@@ -5332,7 +5824,7 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
         embed.set_footer(text="Live-Wetterdaten via Open-Meteo")
         await interaction.followup.send(embed=embed)
     except Exception as e:
-        await interaction.followup.send(f"❌ Fehler beim Abrufen der Wetterdaten: {e}")
+        await interaction.followup.send(f"Fehler beim Abrufen der Wetterdaten: {e}")
 
 
 # --- KI-HILFE-CHATBOT (HYBRID: OPTIONAL GOOGLE GEMINI + EINGEBAUTE SMART-BOT-KI) ---
@@ -5367,7 +5859,7 @@ BOT_AI_KB = [
         "tab_label": "Dashboard & Login",
         "keywords": ["einrichten", "einladen", "invite", "hinzufügen", "start", "anfang", "server nicht", "sehe meinen server", "verbinden", "login", "admin"],
         "answer": (
-            "🚀 **So richtest du den Morgens-Bot auf deinem Server ein:**\n"
+            "**So richtest du den Morgens-Bot auf deinem Server ein:**\n"
             "1. Klicke im Dashboard auf **„Mit Discord verbinden“**.\n"
             "2. Wähle oben links deinen Server aus *(du brauchst dort „Administrator“ oder „Server verwalten“)*.\n"
             "3. Klicke auf **„Bot zu Server hinzufügen“**.\n"
@@ -5379,7 +5871,7 @@ BOT_AI_KB = [
         "tab_label": "Ticketsystem",
         "keywords": ["ticket", "tickets", "support-rolle", "supporter", "übernehmen", "claim", "panel"],
         "answer": (
-            "🎫 **Ticketsystem einrichten:**\n"
+            "**Ticketsystem einrichten:**\n"
             "1. Öffne links **Ticketsystem**.\n"
             "2. Wähle den Textkanal für das Ticket-Panel und passe Titel, Beschreibung & Farbe an.\n"
             "3. Füge unter **🛡️ Support- / Team-Rollen** bis zu 15 Rollen hinzu, die Tickets sehen & bearbeiten dürfen (optional mit Ping bei neuem Ticket).\n"
@@ -5409,12 +5901,12 @@ BOT_AI_KB = [
         "answer": (
             "🆔 **So siehst & kopierst du eine Nachrichten-ID in Discord (Entwicklermodus aktivieren):**\n"
             "Damit dir Discord Nachrichten-IDs (z. B. für **Reaktionsrollen** oder `/vorschlag-status`) anzeigt, musst du zuerst einmalig den **Entwicklermodus** einschalten:\n\n"
-            "💻 **Am PC / im Browser:**\n"
+            "**Am PC / im Browser:**\n"
             "1. Klicke in Discord unten links auf das **⚙️ Zahnrad** (*Benutzereinstellungen*).\n"
             "2. Scrolle links herunter zu *App-Einstellungen* → **Erweitert**.\n"
             "3. Schalte dort **„Entwicklermodus“** ein.\n"
             "4. Schließe die Einstellungen und mache **Rechtsklick auf die gewünschte Nachricht** (oder klicke auf **⋯** rechts an der Nachricht) → **„Nachrichten-ID kopieren“**!\n\n"
-            "📱 **Am Handy (Android / iOS):**\n"
+            "**Am Handy (Android / iOS):**\n"
             "1. Tippe unten rechts auf dein **Profilbild** → oben rechts auf das **⚙️ Zahnrad**.\n"
             "2. Tippe auf **Erweitert** → aktiviere **„Entwicklermodus“**.\n"
             "3. Halte danach einfach lange auf die gewünschte Nachricht gedrückt → tippe ganz unten auf **„Nachrichten-ID kopieren“**."
@@ -5425,7 +5917,7 @@ BOT_AI_KB = [
         "tab_label": "Reaktionsrollen",
         "keywords": ["reaktionsrolle", "reaktion", "rolle wird nicht", "rollen", "berechtigung", "hierarchie", "auto-rolle", "willkommensrolle"],
         "answer": (
-            "🎭 **Reaktionsrollen & Rollen-Probleme lösen:**\n"
+            "**Reaktionsrollen & Rollen-Probleme lösen:**\n"
             "• Öffne **Reaktionsrollen**, wähle Kanal, **Nachrichten-ID**, Emoji & Rolle und speichere.\n"
             "• **Nachrichten-ID nicht sichtbar?** Aktiviere zuerst in Discord unter *⚙️ Benutzereinstellungen → Erweitert* den **Entwicklermodus** → danach per **Rechtsklick auf die Nachricht → „Nachrichten-ID kopieren“**!\n"
             "• **Falls eine Rolle nicht vergeben wird:** Öffne in Discord deine *Servereinstellungen → Rollen* und **ziehe die Rolle des Bots über die Rolle**, die er vergeben soll! Discord erlaubt Bots nur Rollen unterhalb ihrer eigenen Position zu vergeben."
@@ -5436,7 +5928,7 @@ BOT_AI_KB = [
         "tab_label": "OBS Chat-Box (10 Designs)",
         "keywords": ["chatbox", "chat-box", "chat box", "chat overlay", "obs chat", "designs", "chat im stream", "bttv", "ffz"],
         "answer": (
-            "💬 **OBS Chat-Box (Live-Chat-Overlay mit 10 Designs) einrichten:**\n"
+            "**OBS Chat-Box (Live-Chat-Overlay mit 10 Designs) einrichten:**\n"
             "1. Öffne links **Twitch Chatbot → 💬 OBS Chat-Box**.\n"
             "2. Wähle eins der **10 Designs** (*Sauber, Boxed, Twitch Classic, Sprechblasen, Neon Cyberpunk, Glasmorphismus, Gaming HUD, Minimal-Leiste, Retro Arcade, Cozy Pastell*) und stelle Emotes (7TV, BTTV, FFZ, Twitch), Abzeichen, Filter, Schriftgröße & Ausblendzeit ein.\n"
             "3. Kopiere oben die **Widget-URL** und füge sie in **OBS Studio** über *Quellen → + → Browser* ein (z. B. Breite `450`, Höhe `650`).\n"
@@ -5461,7 +5953,7 @@ BOT_AI_KB = [
         "tab_label": "Twitch Chatbot Einstellungen",
         "keywords": ["twitch chatbot", "twitch verbinden", "twitch bot", "irc", "bot-name", "bot name", "chatbot"],
         "answer": (
-            "🟣 **Twitch Chatbot verbinden & einrichten:**\n"
+            "**Twitch Chatbot verbinden & einrichten:**\n"
             "1. Klappe links **Twitch Chatbot** auf und öffne **Einstellungen**.\n"
             "2. Klicke einfach auf **„🟣 Mit Twitch verbinden“** und bestätige den Login.\n"
             "3. Trage deinen Twitch-Kanalnamen ein, aktiviere den Schalter und klicke auf **Speichern**.\n"
@@ -5473,7 +5965,7 @@ BOT_AI_KB = [
         "tab_label": "Twitch Chat-Befehle",
         "keywords": ["chat-befehl", "chat befehl", "twitch befehl", "abklingzeit", "cooldown", "benutzer-cooldown", "an und aus", "platzhalter"],
         "answer": (
-            "💬 **Twitch Chat-Befehle verwalten:**\n"
+            "**Twitch Chat-Befehle verwalten:**\n"
             "• Unter **Twitch Chatbot → Chat-Befehle** kannst du neue Befehle (z. B. `!dc`, `!socials`) mit Global-Cooldown, Benutzer-Cooldown & Zugriffsebene anlegen.\n"
             "• In der Tabelle darunter schaltest du Befehle per **Toggle-Schalter** sofort an/aus und klappst sie mit **⌄** zum Bearbeiten auf.\n"
             "• Platzhalter: `{user}` / `$(user)`, `{touser}`, `{channel}`, `{count}`, `{uptime}`, `{args}`."
@@ -5484,7 +5976,7 @@ BOT_AI_KB = [
         "tab_label": "Twitch Module",
         "keywords": ["watchtime", "zuschauzeit", "followage", "streamelements", "jwt", "chat-benachrichtigung", "raid", "sub", "resub", "bits", "twitch modul", "bibliothek"],
         "answer": (
-            "🧩 **Twitch Module (Watchtime, Followage & Chat-Benachrichtigungen):**\n"
+            "**Twitch Module (Watchtime, Followage & Chat-Benachrichtigungen):**\n"
             "• Öffne **Twitch Chatbot → Module** – dort sind alle 14 Module (inkl. **🔔 Chat-Benachrichtigungen** für Follow/Sub/Resub/Gift/Raid/Bits, **⏳ Watchtime** & **📅 Followage**) direkt per **✏️ Bearbeiten** anpassbar.\n"
             "• **Watchtime (`!watchtime`):** Zählt dauerhaft im Format `3d 4h 34min` (`!watchtime top` für Top 5, Mods können `!watchtime set/add @user <min>` nutzen). Alte StreamElements-Zeiten lassen sich dort per 1-Klick-Import (optional mit SE JWT-Token) übernehmen.\n"
             "• Weiter unten findest du zusätzlich die **📚 Modul-Bibliothek** & **🧩 Eigene Module**!"
@@ -5495,7 +5987,7 @@ BOT_AI_KB = [
         "tab_label": "Twitch-Benachrichtigungen",
         "keywords": ["live-alert", "stream alert", "twitch benachrichtigung", "zweimal", "doppelt", "stream live"],
         "answer": (
-            "📡 **Twitch Live-Benachrichtigungen (in Discord):**\n"
+            "**Twitch Live-Benachrichtigungen (in Discord):**\n"
             "• Öffne links unter **Social Alerts → Twitch-Benachrichtigungen**, trage den Twitch-Kanalnamen ein, wähle deinen Discord-Kanal und speichere.\n"
             "• Du kannst mehrere Streamer gleichzeitig überwachen – der Bot benachrichtigt automatisch **nur 1× pro Streamstart** (inkl. Live-Vorschau)."
         ),
@@ -5505,7 +5997,7 @@ BOT_AI_KB = [
         "tab_label": "Social Alerts & Gratis-Spiele",
         "keywords": ["gratis", "free game", "kostenlos", "0 euro", "epic", "steam", "youtube alert", "bluesky", "reddit", "kick", "podcast", "rss", "spiel-update", "freegames"],
         "answer": (
-            "🎁 **Social Alerts & Gratis-Spiele (0 €):**\n"
+            "**Social Alerts & Gratis-Spiele (0 €):**\n"
             "• Unter **Social Alerts** unterstützt der Bot 11 Plattformen (Twitch, YouTube, Bluesky, Reddit, Kick, Podcast, RSS, TikTok/X/Insta via RSS & **Spiel-Updates**).\n"
             "• **Gratis-Spiele (100 % Rabatt):** Öffne **Social Alerts → Spiel-Updates**, wähle oben im Dropdown **„🎁 Alle Gratis-Spiele“** (oder Epic/Steam) und deinen Discord-Kanal. Mit `/freegames` kannst du aktuelle 0 €-Angebote auch jederzeit sofort abrufen!"
         ),
@@ -5515,7 +6007,7 @@ BOT_AI_KB = [
         "tab_label": "Emojis & 7TV-Uploader",
         "keywords": ["emoji", "7tv", "betterttv", "bttv", "steal", "stehlen", "kopieren", "emote", "hochladen"],
         "answer": (
-            "✨ **Emojis von Discord, 7TV & BetterTTV kopieren:**\n"
+            "**Emojis von Discord, 7TV & BetterTTV kopieren:**\n"
             "• **In Discord:** Nutze `/steal <Discord-Emoji oder 7TV/BTTV-Link> [name]` oder `/7tv <Link oder Suchbegriff>` (z. B. `/7tv KEKW`).\n"
             "• **Im Dashboard:** Öffne links **Emojis** – dort kannst du Links direkt hochladen oder live auf **7TV suchen** und Emotes mit 1 Klick hinzufügen.\n"
             "*(Der Bot braucht dafür die Berechtigung „Emojis verwalten“.)*"
@@ -5526,7 +6018,7 @@ BOT_AI_KB = [
         "tab_label": "Hilfsprogramme & Spotify-Rolle",
         "keywords": ["spotify", "wetter", "weather", "google", "lock", "unlock", "sperren", "entsperren", "clear", "nachrichten löschen", "hilfsprogramm", "presence"],
         "answer": (
-            "🛠️ **Hilfsprogramme & Spotify-Rolle:**\n"
+            "**Hilfsprogramme & Spotify-Rolle:**\n"
             "• **🎵 Spotify-Rolle:** Öffne links **Hilfsprogramme**, wähle eine Rolle und aktiviere den Schalter – Mitglieder erhalten sie automatisch beim Spotify-Hören! *(Im Discord Developer Portal muss dafür „Presence Intent“ aktiv sein.)*\n"
             "• **Slash-Befehle:** `/lock` & `/unlock` (Kanal sperren/entsperren, auch direkt im Dashboard), `/clear <1-100> [benutzer]` (Nachrichten löschen), `/google <suche>` und `/wetter <ort>`."
         ),
@@ -5536,7 +6028,7 @@ BOT_AI_KB = [
         "tab_label": "Befehlsübersicht & Musik",
         "keywords": ["musik", "music", "play", "soundcloud", "youtube", "lied", "song", "sprachkanal", "voice", "skip", "queue", "volume"],
         "answer": (
-            "🎵 **Musik-Bot nutzen:**\n"
+            "**Musik-Bot nutzen:**\n"
             "1. Tritt zuerst einem **Sprachkanal** bei.\n"
             "2. Tippe `/play <SoundCloud-Link, YouTube-Link oder Suchbegriff>`.\n"
             "3. Weitere Befehle: `/skip`, `/pause`, `/resume`, `/queue`, `/volume <1-100>` und `/stop` (plus interaktive Steuer-Buttons direkt unter dem Song!).\n"
@@ -5548,7 +6040,7 @@ BOT_AI_KB = [
         "tab_label": "Statistikkanäle (Server Stats)",
         "keywords": ["server stats", "statistik", "mitgliederzähler", "members", "zähler", "serverstats"],
         "answer": (
-            "📊 **Server Stats (z. B. `# members-112`) einrichten:**\n"
+            "**Server Stats (z. B. `# members-112`) einrichten:**\n"
             "• **1-Klick-Setup:** Tippe `/serverstats-setup` in Discord ODER öffne im Dashboard **Statistikkanäle** und klicke auf **„📊 Kategorie & Kanäle automatisch erstellen“**.\n"
             "• Der Bot aktualisiert Mitglieder, Bots, Kanäle & Boosts danach automatisch!"
         ),
@@ -5558,7 +6050,7 @@ BOT_AI_KB = [
         "tab_label": "Temporäre Sprachkanäle",
         "keywords": ["temp", "temporär", "sprachkanal", "join to create", "tempvoice", "temp-voice"],
         "answer": (
-            "🔊 **Temporäre Sprachkanäle (Join-to-Create):**\n"
+            "**Temporäre Sprachkanäle (Join-to-Create):**\n"
             "1. Erstelle in Discord einen Sprachkanal (z. B. `➕ Kanal erstellen`).\n"
             "2. Wähle ihn im Dashboard unter **Temporäre Kanäle** aus, lege Vorlage (`🔊 {user}s Kanal`) & Nutzerlimit fest und aktiviere ihn.\n"
             "Sobald jemand beitritt, erstellt der Bot einen eigenen Kanal und löscht ihn wieder, wenn er leer ist!"
@@ -5569,7 +6061,7 @@ BOT_AI_KB = [
         "tab_label": "Ebenen & Bestenliste",
         "keywords": ["level", "ebene", "xp", "rang", "rank", "bestenliste", "leaderboard", "mitglied der woche"],
         "answer": (
-            "🏆 **Level-System & Bestenliste:**\n"
+            "**Level-System & Bestenliste:**\n"
             "• Aktiviere es unter **Ebenen (Level-System)**, lege XP pro Nachricht & automatische **Level-Rollen-Belohnungen** fest.\n"
             "• Befehle: `/rank` (eigenes Level), `/leaderboard` (Top 10) und `/mitglied-der-woche`."
         ),
@@ -5579,7 +6071,7 @@ BOT_AI_KB = [
         "tab_label": "Server-Log (Protokoll)",
         "keywords": ["log", "logs", "audit", "protokoll", "bann", "gebannt", "kick", "gekickt", "verbindung getrennt", "disconnect", "gelöscht", "nachricht gelöscht", "timeout"],
         "answer": (
-            "📋 **Server-Log / Moderations-Protokoll einrichten:**\n"
+            "**Server-Log / Moderations-Protokoll einrichten:**\n"
             "1. Öffne links **Server-Log (Protokoll)**.\n"
             "2. Aktiviere den Schalter und wähle deinen gewünschten Log-Textkanal aus.\n"
             "3. Wähle einzeln aus, was protokolliert werden soll: **Banns/Entbannungen**, **Kicks**, **Sprachverbindung getrennt (Voice-Disconnect)**, **Gelöschte & bearbeitete Nachrichten** sowie **Timeouts**.\n"
@@ -5591,7 +6083,7 @@ BOT_AI_KB = [
         "tab_label": "Auto-Mod & Schutz",
         "keywords": ["automod", "auto-mod", "honeypot", "spam", "warn", "verwarn", "wortfilter", "caps", "links block"],
         "answer": (
-            "🛡️ **Schutz & Moderation:**\n"
+            "**Schutz & Moderation:**\n"
             "• **Auto-Mod:** Sperrt verbotene Wörter, Links und CAPS-Spam.\n"
             "• **Honeypot-Spamschutz:** Richtet einen Köder-Kanal gegen Spam-Bots ein (Timeout/Kick/Ban).\n"
             "• **Warnsystem:** `/warn`, `/warnings` und `/clearwarns` inkl. automatischer Strafen ab X Verwarnungen."
@@ -5602,7 +6094,7 @@ BOT_AI_KB = [
         "tab_label": "Giveaways & Erinnerungen",
         "keywords": ["giveaway", "gewinnspiel", "erinnerung", "remind", "afk", "vorschlag", "suggestion", "umfrage", "poll"],
         "answer": (
-            "🎉 **Giveaways, Erinnerungen, Umfragen & Vorschläge:**\n"
+            "**Giveaways, Erinnerungen, Umfragen & Vorschläge:**\n"
             "• **Giveaways:** Direkt im Dashboard starten (neustart-fest mit automatischer Auslosung).\n"
             "• **Erinnerungen:** Geplante Server-Nachrichten im Dashboard oder persönlich via `/remind`.\n"
             "• **Vorschlagsbox:** Nutzer senden Ideen per `/vorschlag`, Mods/Admins stellen den Status per Button oder `/vorschlag-status` auf *Offen / Angenommen / Geschlossen*."
@@ -5613,7 +6105,7 @@ BOT_AI_KB = [
         "tab_label": "Einstellungen & Personalizer",
         "keywords": ["sprache", "language", "englisch", "deutsch", "zeitzone", "timezone", "farbe", "personalizer", "spitzname", "nickname", "status"],
         "answer": (
-            "⚙️ **Sprache, Zeitzone & Bot Personalizer:**\n"
+            "**Sprache, Zeitzone & Bot Personalizer:**\n"
             "• Unter **Einstellungen** wählst du aus **10 Sprachen**, deiner Zeitzone und der Standard-Embed-Farbe (mit Live-Vorschau).\n"
             "• Unter **Bot Personalizer** kannst du den Server-Spitznamen und die Akzentfarbe des Bots anpassen."
         ),
@@ -5623,7 +6115,7 @@ BOT_AI_KB = [
         "tab_label": "Support & App-Download",
         "keywords": ["app", "download", "handy", "pc", "qr", "install", "update", "aktualisieren", "fehler", "bug", "hilfe", "support", "kontakt", "datenschutz", "nutzungsbedingungen"],
         "answer": (
-            "📱 **App, Updates & persönlicher Support:**\n"
+            "**App, Updates & persönlicher Support:**\n"
             "• **App für PC & Handy:** Klicke oben rechts auf **„App installieren“** (inkl. QR-Code fürs Handy).\n"
             "• **Updates:** Klicke oben rechts auf **„🔄 Nach Update suchen“** (Bot-Betreiber aktualisieren damit direkt von GitHub).\n"
             f"• **Persönliche Hilfe / Bug melden:** Komm auf unseren Support-Discord und öffne dort ein Ticket: {SUPPORT_SERVER_URL}"
@@ -5634,7 +6126,7 @@ BOT_AI_KB = [
         "tab_label": "Alle Befehle",
         "keywords": ["befehl", "befehle", "command", "commands", "funktionen", "was kann", "übersicht", "help"],
         "answer": (
-            "📋 **Wichtigste Befehle des Morgens-Bots:**\n"
+            "**Wichtigste Befehle des Morgens-Bots:**\n"
             "• **🎵 Musik:** `/play`, `/skip`, `/pause`, `/resume`, `/queue`, `/volume`, `/stop`\n"
             "• **🛠️ Hilfsprogramme:** `/steal`, `/7tv`, `/lock`, `/unlock`, `/clear`, `/google`, `/wetter`, `/ask`\n"
             "• **🏆 Community:** `/rank`, `/leaderboard`, `/mitglied-der-woche`, `/vorschlag`, `/invites`, `/freegames`\n"
@@ -5646,12 +6138,30 @@ BOT_AI_KB = [
 
 def _check_ai_rate_limit(client_key: str, max_per_min: int = 15) -> bool:
     now = time.time()
+    if len(ai_help_rate_limits) > 2000:
+        for old_k in list(ai_help_rate_limits.keys()):
+            odq = ai_help_rate_limits[old_k]
+            while odq and (now - odq[0]) > 60:
+                odq.popleft()
+            if not odq:
+                ai_help_rate_limits.pop(old_k, None)
+        while len(ai_help_rate_limits) > 2000:
+            oldest_ai = next(iter(ai_help_rate_limits), None)
+            if oldest_ai is None or oldest_ai == "__global__":
+                break
+            ai_help_rate_limits.pop(oldest_ai, None)
+    global_dq = ai_help_rate_limits.setdefault("__global__", deque(maxlen=65))
+    while global_dq and (now - global_dq[0]) > 60:
+        global_dq.popleft()
+    if len(global_dq) >= 60:
+        return False
     dq = ai_help_rate_limits.setdefault(client_key, deque(maxlen=max_per_min + 2))
     while dq and (now - dq[0]) > 60:
         dq.popleft()
     if len(dq) >= max_per_min:
         return False
     dq.append(now)
+    global_dq.append(now)
     return True
 
 
@@ -5659,7 +6169,7 @@ def _match_bot_kb(question: str):
     q_low = str(question or "").strip().lower()
     if re.fullmatch(r"(hi|hey|hallo|moin|servus|hello|yo|guten tag|guten abend|na)[!?. ]*", q_low):
         return (
-            "👋 Hey! Ich bin der **Morgens-Bot KI-Assistent**.\n"
+            "Hey! Ich bin der **Morgens-Bot KI-Assistent**.\n"
             "Frag mich einfach alles rund um den Bot – z. B. wie du das **Ticketsystem**, **Reaktionsrollen**, **Server Stats**, **7TV-Emojis**, die **Spotify-Rolle** oder den **Twitch Chatbot** einrichtest!",
             None,
             None,
@@ -5713,10 +6223,11 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
             for h in history[-4:]:
                 if not isinstance(h, dict):
                     continue
-                role = "model" if h.get("role") in ("assistant", "model", "bot") else "user"
+                if h.get("role") in ("assistant", "model", "bot"):
+                    continue  # Verhindert Prompt-Injection über gefälschte Model-Turns
                 txt = str(h.get("text") or "").strip()[:400]
                 if txt:
-                    contents.append({"role": role, "parts": [{"text": txt}]})
+                    contents.append({"role": "user", "parts": [{"text": txt}]})
         contents.append({"role": "user", "parts": [{"text": q_clean}]})
 
         payload = {
@@ -5727,9 +6238,9 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={quote(gemini_key)}",
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
                     json=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers={"Content-Type": "application/json", "x-goog-api-key": gemini_key},
                     timeout=aiohttp.ClientTimeout(total=14),
                 ) as resp:
                     if resp.status == 200:
@@ -5746,7 +6257,7 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
                                     "suggested_tab_label": kb_tab_label,
                                 }
         except Exception as e:
-            print(f"⚠️ Gemini KI-Hilfe Fallback aktiv: {str(e)[:100]}")
+            print(f"Gemini KI-Hilfe Fallback aktiv: {str(e)[:100]}")
 
     # 2) Sofort einsatzbereite eingebaute Bot-Hilfe-KI (100 % kostenlos, kein API-Key nötig)
     return {
@@ -5763,17 +6274,17 @@ async def slash_ask(interaction: discord.Interaction, frage: str):
     await interaction.response.defer(ephemeral=True)
     res = await answer_bot_help_question(frage, client_key=f"dc:{interaction.user.id}")
     if res.get("error"):
-        await interaction.followup.send(f"⏳ {res['error']}", ephemeral=True)
+        await interaction.followup.send(f"{res['error']}", ephemeral=True)
         return
     mode_lbl = "Gemini KI-Assistent" if res.get("mode") == "gemini" else "Morgens-Bot KI-Hilfe"
     embed = discord.Embed(
-        title="🤖 Bot-Hilfe KI-Assistent",
+        title="Bot-Hilfe KI-Assistent",
         description=res.get("answer", ""),
         color=get_guild_embed_color(interaction.guild.id if interaction.guild else None),
     )
     embed.set_footer(text=f"{mode_lbl} • Frage: {frage[:80]}")
     view = discord.ui.View()
-    view.add_item(discord.ui.Button(label="Support-Discord", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL, emoji="🎧"))
+    view.add_item(discord.ui.Button(label="Support-Discord", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL))
     await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 
 
@@ -5781,10 +6292,10 @@ async def slash_ask(interaction: discord.Interaction, frage: str):
 @app_commands.describe(plattform="Optional: Nach Plattform filtern")
 @app_commands.choices(
     plattform=[
-        app_commands.Choice(name="🎁 Alle Plattformen (Epic, Steam, GOG, Konsole)", value="free:all"),
-        app_commands.Choice(name="🟣 Nur Epic Games Store (0 €)", value="free:epic"),
-        app_commands.Choice(name="🎮 Nur Steam (100 % Rabatt / 0 €)", value="free:steam"),
-        app_commands.Choice(name="💻 Nur PC (Epic, Steam, GOG, itch.io)", value="free:pc"),
+        app_commands.Choice(name="Alle Plattformen (Epic, Steam, GOG, Konsole)", value="free:all"),
+        app_commands.Choice(name="Nur Epic Games Store (0 €)", value="free:epic"),
+        app_commands.Choice(name="Nur Steam (100 % Rabatt / 0 €)", value="free:steam"),
+        app_commands.Choice(name="Nur PC (Epic, Steam, GOG, itch.io)", value="free:pc"),
         app_commands.Choice(name="🕹️ PlayStation & Xbox", value="free:console"),
     ]
 )
@@ -5795,19 +6306,24 @@ async def slash_freegames(interaction: discord.Interaction, plattform: app_comma
         async with aiohttp.ClientSession() as session:
             games = await fetch_free_games_list(session, mode)
     except Exception as e:
-        await interaction.followup.send(f"❌ Konnte Gratis-Spiele gerade nicht abrufen: {e}")
+        print(f"Fehler in /freegames: {e}")
+        await interaction.followup.send("Konnte Gratis-Spiele gerade nicht abrufen.")
         return
 
     if not games:
-        await interaction.followup.send("📭 Aktuell wurden für diese Plattform keine 0 €-Spiele-Aktionen gefunden.")
+        await interaction.followup.send("Aktuell wurden für diese Plattform keine 0 €-Spiele-Aktionen gefunden.")
         return
 
-    color_int = get_guild_embed_color(interaction.guild_id) if interaction.guild_id else 0x23A55A
-    embeds = [build_free_game_embed(g, color_int=color_int) for g in games[:5]]
-    await interaction.followup.send(
-        content=f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(games)} gefunden – Top {len(embeds)}):**",
-        embeds=embeds,
-    )
+    color_int = get_guild_embed_color(interaction.guild_id) if interaction.guild_id else 0x4CC38A
+    embeds = [build_free_game_embed(g, color_int=color_int) for g in games[:4]]
+    try:
+        await interaction.followup.send(
+            content=f"**Aktuell kostenlos / auf 0 € reduziert ({len(games)} gefunden – Top {len(embeds)}):**",
+            embeds=embeds,
+        )
+    except discord.HTTPException as fg_err:
+        print(f"/freegames Sendefehler: {fg_err}")
+        await interaction.followup.send("Gratis-Spiele konnten gerade nicht als Vorschau gesendet werden.")
 
 
 def get_bot_presence_config():
@@ -5859,7 +6375,7 @@ async def apply_configured_bot_presence():
         await bot.change_presence(status=d_status, activity=activity)
         return True
     except Exception as e:
-        print(f"⚠️ Konnte benutzerdefinierten Bot-Status nicht setzen: {e}")
+        print(f"Konnte benutzerdefinierten Bot-Status nicht setzen: {e}")
         return False
 
 
@@ -5932,14 +6448,16 @@ async def check_twitch_live_status():
 
     async with aiohttp.ClientSession() as session:
         for channel_name, guild_targets in targets_by_streamer.items():
-            url = f"https://decapi.me/twitch/uptime/{channel_name}"
+            if not re.fullmatch(r"[a-z0-9_]{1,30}", channel_name):
+                continue
+            url = f"https://decapi.me/twitch/uptime/{quote(channel_name, safe='')}"
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
                     if resp.status != 200:
                         continue
                     text = (await resp.text()).strip()
             except Exception as e:
-                print(f"⚠️ Twitch-Status-Prüfung für '{channel_name}' übersprungen: {e}")
+                print(f"Twitch-Status-Prüfung für '{channel_name}' übersprungen: {e}")
                 continue
 
             text_lower = text.lower()
@@ -5969,13 +6487,17 @@ async def check_twitch_live_status():
 
                 # 1) Eindeutig offline -> erst nach mehreren Checks als wirklich beendet werten
                 if is_offline_resp:
-                    new_streak = int(state.get("offline_streak", 0)) + 1
-                    state["offline_streak"] = new_streak
+                    prev_streak = int(state.get("offline_streak", 0))
+                    new_streak = min(TWITCH_OFFLINE_CONFIRM_CHECKS + 1, prev_streak + 1)
+                    if new_streak != prev_streak:
+                        state["offline_streak"] = new_streak
+                        state_changed = True
                     if state.get("is_online") and new_streak >= TWITCH_OFFLINE_CONFIRM_CHECKS:
                         state["is_online"] = False
-                        print(f"⚫ Twitch-Stream '{channel_name}' (Server {guild.name}) als offline bestätigt.")
-                    twitch_streamers_state[state_key] = state
-                    state_changed = True
+                        state_changed = True
+                        print(f"Twitch-Stream '{channel_name}' (Server {guild.name}) als offline bestätigt.")
+                    if state_changed:
+                        twitch_streamers_state[state_key] = state
                     continue
 
                 # 2) Online -> Offline-Zähler zurücksetzen
@@ -6013,7 +6535,7 @@ async def check_twitch_live_status():
                     state["last_stream_start"] = estimated_start
                     twitch_streamers_state[state_key] = state
                     state_changed = True
-                    print(f"ℹ️ Twitch-Stream '{channel_name}' (Server {guild.name}) läuft bereits ({text}) – als live gemerkt.")
+                    print(f"Twitch-Stream '{channel_name}' (Server {guild.name}) läuft bereits ({text}) – als live gemerkt.")
                     continue
 
                 # Stream hat neu begonnen -> Benachrichtigung genau EINMAL an diesen Server senden
@@ -6025,14 +6547,14 @@ async def check_twitch_live_status():
                 try:
                     discord_channel = await fetch_guild_text_channel(guild, ch_id_int)
                     if not discord_channel:
-                        print(f"⚠️ Twitch-Alert-Kanal {alert_channel_id} auf Server '{guild.name}' nicht gefunden.")
+                        print(f"Twitch-Alert-Kanal {alert_channel_id} auf Server '{guild.name}' nicht gefunden.")
                         continue
 
                     color_int = parse_color(item.get("color", "#9146FF"), default=0x9146FF)
-                    msg_template = item.get("message") or f"🔴 Hey @everyone! **{channel_name}** ist jetzt live auf Twitch!"
+                    msg_template = item.get("message") or f"Hey @everyone! **{channel_name}** ist jetzt live auf Twitch!"
 
                     embed = discord.Embed(
-                        title=f"🔴 {channel_name} ist jetzt live auf Twitch!",
+                        title=f"{channel_name} ist jetzt live auf Twitch!",
                         url=f"https://twitch.tv/{channel_name}",
                         description=f"Schau vorbei: https://twitch.tv/{channel_name}\n\n**Laufzeit:** {text}",
                         color=color_int,
@@ -6040,7 +6562,7 @@ async def check_twitch_live_status():
                     embed.set_thumbnail(url="https://static-cdn.jtvnw.net/jtv_user_pictures/twitch-profile_image-large.png")
 
                     await discord_channel.send(
-                        content=msg_template.replace("{streamer}", channel_name),
+                        content=msg_template.replace("{streamer}", channel_name)[:2000],
                         embed=embed,
                         allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
                     )
@@ -6050,11 +6572,11 @@ async def check_twitch_live_status():
                     state["last_stream_start"] = estimated_start
                     twitch_streamers_state[state_key] = state
                     state_changed = True
-                    print(f"📢 Twitch-Alert für '{channel_name}' auf Server '{guild.name}' (Kanal {alert_channel_id}) gesendet!")
+                    print(f"Twitch-Alert für '{channel_name}' auf Server '{guild.name}' (Kanal {alert_channel_id}) gesendet!")
                 except discord.Forbidden:
-                    print(f"❌ Fehlende Berechtigung für Twitch-Alert-Kanal {alert_channel_id} auf Server '{guild.name}'.")
+                    print(f"Fehlende Berechtigung für Twitch-Alert-Kanal {alert_channel_id} auf Server '{guild.name}'.")
                 except Exception as e:
-                    print(f"⚠️ Fehler beim Senden des Twitch-Alerts für '{channel_name}' auf Server '{guild.name}': {e}")
+                    print(f"Fehler beim Senden des Twitch-Alerts für '{channel_name}' auf Server '{guild.name}': {e}")
 
     if state_changed:
         save_twitch_state()
@@ -6130,11 +6652,85 @@ class TwitchChatbotWorker:
         self._helix_user_ids = {}  # login_lower -> user_id str
         self._se_channel_id = None  # StreamElements channel _id (für automatische All-Time-Watchtime-Übernahme)
         self._se_top_synced = False
-        self._seen_follower_ids = set()
+        self._seen_follower_ids = OrderedDict()
         self._followers_seeded = False
         self._recent_mass_gifts = {}  # gifter_lower -> (expires_at, remaining_count)
         self.user_strikes = {}        # username_lower -> {"count": int, "last_at": float}
         self._mod_scope_warned = False
+
+    def _prune_worker_caches(self, now: float):
+        """Begrenzt alle Pro-Nutzer-Caches im Twitch-Worker gegen unbegrenztes RAM-Wachstum."""
+        if len(self.command_cooldowns) > 1000:
+            for k, ts in list(self.command_cooldowns.items()):
+                if (now - ts) > 3600:
+                    self.command_cooldowns.pop(k, None)
+        if len(self.user_warn_cooldowns) > 1000:
+            for k, ts in list(self.user_warn_cooldowns.items()):
+                if (now - ts) > 600:
+                    self.user_warn_cooldowns.pop(k, None)
+        if len(self.link_permits) > 500:
+            for k, exp in list(self.link_permits.items()):
+                if exp <= now:
+                    self.link_permits.pop(k, None)
+        if len(self.user_strikes) > 1000:
+            for k, info in list(self.user_strikes.items()):
+                if (now - float((info or {}).get("last_at", 0) or 0)) > 86400:
+                    self.user_strikes.pop(k, None)
+        if len(self._helix_user_ids) > 1500:
+            for k in list(self._helix_user_ids.keys())[:500]:
+                self._helix_user_ids.pop(k, None)
+        if len(self._recent_mass_gifts) > 200:
+            for k, v in list(self._recent_mass_gifts.items()):
+                if not isinstance(v, tuple) or v[0] <= now:
+                    self._recent_mass_gifts.pop(k, None)
+
+    async def _increment_command_count_atomic(self, trig: str):
+        """Erhöht den Command-Zähler atomar unter config_lock ohne andere Dashboard-Änderungen zu überschreiben."""
+        try:
+            async with config_lock:
+                cfg = dict(get_config())
+                guilds_map = cfg.setdefault("guilds", {})
+                g_cfg = guilds_map.get(str(self.guild_id))
+                if not isinstance(g_cfg, dict):
+                    return
+                tc_cfg = g_cfg.get("twitch_chatbot")
+                if not isinstance(tc_cfg, dict):
+                    return
+                cmds = tc_cfg.get("commands")
+                if not isinstance(cmds, list):
+                    return
+                changed = False
+                for c_item in cmds:
+                    if isinstance(c_item, dict) and str(c_item.get("trigger") or "").strip().lower().lstrip("!") == trig:
+                        c_item["count"] = (parse_int(c_item.get("count", 0)) or 0) + 1
+                        changed = True
+                        break
+                if changed:
+                    save_config(cfg)
+        except Exception as e:
+            print(f"Konnte Twitch-Command-Zähler '{trig}' nicht speichern: {e}")
+
+    async def _mutate_twitch_chatbot_atomic(self, mutator_fn):
+        """Mutiert twitch_chatbot-Sektion atomar unter config_lock (kein Lost-Update)."""
+        try:
+            async with config_lock:
+                cfg = dict(get_config())
+                guilds_map = dict(cfg.get("guilds", {})) if isinstance(cfg.get("guilds"), dict) else {}
+                g_cfg = dict(guilds_map.get(str(self.guild_id), default_guild_config()))
+                tc_cfg = copy.deepcopy(g_cfg.get("twitch_chatbot") or default_twitch_chatbot_config())
+                if not isinstance(tc_cfg, dict):
+                    return None
+                res = mutator_fn(tc_cfg)
+                if res is None:
+                    return None
+                g_cfg["twitch_chatbot"] = tc_cfg
+                guilds_map[str(self.guild_id)] = g_cfg
+                cfg["guilds"] = guilds_map
+                save_config(cfg)
+                return res
+        except Exception as e:
+            print(f"Atomare Twitch-Chatbot-Mutation fehlgeschlagen: {e}")
+            return None
 
     def _log(self, text: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -6183,6 +6779,8 @@ class TwitchChatbotWorker:
         clean = re.sub(r"[\r\n]+", " ", str(text or "")).strip()[:480]
         if not clean:
             return False
+        if clean.startswith(("/", ".")):
+            clean = "\u200b" + clean  # Verhindert Command-Injection (/me, /announce, /w, ...)
         now = time.time()
         wire_text = clean
         # Twitch blockiert identische Nachrichten innerhalb von 30 Sekunden (anti-duplicate)
@@ -6194,7 +6792,7 @@ class TwitchChatbotWorker:
             self.last_sent_text = clean
             self.last_sent_at = now
             await self.ws.send_str(f"PRIVMSG #{self.channel} :{wire_text}")
-            self._log(f"🤖 Bot: {clean[:120]}")
+            self._log(f"Bot: {clean[:120]}")
             return True
         except Exception as e:
             self.last_error = f"Senden fehlgeschlagen: {e}"
@@ -6288,7 +6886,7 @@ class TwitchChatbotWorker:
                     if resp.status in (401, 403):
                         if not self._mod_scope_warned:
                             self._mod_scope_warned = True
-                            self._log("⚠️ Löschen/Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
+                            self._log("Löschen/Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
                         return False, "missing_scope"
                     return False, f"http_{resp.status}"
         except Exception as e:
@@ -6334,7 +6932,7 @@ class TwitchChatbotWorker:
                     if resp.status in (401, 403):
                         if not self._mod_scope_warned:
                             self._mod_scope_warned = True
-                            self._log("⚠️ Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
+                            self._log("Timeout fehlgeschlagen (Berechtigung fehlt) – bitte einmal auf „Mit Twitch verbinden“ klicken!")
                         return False, "missing_scope"
                     return False, f"http_{resp.status}"
         except Exception as e:
@@ -6368,20 +6966,20 @@ class TwitchChatbotWorker:
             # Zähler auf warn_limit belassen, damit ein weiterer Spam nach dem Timeout erneut direkt greift
             self.user_strikes[username] = {"count": warn_limit, "last_at": now}
             dur_txt = self._format_timeout_duration(timeout_dur)
-            if now - self.user_warn_cooldowns.get(username, 0) >= 3:
-                self.user_warn_cooldowns[username] = now
-                to_tpl = sf.get("timeout_message") or "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!"
-                await self.send_chat(
-                    to_tpl
-                    .replace("{user}", display_name)
-                    .replace("{reason}", reason)
-                    .replace("{duration}", dur_txt)
-                    .replace("{channel}", self.channel)
-                )
             if ok_to:
-                self._log(f"⏱️ Timeout ({dur_txt}) für {display_name} ({reason}) [Verstoß #{strikes}]")
+                if now - self.user_warn_cooldowns.get(username, 0) >= 3:
+                    self.user_warn_cooldowns[username] = now
+                    to_tpl = sf.get("timeout_message") or "@{user} wurde für {duration} in den Timeout geschickt ({reason})!"
+                    await self.send_chat(
+                        to_tpl
+                        .replace("{user}", display_name)
+                        .replace("{reason}", reason)
+                        .replace("{duration}", dur_txt)
+                        .replace("{channel}", self.channel)
+                    )
+                self._log(f"Timeout ({dur_txt}) für {display_name} ({reason}) [Verstoß #{strikes}]")
             else:
-                self._log(f"⚠️ Timeout für {display_name} fehlgeschlagen ({to_err}) [Verstoß #{strikes}]")
+                self._log(f"Timeout für {display_name} fehlgeschlagen ({to_err}) [Verstoß #{strikes}]")
             return
 
         # Erster Verstoß (oder noch innerhalb der Verwarnungs-Anzahl) -> Nachricht löschen + Verwarnen
@@ -6399,7 +6997,7 @@ class TwitchChatbotWorker:
                 .replace("{max_warnings}", str(warn_limit))
             )
         del_suffix = " + Nachricht gelöscht" if del_ok else ""
-        self._log(f"🛡️ Verwarnung #{strikes}/{warn_limit}{del_suffix} bei {display_name} ({reason})")
+        self._log(f"Verwarnung #{strikes}/{warn_limit}{del_suffix} bei {display_name} ({reason})")
 
     async def _fetch_helix_chatters(self) -> set:
         """Ruft alle anwesenden Zuschauer (inkl. stiller Lurker) über Twitch Helix Chatters ab."""
@@ -6446,9 +7044,11 @@ class TwitchChatbotWorker:
         if not self.channel:
             return None
         try:
+            if not re.fullmatch(r"[a-z0-9_]{1,25}", self.channel):
+                return None
             async with aiohttp.ClientSession() as session:
                 async with session.get(
-                    f"https://api.streamelements.com/kappa/v2/channels/{quote(self.channel)}",
+                    f"https://api.streamelements.com/kappa/v2/channels/{quote(self.channel, safe='')}",
                     headers=self._get_se_headers(),
                     timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
@@ -6459,24 +7059,26 @@ class TwitchChatbotWorker:
                             self._se_channel_id = se_id
                             return se_id
         except Exception as e:
-            self._log(f"⚠️ StreamElements Kanal-Abruf: {str(e)[:80]}")
+            self._log(f"StreamElements Kanal-Abruf: {str(e)[:80]}")
         return None
 
     async def _sync_streamelements_watchtime_user(self, target_low: str, target_disp: str, wt_map: dict):
         """Übernimmt einmalig die bestehende Gesamt-Watchtime von StreamElements (/points/{se_id}/{user})."""
         entry = wt_map.get(target_low)
-        if isinstance(entry, dict) and entry.get("se_synced") and int(entry.get("minutes", 0) or 0) > 0:
+        if isinstance(entry, dict) and entry.get("se_synced"):
             return entry
         se_id = await self._get_streamelements_channel_id()
         if not se_id:
             return entry or {"minutes": 0, "name": target_disp}
 
+        if not re.fullmatch(r"[a-z0-9_]{1,25}", target_low):
+            return entry or {"minutes": 0, "name": target_disp}
         headers = self._get_se_headers()
         try:
             async with aiohttp.ClientSession() as session:
                 # 1) Offizieller StreamElements Points/Watchtime-Endpunkt
                 async with session.get(
-                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/{quote(target_low)}",
+                    f"https://api.streamelements.com/kappa/v2/points/{quote(str(se_id), safe='')}/{quote(target_low, safe='')}",
                     headers=headers,
                     timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
@@ -6486,18 +7088,20 @@ class TwitchChatbotWorker:
                         if se_mins is None:
                             se_mins = parse_int(data.get("minutes"))
                         if se_mins is not None and se_mins >= 0:
-                            cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
-                            cur["minutes"] = max(int(cur.get("minutes", 0) or 0), se_mins)
-                            cur["se_synced"] = True
-                            save_server_data()
-                            if se_mins > 0:
-                                self._log(f"📥 SE Watchtime übernommen für {target_low}: {format_duration_dhm(se_mins)}")
-                            return cur
+                            if se_mins > 0 or target_low in wt_map:
+                                cur = wt_map.setdefault(target_low, {"minutes": 0, "name": target_disp})
+                                cur["minutes"] = max(int(cur.get("minutes", 0) or 0), se_mins)
+                                cur["se_synced"] = True
+                                schedule_server_data_save()
+                                if se_mins > 0:
+                                    self._log(f"SE Watchtime übernommen für {target_low}: {format_duration_dhm(se_mins)}")
+                                return cur
+                            return {"minutes": 0, "name": target_disp, "se_synced": True}
                     elif resp.status in (401, 403):
-                        self._log("ℹ️ StreamElements benötigt dein JWT-Token (unter Module → Watchtime → Bearbeiten)")
+                        self._log("StreamElements benötigt dein JWT-Token (unter Module → Watchtime → Bearbeiten)")
                         return entry or {"minutes": 0, "name": target_disp}
         except Exception as e:
-            self._log(f"⚠️ SE Watchtime-Abruf ({target_low}): {str(e)[:80]}")
+            self._log(f"SE Watchtime-Abruf ({target_low}): {str(e)[:80]}")
         return entry or {"minutes": 0, "name": target_disp}
 
     async def _sync_streamelements_watchtime_top(self, wt_map: dict, force: bool = False):
@@ -6510,9 +7114,10 @@ class TwitchChatbotWorker:
         imported = 0
         try:
             async with aiohttp.ClientSession() as session:
+                se_id_enc = quote(str(se_id), safe="")
                 for endpoint in (
-                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/watchtime?limit=100",
-                    f"https://api.streamelements.com/kappa/v2/points/{se_id}/top?limit=100",
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id_enc}/watchtime?limit=100",
+                    f"https://api.streamelements.com/kappa/v2/points/{se_id_enc}/top?limit=100",
                 ):
                     async with session.get(endpoint, headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as resp:
                         if resp.status in (401, 403):
@@ -6539,7 +7144,7 @@ class TwitchChatbotWorker:
             self._se_top_synced = True
             if imported > 0:
                 save_server_data()
-                self._log(f"📥 {imported} Zuschauer-Watchtimes von StreamElements importiert!")
+                self._log(f"{imported} Zuschauer-Watchtimes von StreamElements importiert!")
             return imported, None
         except Exception as e:
             return 0, f"Fehler beim StreamElements-Import: {e}"
@@ -6553,6 +7158,12 @@ class TwitchChatbotWorker:
             except asyncio.TimeoutError:
                 pass
 
+            now = time.time()
+            self._prune_worker_caches(now)
+            for u, info in list(self.recent_chatters.items()):
+                if now - info.get("last_seen", 0) > 900:
+                    self.recent_chatters.pop(u, None)
+
             if not self.connected or not self.channel:
                 continue
 
@@ -6565,16 +7176,12 @@ class TwitchChatbotWorker:
             if only_live and not await self._is_channel_live():
                 continue
 
-            now = time.time()
             # 1) Offizielle Twitch Helix Chatters (erfasst auch alle stillen Lurker!)
             helix_chatters = await self._fetch_helix_chatters()
             # 2) IRC anwesende Zuschauer + aktive Chatter (letzte 15 Min.) kombinieren
             active_users = set(self.present_viewers) | helix_chatters
-            for u, info in list(self.recent_chatters.items()):
-                if now - info.get("last_seen", 0) <= 900:
-                    active_users.add(u)
-                else:
-                    self.recent_chatters.pop(u, None)
+            for u in list(self.recent_chatters.keys()):
+                active_users.add(u)
 
             active_users.discard(self.bot_username)
             if not active_users:
@@ -6590,7 +7197,7 @@ class TwitchChatbotWorker:
                 entry["minutes"] = int(entry.get("minutes", 0) or 0) + 1
                 if disp != uname:
                     entry["name"] = disp
-            save_server_data()
+            schedule_server_data_save()
 
     async def _fetch_followage_text(self, target_user: str):
         """Ruft exakte Follow-Dauer via Twitch Helix API (Format '3d 4h 34min') mit DecAPI-Fallback ab."""
@@ -6615,9 +7222,9 @@ class TwitchChatbotWorker:
                     "Client-Id": client_id,
                 }
                 async with aiohttp.ClientSession() as session:
-                    missing = [u for u in (self.channel, target_low) if u not in self._helix_user_ids]
+                    missing = [u for u in (self.channel, target_low) if u and re.fullmatch(r"[a-z0-9_]{1,25}", u) and u not in self._helix_user_ids]
                     if missing:
-                        q = "&".join(f"login={quote(u)}" for u in set(missing))
+                        q = "&".join(f"login={quote(u, safe='')}" for u in set(missing))
                         async with session.get(
                             f"https://api.twitch.tv/helix/users?{q}",
                             headers=helix_headers,
@@ -6648,13 +7255,15 @@ class TwitchChatbotWorker:
                                     diff_mins = max(0, int((datetime.now(timezone.utc) - dt_follow).total_seconds() // 60))
                                     return format_duration_dhm(diff_mins), None
             except Exception as helix_err:
-                print(f"⚠️ Helix Followage Fallback für {target_low}: {helix_err}")
+                print(f"Helix Followage Fallback für {target_low}: {helix_err}")
 
         # 2) Fallback: decapi.me (und Umrechnung in 'Xd Xh Xmin', falls lesbar)
+        if not re.fullmatch(r"[a-z0-9_]{1,25}", target_low) or not re.fullmatch(r"[a-z0-9_]{1,25}", self.channel or ""):
+            return None, "ungültiger Benutzername"
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
-                    f"https://decapi.me/twitch/followage/{self.channel}/{quote(target_low)}",
+                    f"https://decapi.me/twitch/followage/{quote(self.channel, safe='')}/{quote(target_low, safe='')}",
                     timeout=aiohttp.ClientTimeout(total=6),
                 ) as resp:
                     if resp.status == 200:
@@ -6705,33 +7314,41 @@ class TwitchChatbotWorker:
                         payload = await resp.json()
                         followers = payload.get("data") or []
                         if not self._followers_seeded:
-                            for f in followers:
+                            for f in reversed(followers):
                                 uid = str(f.get("user_id") or "")
                                 if uid:
-                                    self._seen_follower_ids.add(uid)
+                                    self._seen_follower_ids[uid] = True
+                                    self._seen_follower_ids.move_to_end(uid)
                             self._followers_seeded = True
                             continue
 
                         new_ones = []
                         for f in reversed(followers):
                             uid = str(f.get("user_id") or "")
-                            if uid and uid not in self._seen_follower_ids:
-                                self._seen_follower_ids.add(uid)
+                            if not uid:
+                                continue
+                            if uid not in self._seen_follower_ids:
                                 new_ones.append(f)
-
-                        if len(self._seen_follower_ids) > 500:
-                            self._seen_follower_ids = set(list(self._seen_follower_ids)[-250:])
+                            else:
+                                self._seen_follower_ids.move_to_end(uid)
 
                         ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
-                        tpl = ca_cfg.get("follow_msg") or "💜 Danke für deinen Follow, @{user}! Willkommen im Stream!"
+                        tpl = ca_cfg.get("follow_msg") or "Danke für deinen Follow, @{user}! Willkommen im Stream!"
                         for f in new_ones[:5]:
+                            uid = str(f.get("user_id") or "")
+                            if uid:
+                                self._seen_follower_ids[uid] = True
+                                self._seen_follower_ids.move_to_end(uid)
                             fname = str(f.get("user_name") or f.get("user_login") or "Jemand").strip()
                             if chat_follow_on:
                                 msg = tpl.replace("{user}", fname).replace("{channel}", self.channel)
                                 await self.send_chat(msg)
                             if obs_follow_on:
                                 await push_obs_alert(self.guild_id, "follow", {"name": fname})
-                            self._log(f"💜 Follow-Alert ausgelöst für {fname}")
+                            self._log(f"Follow-Alert ausgelöst für {fname}")
+
+                        while len(self._seen_follower_ids) > 500:
+                            self._seen_follower_ids.popitem(last=False)
             except Exception:
                 pass
 
@@ -6757,25 +7374,29 @@ class TwitchChatbotWorker:
 
         if msg_id == "sub":
             if chat_alerts_on and ca_cfg.get("sub_enabled", True):
-                tpl = ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!"
+                tpl = ca_cfg.get("sub_msg") or "Vielen Dank für dein Abo, @{user}!"
                 await self.send_chat(tpl.replace("{user}", user_disp).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "sub", {"name": user_disp, "months": "1"})
-            self._log(f"🌟 Sub-Alert ausgelöst für {user_disp}")
+            self._log(f"Sub-Alert ausgelöst für {user_disp}")
         elif msg_id == "resub":
             months = str(tags.get("msg-param-cumulative-months") or tags.get("msg-param-months") or "1")
             if chat_alerts_on and ca_cfg.get("resub_enabled", True):
-                tpl = ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!"
+                tpl = ca_cfg.get("resub_msg") or "@{user} ist schon seit {months} Monaten Abonnent! Danke für den Support!"
                 await self.send_chat(tpl.replace("{user}", user_disp).replace("{months}", months).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "sub", {"name": user_disp, "months": months})
-            self._log(f"🔥 Resub-Alert ({months} Mon.) für {user_disp}")
+            self._log(f"Resub-Alert ({months} Mon.) für {user_disp}")
         elif msg_id == "submysterygift":
             amount = max(1, parse_int(tags.get("msg-param-mass-gift-count")) or 1)
-            self._recent_mass_gifts[user_low] = (now + 12, amount)
+            prev_mg = self._recent_mass_gifts.get(user_low)
+            if prev_mg and now < prev_mg[0]:
+                self._recent_mass_gifts[user_low] = (now + 12, prev_mg[1] + amount)
+            else:
+                self._recent_mass_gifts[user_low] = (now + 12, amount)
             if chat_alerts_on and ca_cfg.get("community_gift_enabled", True):
                 tpl = ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt! Vielen Dank!"
                 await self.send_chat(tpl.replace("{user}", user_disp).replace("{amount}", str(amount)).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "subgift", {"name": user_disp, "amount": str(amount), "recipient": "die Community"})
-            self._log(f"🎁 Community-Gift-Alert ({amount}x) für {user_disp}")
+            self._log(f"Community-Gift-Alert ({amount}x) für {user_disp}")
         elif msg_id in ("subgift", "anonsubgift"):
             mg = self._recent_mass_gifts.get(user_low)
             if mg and now < mg[0] and mg[1] > 0:
@@ -6784,46 +7405,40 @@ class TwitchChatbotWorker:
             recipient = str(tags.get("msg-param-recipient-display-name") or tags.get("msg-param-recipient-user-name") or "jemanden").strip()
             gifter = "Ein anonymer Zuschauer" if msg_id == "anonsubgift" else user_disp
             if chat_alerts_on and ca_cfg.get("subgift_enabled", True):
-                tpl = ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!"
+                tpl = ca_cfg.get("subgift_msg") or "@{user} hat ein Abo an @{recipient} verschenkt! Ehrenmensch!"
                 await self.send_chat(tpl.replace("{user}", gifter).replace("{recipient}", recipient).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "subgift", {"name": gifter, "amount": "1", "recipient": recipient})
-            self._log(f"🎁 Gift-Sub-Alert: {gifter} → {recipient}")
+            self._log(f"Gift-Sub-Alert: {gifter} → {recipient}")
         elif msg_id == "raid":
             raider = str(tags.get("msg-param-displayName") or user_disp).strip()
             viewers = str(tags.get("msg-param-viewerCount") or "1")
             if chat_alerts_on and ca_cfg.get("raid_enabled", True):
-                tpl = ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!"
+                tpl = ca_cfg.get("raid_msg") or "@{user} raidet den Kanal mit {viewers} Zuschauern! Willkommen alle zusammen!"
                 await self.send_chat(tpl.replace("{user}", raider).replace("{viewers}", viewers).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "raid", {"name": raider, "viewers": viewers})
-            self._log(f"🚨 Raid-Alert: {raider} ({viewers} Zuschauer)")
+            self._log(f"Raid-Alert: {raider} ({viewers} Zuschauer)")
 
     async def _render_twitch_template(self, template: str, display_name: str, touser: str, args_text: str) -> str:
         out = str(template or "")
+        up_val = ""
         if "{uptime}" in out or "$(uptime)" in out or "${uptime}" in out:
             up_val = await self._fetch_uptime_text()
-            out = out.replace("{uptime}", up_val).replace("$(uptime)", up_val).replace("${uptime}", up_val)
-        out = re.sub(
-            r"\{random:(\d+)-(\d+)\}",
-            lambda m: str(random.randint(min(int(m.group(1)), int(m.group(2))), max(int(m.group(1)), int(m.group(2))))),
-            out,
-        )
-        return (
-            out.replace("{user}", display_name)
-            .replace("$(user)", display_name)
-            .replace("${user}", display_name)
-            .replace("${sender.name}", display_name)
-            .replace("$(sender)", display_name)
-            .replace("{touser}", touser)
-            .replace("$(touser)", touser)
-            .replace("${touser}", touser)
-            .replace("{target}", touser)
-            .replace("{channel}", self.channel)
-            .replace("$(channel)", self.channel)
-            .replace("${channel}", self.channel)
-            .replace("{args}", args_text)
-            .replace("$(args)", args_text)
-            .replace("${args}", args_text)
-        )
+
+        def _rand_repl(m):
+            a, b = int(m.group(1)), int(m.group(2))
+            return str(random.randint(min(a, b), max(a, b)))
+
+        out = re.sub(r"\{random:(\d{1,9})-(\d{1,9})\}", _rand_repl, out)
+        mapping = {
+            "{uptime}": up_val, "$(uptime)": up_val, "${uptime}": up_val,
+            "{user}": display_name, "$(user)": display_name, "${user}": display_name,
+            "${sender.name}": display_name, "$(sender)": display_name,
+            "{touser}": touser, "$(touser)": touser, "${touser}": touser, "{target}": touser,
+            "{channel}": self.channel, "$(channel)": self.channel, "${channel}": self.channel,
+            "{args}": args_text, "$(args)": args_text, "${args}": args_text,
+        }
+        pat = re.compile("|".join(re.escape(k) for k in sorted(mapping.keys(), key=len, reverse=True)))
+        return pat.sub(lambda m: mapping[m.group(0)], out)
 
     async def _run_loop(self):
         backoff = 5
@@ -6832,11 +7447,12 @@ class TwitchChatbotWorker:
             if not cfg.get("enabled"):
                 self.connected = False
                 self.status_text = "Deaktiviert"
+                self.stop_event.set()
                 return
 
-            channel = str(cfg.get("channel") or "").strip().lower().lstrip("#@")
-            bot_user = str(cfg.get("bot_username") or "").strip().lower().lstrip("@")
-            raw_token = str(cfg.get("oauth_token") or "").strip()
+            channel = re.sub(r"[\r\n\s]+", "", str(cfg.get("channel") or "").strip().lower().lstrip("#@"))
+            bot_user = re.sub(r"[\r\n\s]+", "", str(cfg.get("bot_username") or "").strip().lower().lstrip("@"))
+            raw_token = re.sub(r"[\r\n\s]+", "", str(cfg.get("oauth_token") or "").strip())
 
             self.channel = channel
             self.bot_username = bot_user
@@ -6845,6 +7461,7 @@ class TwitchChatbotWorker:
                 self.connected = False
                 self.last_error = "Kanalname, Bot-Benutzername oder OAuth-Token fehlt."
                 self.status_text = "Unvollständig konfiguriert"
+                self.stop_event.set()
                 return
 
             oauth_pass = raw_token if raw_token.lower().startswith("oauth:") else f"oauth:{raw_token}"
@@ -6875,45 +7492,78 @@ class TwitchChatbotWorker:
                                     if raw_line.startswith("PING"):
                                         await ws.send_str(raw_line.replace("PING", "PONG", 1))
                                         continue
-                                    if " 001 " in raw_line or f"JOIN #{channel}" in raw_line:
+                                    # Sauberes IRC-Command-Parsing (Tags + optionales :Prefix entfernen)
+                                    irc_rest = raw_line
+                                    if irc_rest.startswith("@"):
+                                        _, _, irc_rest = irc_rest.partition(" ")
+                                    irc_prefix = ""
+                                    if irc_rest.startswith(":"):
+                                        irc_prefix, _, irc_rest = irc_rest[1:].partition(" ")
+                                    irc_cmd = irc_rest.split(" ", 1)[0].upper() if irc_rest else ""
+
+                                    if irc_cmd == "RECONNECT":
+                                        self._log("Twitch RECONNECT empfangen – verbinde neu...")
+                                        break
+                                    elif irc_cmd == "PRIVMSG":
+                                        try:
+                                            await self._handle_privmsg(raw_line)
+                                        except Exception as pm_err:
+                                            self._log(f"PRIVMSG-Fehler: {str(pm_err)[:80]}")
+                                    elif irc_cmd == "USERNOTICE":
+                                        try:
+                                            await self._handle_usernotice(raw_line)
+                                        except Exception as un_err:
+                                            self._log(f"USERNOTICE-Fehler: {str(un_err)[:80]}")
+                                    elif irc_cmd == "001":
                                         if not self.connected:
                                             self.connected = True
                                             backoff = 5
                                             self.last_error = ""
                                             self.status_text = f"Verbunden mit #{channel}"
-                                            self._log(f"✅ Verbunden mit #{channel} als {bot_user}")
-                                    elif "NOTICE" in raw_line:
+                                            self._log(f"Verbunden mit #{channel} als {bot_user}")
+                                    elif irc_cmd == "JOIN":
+                                        jm = re.match(r"^([^!\s]+)!", irc_prefix)
+                                        j_nick = jm.group(1).lower() if jm else ""
+                                        j_chan = irc_rest.split(" ", 1)[1].strip().lstrip(":#").lower() if " " in irc_rest else ""
+                                        if j_chan == channel:
+                                            if j_nick == bot_user and not self.connected:
+                                                self.connected = True
+                                                backoff = 5
+                                                self.last_error = ""
+                                                self.status_text = f"Verbunden mit #{channel}"
+                                                self._log(f"Verbunden mit #{channel} als {bot_user}")
+                                            if j_nick and len(self.present_viewers) < 2000:
+                                                self.present_viewers.add(j_nick)
+                                    elif irc_cmd == "PART":
+                                        pm = re.match(r"^([^!\s]+)!", irc_prefix)
+                                        p_nick = pm.group(1).lower() if pm else ""
+                                        p_chan = irc_rest.split(" ", 1)[1].strip().lstrip(":#").lower() if " " in irc_rest else ""
+                                        if p_chan == channel and p_nick:
+                                            self.present_viewers.discard(p_nick)
+                                    elif irc_cmd == "353" and f"#{channel} :" in raw_line:
+                                        names_part = raw_line.split(f"#{channel} :", 1)[1]
+                                        for nm in names_part.split():
+                                            clean_nm = nm.strip().lower()
+                                            if clean_nm and len(self.present_viewers) < 2000:
+                                                self.present_viewers.add(clean_nm)
+                                    elif irc_cmd == "NOTICE":
+                                        notice_msg = irc_rest.split(" :", 1)[-1] if " :" in irc_rest else irc_rest
                                         if (
-                                            "Login authentication failed" in raw_line
-                                            or "Improperly formatted auth" in raw_line
+                                            "tmi.twitch.tv" in irc_prefix.lower()
+                                            and (
+                                                "Login authentication failed" in notice_msg
+                                                or "Improperly formatted auth" in notice_msg
+                                            )
                                         ):
                                             self.connected = False
                                             self.last_error = "Twitch Login fehlgeschlagen – bitte neu mit Twitch verbinden!"
                                             self.status_text = "Auth fehlgeschlagen"
-                                            self._log("❌ Login fehlgeschlagen (Token prüfen)")
+                                            self._log("Login fehlgeschlagen (Token prüfen)")
                                             auth_failed = True
+                                            self.stop_event.set()
                                             break
                                         else:
-                                            notice_msg = raw_line.split(" :", 1)[-1] if " :" in raw_line else raw_line
-                                            self._log(f"ℹ️ Twitch: {notice_msg[:120]}")
-                                    elif " PRIVMSG " in raw_line:
-                                        await self._handle_privmsg(raw_line)
-                                    elif " USERNOTICE " in raw_line:
-                                        await self._handle_usernotice(raw_line)
-                                    elif " JOIN #" in raw_line:
-                                        jm = re.match(r"^:([^!\s]+)![^\s]+\s+JOIN\s+#([^\s]+)", raw_line)
-                                        if jm and jm.group(2).lower() == channel:
-                                            self.present_viewers.add(jm.group(1).lower())
-                                    elif " PART #" in raw_line:
-                                        pm = re.match(r"^:([^!\s]+)![^\s]+\s+PART\s+#([^\s]+)", raw_line)
-                                        if pm and pm.group(2).lower() == channel:
-                                            self.present_viewers.discard(pm.group(1).lower())
-                                    elif " 353 " in raw_line and f"#{channel} :" in raw_line:
-                                        names_part = raw_line.split(f"#{channel} :", 1)[1]
-                                        for nm in names_part.split():
-                                            clean_nm = nm.strip().lower()
-                                            if clean_nm:
-                                                self.present_viewers.add(clean_nm)
+                                            self._log(f"Twitch: {notice_msg[:120]}")
                                 if auth_failed:
                                     return
                             elif ws_msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
@@ -6922,10 +7572,11 @@ class TwitchChatbotWorker:
                 return
             except Exception as e:
                 self.last_error = f"Verbindungsfehler: {str(e)[:120]}"
-                self._log(f"⚠️ Verbindung unterbrochen: {str(e)[:80]}")
+                self._log(f"Verbindung unterbrochen: {str(e)[:80]}")
             finally:
                 self.connected = False
                 self.ws = None
+                self.present_viewers.clear()
 
             if self.stop_event.is_set():
                 return
@@ -7006,7 +7657,8 @@ class TwitchChatbotWorker:
         self.messages_seen += 1
         display_name = tags.get("display-name") or username
         user_level = _twitch_user_level(tags, username, self.channel)
-        self.present_viewers.add(username)
+        if len(self.present_viewers) < 2000:
+            self.present_viewers.add(username)
         self.recent_chatters[username] = {"name": display_name, "last_seen": now}
 
         cfg = get_guild_twitch_chatbot_config(self.guild_id)
@@ -7038,10 +7690,10 @@ class TwitchChatbotWorker:
                 ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", {})
                 min_bits = max(1, parse_int(ca_cfg.get("cheer_min_bits", 1)) or 1)
                 if ca_cfg.get("cheer_enabled", True) and cheer_bits >= min_bits:
-                    c_tpl = ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!"
+                    c_tpl = ca_cfg.get("cheer_msg") or "Danke für {bits} Bits, @{user}!"
                     await self.send_chat(c_tpl.replace("{user}", display_name).replace("{bits}", str(cheer_bits)).replace("{channel}", self.channel))
             await push_obs_alert(self.guild_id, "cheer", {"name": display_name, "bits": str(cheer_bits)})
-            self._log(f"💎 Bits-Alert ({cheer_bits} Bits) für {display_name}")
+            self._log(f"Bits-Alert ({cheer_bits} Bits) für {display_name}")
 
         # 1) Verbotene Wörter (Broadcaster & Mods ausgenommen)
         sf = cfg.get("spam_filter", {})
@@ -7058,31 +7710,35 @@ class TwitchChatbotWorker:
                     return
 
         # 2) Spamfilter (Links, Caps, Symbole, Überlänge)
+        badges_str = str(tags.get("badges", "") or "").lower()
+        is_vip = "vip/" in badges_str
+        is_sub = tags.get("subscriber") == "1" or "subscriber/" in badges_str or "founder/" in badges_str
         is_exempt = (
             user_level >= 3
             or (user_level == 2 and sf.get("exempt_mods", True))
-            or (user_level == 1 and (sf.get("exempt_vips", True) or sf.get("exempt_subs", False)))
+            or (is_vip and sf.get("exempt_vips", True))
+            or (is_sub and sf.get("exempt_subs", False))
         )
         if not is_exempt:
             violation = None
             has_permit = self.link_permits.get(username, 0) > now
             if sf.get("block_links") and not has_permit and LINK_PATTERN.search(text):
                 violation = "Keine Links ohne !permit"
-            elif sf.get("block_caps"):
+            if not violation and sf.get("block_caps"):
                 letters = [c for c in text if c.isalpha()]
                 if len(letters) >= 12 and (sum(1 for c in letters if c.isupper()) / len(letters)) >= 0.75:
                     violation = "Bitte kein Caps-Spam"
-            elif sf.get("block_symbols"):
+            if not violation and sf.get("block_symbols"):
                 non_alnum = [c for c in text if not c.isalnum() and not c.isspace()]
                 if len(non_alnum) >= 12 and (len(non_alnum) / max(1, len(text))) >= 0.65:
                     violation = "Zu viele Sonderzeichen"
-            elif (parse_int(sf.get("max_message_length", 0)) or 0) >= 20:
+            if not violation and (parse_int(sf.get("max_message_length", 0)) or 0) >= 20:
                 max_len = parse_int(sf.get("max_message_length", 0)) or 0
                 if len(text) > max_len:
                     violation = f"Nachricht zu lang (max. {max_len} Zeichen)"
 
             if violation:
-                warn_tpl = sf.get("warning_message") or "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
+                warn_tpl = sf.get("warning_message") or "@{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
                 await self._enforce_chat_rule(
                     username, display_name, user_level, tags, violation, warn_tpl, sf
                 )
@@ -7091,7 +7747,7 @@ class TwitchChatbotWorker:
         if not text.startswith(prefix):
             return
 
-        self._log(f"💬 {display_name}: {text[:100]}")
+        self._log(f"{display_name}: {text[:100]}")
 
         body = text[len(prefix):].strip()
         if not body:
@@ -7105,9 +7761,11 @@ class TwitchChatbotWorker:
         # 3) !permit <user> (Mods/Broadcaster erteilen 60s Link-Erlaubnis)
         if cmd == "permit" and user_level >= 2 and args:
             target = args[0].lstrip("@").lower()
+            if not target:
+                return
             self.link_permits[target] = now + 60
             self.commands_handled += 1
-            await self.send_chat(f"✅ @{target} darf für die nächsten 60 Sekunden einen Link posten!")
+            await self.send_chat(f"@{target} darf für die nächsten 60 Sekunden einen Link posten!")
             return
 
         # 4) Zähler (!tode, !tode +, !tode -, !tode set 5, !tode reset)
@@ -7119,26 +7777,50 @@ class TwitchChatbotWorker:
             if cname and cname == cmd:
                 val = parse_int(ctr.get("value", 0)) or 0
                 changed = False
+                op_kind = None
+                op_delta = 1
                 if args and user_level >= 2:
                     sub = args[0].lower()
                     if sub in ("+", "+1", "add", "inc"):
                         delta = parse_int(args[1]) if len(args) > 1 else 1
-                        val += delta if delta is not None else 1
+                        op_kind, op_delta = "add", (delta if delta is not None else 1)
+                        val = max(0, val + op_delta)
                         changed = True
                     elif sub in ("-", "-1", "sub", "dec"):
                         delta = parse_int(args[1]) if len(args) > 1 else 1
-                        val = max(0, val - (delta if delta is not None else 1))
+                        op_kind, op_delta = "sub", (delta if delta is not None else 1)
+                        val = max(0, val - op_delta)
                         changed = True
                     elif sub == "set" and len(args) > 1 and parse_int(args[1]) is not None:
-                        val = max(0, parse_int(args[1]))
+                        op_kind, op_delta = "set", max(0, min(1000000000, parse_int(args[1])))
+                        val = op_delta
                         changed = True
                     elif sub == "reset":
+                        op_kind, op_delta = "reset", 0
                         val = 0
                         changed = True
-                if changed:
-                    counters[c_idx]["value"] = val
-                    cfg["counters"] = counters
-                    await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                if changed and op_kind:
+                    def _mut_counter(tc_c):
+                        cs = tc_c.get("counters")
+                        if not isinstance(cs, list):
+                            return None
+                        for it in cs:
+                            if isinstance(it, dict) and str(it.get("name") or "").strip().lower().lstrip("!") == cname:
+                                cur_v = parse_int(it.get("value", 0)) or 0
+                                if op_kind == "add":
+                                    cur_v = max(0, min(1000000000, cur_v + op_delta))
+                                elif op_kind == "sub":
+                                    cur_v = max(0, cur_v - op_delta)
+                                elif op_kind == "set":
+                                    cur_v = op_delta
+                                elif op_kind == "reset":
+                                    cur_v = 0
+                                it["value"] = cur_v
+                                return cur_v
+                        return None
+                    saved_val = await self._mutate_twitch_chatbot_atomic(_mut_counter)
+                    if saved_val is not None:
+                        val = saved_val
                 else:
                     cd_key = f"ctr:{cname}"
                     if now - self.command_cooldowns.get(cd_key, 0) < 5:
@@ -7169,37 +7851,46 @@ class TwitchChatbotWorker:
                 if len(quotes) >= MAX_TWITCH_CHATBOT_QUOTES:
                     await self.send_chat(f"@{display_name} Maximale Anzahl Zitate ({MAX_TWITCH_CHATBOT_QUOTES}) erreicht.")
                     return
-                next_id = max((parse_int(q.get("id", 0)) or 0 for q in quotes if isinstance(q, dict)), default=0) + 1
-                quotes.append(
-                    {
-                        "id": next_id,
-                        "text": q_text,
-                        "author": self.channel,
-                        "added_by": display_name,
-                        "at": int(now),
-                    }
-                )
-                cfg["quotes"] = quotes
-                await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                def _mut_add_quote(tc_c):
+                    qs = tc_c.get("quotes")
+                    if not isinstance(qs, list):
+                        qs = []
+                        tc_c["quotes"] = qs
+                    if len(qs) >= MAX_TWITCH_CHATBOT_QUOTES:
+                        return None
+                    nid = max((parse_int(q.get("id", 0)) or 0 for q in qs if isinstance(q, dict)), default=0) + 1
+                    qs.append({"id": nid, "text": q_text, "author": self.channel, "added_by": display_name, "at": int(now)})
+                    return nid
+                next_id = await self._mutate_twitch_chatbot_atomic(_mut_add_quote)
+                if next_id is None:
+                    await self.send_chat(f"@{display_name} Maximale Anzahl Zitate ({MAX_TWITCH_CHATBOT_QUOTES}) erreicht.")
+                    return
                 self.commands_handled += 1
-                await self.send_chat(f"💬 Zitat #{next_id} gespeichert: „{q_text}“")
+                await self.send_chat(f"Zitat #{next_id} gespeichert: „{q_text}“")
                 return
 
             if args and args[0].lower() in ("del", "delete", "remove") and user_level >= 2:
                 del_id = parse_int(args[1]) if len(args) > 1 else None
                 if del_id is not None:
-                    new_quotes = [q for q in quotes if isinstance(q, dict) and (parse_int(q.get("id")) != del_id)]
-                    if len(new_quotes) != len(quotes):
-                        cfg["quotes"] = new_quotes
-                        await save_guild_section(self.guild_id, "twitch_chatbot", cfg)
+                    def _mut_del_quote(tc_c):
+                        qs = tc_c.get("quotes")
+                        if not isinstance(qs, list):
+                            return None
+                        new_qs = [q for q in qs if isinstance(q, dict) and (parse_int(q.get("id")) != del_id)]
+                        if len(new_qs) == len(qs):
+                            return None
+                        tc_c["quotes"] = new_qs
+                        return del_id
+                    removed_id = await self._mutate_twitch_chatbot_atomic(_mut_del_quote)
+                    if removed_id is not None:
                         self.commands_handled += 1
-                        await self.send_chat(f"🗑️ Zitat #{del_id} wurde gelöscht.")
+                        await self.send_chat(f"Zitat #{removed_id} wurde gelöscht.")
                         return
                 await self.send_chat(f"@{display_name} Zitat nicht gefunden.")
                 return
 
             if not quotes:
-                await self.send_chat(f"💬 Noch keine Zitate vorhanden! Mods können mit {prefix}{cmd} add <Text> eins hinzufügen.")
+                await self.send_chat(f"Noch keine Zitate vorhanden! Mods können mit {prefix}{cmd} add <Text> eins hinzufügen.")
                 return
             picked = None
             if args and parse_int(args[0]) is not None:
@@ -7208,7 +7899,7 @@ class TwitchChatbotWorker:
             if not picked:
                 picked = random.choice(quotes)
             self.commands_handled += 1
-            q_tpl = (cfg.get("module_configs") or {}).get("quotes_enabled", {}).get("response") or "💬 Zitat #{id}: „{text}“ — {author}"
+            q_tpl = (cfg.get("module_configs") or {}).get("quotes_enabled", {}).get("response") or "Zitat #{id}: „{text}“ — {author}"
             await self.send_chat(
                 q_tpl.replace("{id}", str(picked.get("id", "?")))
                 .replace("{text}", str(picked.get("text", "")))
@@ -7228,10 +7919,10 @@ class TwitchChatbotWorker:
             up = await self._fetch_uptime_text()
             self.commands_handled += 1
             if "offline" in up.lower():
-                tpl = u_cfg.get("offline_text") or "⚫ {channel} ist aktuell offline."
+                tpl = u_cfg.get("offline_text") or "{channel} ist aktuell offline."
                 await self.send_chat(tpl.replace("{channel}", self.channel).replace("{user}", display_name))
             else:
-                tpl = u_cfg.get("online_text") or "⏱️ {channel} ist seit {uptime} live!"
+                tpl = u_cfg.get("online_text") or "{channel} ist seit {uptime} live!"
                 await self.send_chat(tpl.replace("{channel}", self.channel).replace("{uptime}", up).replace("{user}", display_name))
             return
 
@@ -7240,7 +7931,7 @@ class TwitchChatbotWorker:
             req_so = _required_level_num(so_cfg.get("userlevel", "mod"))
             if user_level >= req_so:
                 target = args[0].lstrip("@")
-                tpl = so_cfg.get("response") or "📢 Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜"
+                tpl = so_cfg.get("response") or "Shoutout an @{target}! Lasst unbedingt ein Follow da: https://twitch.tv/{target} 💜"
                 self.commands_handled += 1
                 await self.send_chat(tpl.replace("{target}", target).replace("{touser}", target).replace("{user}", display_name).replace("{channel}", self.channel))
                 return
@@ -7266,7 +7957,7 @@ class TwitchChatbotWorker:
             self.command_cooldowns["mod:dice"] = now
             max_sides = max(2, min(1000, parse_int(d_cfg.get("max_sides", 6)) or 6))
             roll = random.randint(1, max_sides)
-            tpl = d_cfg.get("response") or "🎲 @{user} würfelt eine **{roll}** (1–{max})!"
+            tpl = d_cfg.get("response") or "@{user} würfelt eine **{roll}** (1–{max})!"
             self.commands_handled += 1
             await self.send_chat(tpl.replace("{user}", display_name).replace("{roll}", str(roll)).replace("{max}", str(max_sides)))
             return
@@ -7289,7 +7980,7 @@ class TwitchChatbotWorker:
                 return
             self.command_cooldowns["mod:coin"] = now
             res = random.choice([c_cfg.get("heads") or "Kopf", c_cfg.get("tails") or "Zahl"])
-            tpl = c_cfg.get("response") or "🪙 @{user} wirft eine Münze: **{result}**!"
+            tpl = c_cfg.get("response") or "@{user} wirft eine Münze: **{result}**!"
             self.commands_handled += 1
             await self.send_chat(tpl.replace("{user}", display_name).replace("{result}", str(res)))
             return
@@ -7325,7 +8016,7 @@ class TwitchChatbotWorker:
             self.command_cooldowns["mod:slots"] = now
             icons = ["🍒", "🍋", "🔔", "💎", "7️⃣", "💜"]
             s1, s2, s3 = random.choice(icons), random.choice(icons), random.choice(icons)
-            outcome = (sl_cfg.get("win_text") or "🎉 JACKPOT!!") if (s1 == s2 == s3) else (sl_cfg.get("lose_text") or "Viel Glück beim nächsten Mal!")
+            outcome = (sl_cfg.get("win_text") or "JACKPOT!") if (s1 == s2 == s3) else (sl_cfg.get("lose_text") or "Viel Glück beim nächsten Mal!")
             tpl = sl_cfg.get("response") or "🎰 @{user} dreht: [ {s1} | {s2} | {s3} ] {outcome}"
             self.commands_handled += 1
             await self.send_chat(
@@ -7355,15 +8046,15 @@ class TwitchChatbotWorker:
             fa_val, fa_err = await self._fetch_followage_text(fa_target)
             self.commands_handled += 1
             if fa_val == "broadcaster":
-                await self.send_chat(f"👑 @{fa_target} ist der Besitzer von {self.channel}!")
+                await self.send_chat(f"@{fa_target} ist der Besitzer von {self.channel}!")
             elif fa_val == "not_following":
-                nf_tpl = fa_cfg.get("not_following_text") or "📅 @{touser} folgt {channel} aktuell noch nicht."
+                nf_tpl = fa_cfg.get("not_following_text") or "@{touser} folgt {channel} aktuell noch nicht."
                 await self.send_chat(nf_tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel))
             elif fa_val:
-                tpl = (fa_cfg.get("response") or "📅 @{touser} folgt {channel} bereits seit {followage}! 💜").replace("**{followage}**", "{followage}")
+                tpl = (fa_cfg.get("response") or "@{touser} folgt {channel} bereits seit {followage}! 💜").replace("**{followage}**", "{followage}")
                 await self.send_chat(tpl.replace("{touser}", fa_target).replace("{user}", display_name).replace("{channel}", self.channel).replace("{followage}", str(fa_val)))
             else:
-                await self.send_chat(f"⚠️ Followage für @{fa_target}: {fa_err or 'nicht verfügbar'}")
+                await self.send_chat(f"Followage für @{fa_target}: {fa_err or 'nicht verfügbar'}")
             return
 
         if cmd in ("watchtime", "zuschauzeit", "wt", "topwatchtime") and modules.get("watchtime", True):
@@ -7375,19 +8066,19 @@ class TwitchChatbotWorker:
             # Mods/Broadcaster: !watchtime set @user <minuten> oder !watchtime add @user <minuten>
             if cmd != "topwatchtime" and len(args) >= 3 and args[0].lower() in ("set", "add") and user_level >= 2:
                 op = args[0].lower()
-                t_name = args[1].lstrip("@")
+                t_name = args[1].lstrip("@").strip()
                 t_key = t_name.lower()
                 amt = parse_int(args[2])
-                if amt is not None and amt >= 0:
+                if t_key and amt is not None and 0 <= amt <= 10000000:
                     entry = wt_map.setdefault(t_key, {"minutes": 0, "name": t_name})
                     if op == "set":
                         entry["minutes"] = amt
                     else:
-                        entry["minutes"] = int(entry.get("minutes", 0) or 0) + amt
+                        entry["minutes"] = min(10000000, int(entry.get("minutes", 0) or 0) + amt)
                     entry["se_synced"] = True
-                    save_server_data()
+                    schedule_server_data_save()
                     self.commands_handled += 1
-                    await self.send_chat(f"✅ Watchtime von @{t_name} aktualisiert: {format_duration_dhm(entry['minutes'])}")
+                    await self.send_chat(f"Watchtime von @{t_name} aktualisiert: {format_duration_dhm(entry['minutes'])}")
                     return
 
             # Top 5 Rangliste: !watchtime top oder !topwatchtime
@@ -7399,13 +8090,13 @@ class TwitchChatbotWorker:
                 top_rows = sorted(wt_map.items(), key=lambda kv: int(kv[1].get("minutes", 0) or 0), reverse=True)[:5]
                 self.commands_handled += 1
                 if not top_rows:
-                    await self.send_chat("⏱️ Es wurde noch keine Zuschauzeit erfasst!")
+                    await self.send_chat("Es wurde noch keine Zuschauzeit erfasst!")
                 else:
                     lb_str = " • ".join(
                         f"#{i} {info.get('name') or u} ({format_duration_dhm(info.get('minutes', 0))})"
                         for i, (u, info) in enumerate(top_rows, start=1)
                     )
-                    await self.send_chat(f"🏆 Top Zuschauzeit bei {self.channel}: {lb_str}")
+                    await self.send_chat(f"Top Zuschauzeit bei {self.channel}: {lb_str}")
                 return
 
             if user_level < 2 and (now - self.command_cooldowns.get(f"mod:wt:{username}", 0)) < wt_cd:
@@ -7415,7 +8106,7 @@ class TwitchChatbotWorker:
             wt_entry = await self._sync_streamelements_watchtime_user(wt_target.lower(), wt_target, wt_map)
             mins = int(wt_entry.get("minutes", 0) or 0)
             formatted_wt = format_duration_dhm(mins)
-            tpl = (wt_cfg.get("response") or "⏱️ @{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜").replace("**{watchtime}**", "{watchtime}")
+            tpl = (wt_cfg.get("response") or "@{touser} schaut {channel} insgesamt schon {watchtime} zu! 💜").replace("**{watchtime}**", "{watchtime}")
             self.commands_handled += 1
             await self.send_chat(
                 tpl.replace("{touser}", wt_target)
@@ -7451,7 +8142,7 @@ class TwitchChatbotWorker:
             for mod_key, cmd_lbl in builtin_cmds:
                 if modules.get(mod_key):
                     names.append(f"{prefix}{cmd_lbl}")
-            tpl = cl_cfg.get("response") or "📋 Aktive Befehle: {list}"
+            tpl = cl_cfg.get("response") or "Aktive Befehle: {list}"
             self.commands_handled += 1
             await self.send_chat(tpl.replace("{list}", ", ".join(names[:30]) or "Keine"))
             return
@@ -7505,9 +8196,11 @@ class TwitchChatbotWorker:
                     return
             self.command_cooldowns[cd_key] = now
             self.command_cooldowns[ucd_key] = now
+            self._prune_worker_caches(now)
 
             new_count = (parse_int(c_item.get("count", 0)) or 0) + 1
             commands_list[c_idx]["count"] = new_count
+            asyncio.create_task(self._increment_command_count_atomic(trig))
 
             raw_resp = str(c_item.get("response") or "").replace("{count}", str(new_count)).replace("$(count)", str(new_count))
             resp_text = await self._render_twitch_template(raw_resp, display_name, touser, args_text)
@@ -7520,15 +8213,17 @@ async def sync_twitch_chatbot_for_guild(guild_id):
     gid = parse_int(guild_id)
     if not gid:
         return
-    old = twitch_chatbots.pop(gid, None)
-    if old:
-        await old.stop()
+    lock = _twitch_chatbot_locks.setdefault(gid, asyncio.Lock())
+    async with lock:
+        old = twitch_chatbots.pop(gid, None)
+        if old:
+            await old.stop()
 
-    cfg = get_guild_twitch_chatbot_config(gid)
-    if cfg.get("enabled") and cfg.get("channel") and cfg.get("bot_username") and cfg.get("oauth_token"):
-        worker = TwitchChatbotWorker(gid)
-        twitch_chatbots[gid] = worker
-        worker.start()
+        cfg = get_guild_twitch_chatbot_config(gid)
+        if cfg.get("enabled") and cfg.get("channel") and cfg.get("bot_username") and cfg.get("oauth_token"):
+            worker = TwitchChatbotWorker(gid)
+            twitch_chatbots[gid] = worker
+            worker.start()
 
 
 async def start_all_configured_twitch_chatbots():
@@ -7549,35 +8244,51 @@ async def start_all_configured_twitch_chatbots():
 
 # --- SOCIAL ALERTS ENGINE (YOUTUBE, BLUESKY, REDDIT, RSS, KICK, PODCAST, SPIEL-UPDATES, TIKTOK/X/INSTA RSS) ---
 def load_social_state():
-    global social_alerts_state
+    global social_alerts_state, _social_state_loaded_ok
     if not os.path.exists(SOCIAL_STATE_FILE):
         social_alerts_state = {}
+        _social_state_loaded_ok = True
         return social_alerts_state
     try:
         with open(SOCIAL_STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-        social_alerts_state = data if isinstance(data, dict) else {}
+        if isinstance(data, dict):
+            social_alerts_state = data
+            _social_state_loaded_ok = True
+        else:
+            print(f"{SOCIAL_STATE_FILE} enthält kein JSON-Objekt – Überschreiben blockiert.")
+            _social_state_loaded_ok = False
     except Exception as e:
-        print(f"⚠️ Konnte {SOCIAL_STATE_FILE} nicht lesen: {e}")
-        social_alerts_state = {}
+        print(f"Konnte {SOCIAL_STATE_FILE} nicht lesen (Überschreiben zur Sicherheit blockiert): {e}")
+        _social_state_loaded_ok = False
     return social_alerts_state
 
 
 def save_social_state():
-    tmp_file = f"{SOCIAL_STATE_FILE}.tmp"
-    try:
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(social_alerts_state, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_file, SOCIAL_STATE_FILE)
-        return True
-    except Exception as e:
-        print(f"⚠️ Konnte {SOCIAL_STATE_FILE} nicht speichern: {e}")
-        try:
-            if os.path.exists(tmp_file):
-                os.remove(tmp_file)
-        except OSError:
-            pass
+    if not _social_state_loaded_ok and os.path.exists(SOCIAL_STATE_FILE):
+        print(f"Speichern abgebrochen: {SOCIAL_STATE_FILE} konnte zuvor nicht sauber geladen werden.")
         return False
+    tmp_file = f"{SOCIAL_STATE_FILE}.{os.getpid()}.tmp"
+    with _social_state_save_lock:
+        try:
+            payload = copy.deepcopy(social_alerts_state)
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except Exception:
+                    pass
+            os.replace(tmp_file, SOCIAL_STATE_FILE)
+            return True
+        except Exception as e:
+            print(f"Konnte {SOCIAL_STATE_FILE} nicht speichern: {e}")
+            try:
+                if os.path.exists(tmp_file):
+                    os.remove(tmp_file)
+            except OSError:
+                pass
+            return False
 
 
 def strip_html_text(raw_text, max_len=280):
@@ -7596,7 +8307,12 @@ def _xml_local(tag):
 
 
 def parse_rss_or_atom_latest(xml_text):
-    """Parst RSS 2.0 und Atom XML Feeds (YouTube, Reddit, Podcast, RSS, Patch-Notes, RSS-Bridges)."""
+    """Parst RSS 2.0 und Atom XML Feeds (blockiert DOCTYPE/ENTITY gegen XML-DoS)."""
+    if not xml_text:
+        return None
+    low_head = str(xml_text)[:20000].lower()
+    if "<!doctype" in low_head or "<!entity" in low_head:
+        return None
     try:
         root = ET.fromstring(xml_text)
     except Exception:
@@ -7755,8 +8471,10 @@ async def resolve_youtube_channel_id(session, raw_target):
     if feed_match:
         return feed_match.group(1)
 
-    # @Handle oder Kanal-URL auflösen
+    # @Handle oder Kanal-URL auflösen (nur echte YouTube-URLs zulassen!)
     if re.match(r"^https?://", target, re.IGNORECASE):
+        if not _is_youtube_url(target):
+            return None
         url = target
     else:
         handle = target if target.startswith("@") else f"@{target}"
@@ -7767,10 +8485,9 @@ async def resolve_youtube_channel_id(session, raw_target):
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
             "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
         }
-        async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-            if resp.status != 200:
-                return None
-            page_html = await resp.text()
+        page_html, status = await safe_http_get_text(session, url, headers=headers, timeout_sec=10)
+        if status != 200 or not page_html:
+            return None
         for pattern in (
             r'"externalId"\s*:\s*"(UC[\w-]{22})"',
             r'"channelId"\s*:\s*"(UC[\w-]{22})"',
@@ -7781,7 +8498,7 @@ async def resolve_youtube_channel_id(session, raw_target):
             if m:
                 return m.group(1)
     except Exception as e:
-        print(f"⚠️ YouTube-Kanal-Auflösung für '{target}' fehlgeschlagen: {e}")
+        print(f"YouTube-Kanal-Auflösung für '{target}' fehlgeschlagen: {e}")
     return None
 
 
@@ -7799,7 +8516,7 @@ async def fetch_epic_free_games(session):
                 return []
             payload = await resp.json()
     except Exception as e:
-        print(f"⚠️ Epic Free-Games Abruf fehlgeschlagen: {e}")
+        print(f"Epic Free-Games Abruf fehlgeschlagen: {e}")
         return []
 
     elements = (((payload.get("data") or {}).get("Catalog") or {}).get("searchStore") or {}).get("elements") or []
@@ -7818,7 +8535,11 @@ async def fetch_epic_free_games(session):
         active_end = ""
         has_active_free_promo = False
         for group in promos:
+            if not isinstance(group, dict):
+                continue
             for offer in (group.get("promotionalOffers") or []):
+                if not isinstance(offer, dict):
+                    continue
                 pct = ((offer.get("discountSetting") or {}).get("discountPercentage"))
                 start_s = offer.get("startDate")
                 end_s = offer.get("endDate")
@@ -7831,7 +8552,7 @@ async def fetch_epic_free_games(session):
                             if en_dt:
                                 active_end = f"<t:{int(en_dt.timestamp())}:R>"
                     except Exception:
-                        has_active_free_promo = True
+                        has_active_free_promo = False
 
         if not has_active_free_promo and not (discount_price == 0 and orig_price and orig_price > 0):
             continue
@@ -7886,7 +8607,7 @@ async def fetch_gamerpower_free_games(session, platform_param=""):
                 return []
             payload = await resp.json()
     except Exception as e:
-        print(f"⚠️ GamerPower Free-Games Abruf fehlgeschlagen: {e}")
+        print(f"GamerPower Free-Games Abruf fehlgeschlagen: {e}")
         return []
 
     if not isinstance(payload, list):
@@ -7999,7 +8720,9 @@ async def translate_text_async(session, text: str, target_lang: str = "de") -> s
                 break
             cut = remaining.rfind("\n", 0, 1300)
             if cut < 400:
-                cut = remaining.rfind(". ", 0, 1300)
+                cut_dot = remaining.rfind(". ", 0, 1300)
+                if cut_dot >= 400:
+                    cut = cut_dot + 1
             if cut < 400:
                 cut = remaining.rfind(" ", 0, 1300)
             if cut < 200:
@@ -8043,39 +8766,43 @@ async def translate_text_async(session, text: str, target_lang: str = "de") -> s
         except Exception:
             translated = ""
 
-    result = translated or raw
+    if not translated:
+        return raw
     if len(_translation_cache) >= TRANSLATION_CACHE_MAX:
         _translation_cache.clear()
-    _translation_cache[cache_key] = result
-    return result
+    _translation_cache[cache_key] = translated
+    return translated
 
 
-def build_free_game_embed(game: dict, color_int: int = 0x23A55A, lang: str = "de") -> discord.Embed:
+def build_free_game_embed(game: dict, color_int: int = 0x4CC38A, lang: str = "de") -> discord.Embed:
     is_en = str(lang or "de").strip().lower() == "en"
     worth = str(game.get("worth") or "").strip()
     if is_en:
         price_line = f"~~{worth}~~ → **FREE (100% OFF)**" if worth else "**FREE (100% OFF)**"
-        title_prefix = "🎁 FREE: "
+        title_prefix = "FREE: "
         fallback_desc = "Claim it for free now!"
         author_prefix = "Free Game"
-        lbl_price = "💸 Price"
+        lbl_price = "Price"
         lbl_platform = "🕹️ Platform"
-        lbl_until = "⏳ Valid until"
-        lbl_claim = "🔗 Claim now"
+        lbl_until = "Valid until"
+        lbl_claim = "Claim now"
         lbl_claim_link = "Claim for free"
     else:
         price_line = f"~~{worth}~~ → **0,00 € (100 % KOSTENLOS)**" if worth else "**0,00 € (KOSTENLOS)**"
-        title_prefix = "🎁 GRATIS: "
+        title_prefix = "GRATIS: "
         fallback_desc = "Jetzt kostenlos sichern!"
         author_prefix = "Gratis-Spiel"
-        lbl_price = "💸 Preis"
+        lbl_price = "Preis"
         lbl_platform = "🕹️ Plattform"
-        lbl_until = "⏳ Gültig bis"
-        lbl_claim = "🔗 Direkt sichern"
+        lbl_until = "Gültig bis"
+        lbl_claim = "Direkt sichern"
         lbl_claim_link = "Jetzt kostenlos holen"
 
-    desc = str(game.get("summary") or "").strip()
-    url = str(game.get("url") or "").strip()
+    desc = str(game.get("summary") or "").strip()[:4000]
+    raw_url = str(game.get("url") or "").strip()
+    url = raw_url if raw_url.startswith(("https://", "http://")) else ""
+    raw_thumb = str(game.get("thumbnail") or "").strip()
+    thumb = raw_thumb if raw_thumb.startswith(("https://", "http://")) else ""
 
     embed = discord.Embed(
         title=f"{title_prefix}{game.get('title', 'Free Game' if is_en else 'Kostenloses Spiel')}"[:250],
@@ -8083,16 +8810,27 @@ def build_free_game_embed(game: dict, color_int: int = 0x23A55A, lang: str = "de
         description=desc or fallback_desc,
         color=color_int,
     )
-    embed.set_author(name=f"{author_prefix} • {game.get('platform', 'Store')}")
-    embed.add_field(name=lbl_price, value=price_line, inline=True)
+    embed.set_author(name=f"{author_prefix} • {game.get('platform', 'Store')}"[:256])
+    embed.add_field(name=lbl_price, value=price_line[:256], inline=True)
     embed.add_field(name=lbl_platform, value=str(game.get("platform") or "PC")[:100], inline=True)
     if game.get("end_date"):
         embed.add_field(name=lbl_until, value=str(game["end_date"])[:100], inline=True)
     if url:
-        embed.add_field(name=lbl_claim, value=f"[{lbl_claim_link}]({url})", inline=False)
-    if game.get("thumbnail"):
-        embed.set_image(url=game["thumbnail"])
+        claim_val = f"[{lbl_claim_link}]({url})"
+        if len(claim_val) <= 1024:
+            embed.add_field(name=lbl_claim, value=claim_val, inline=False)
+    if thumb:
+        embed.set_image(url=thumb)
     return embed
+
+
+def _strip_external_mentions(val: str) -> str:
+    """Neutralisiert @everyone, @here sowie Rollen-/Nutzer-Pings aus externen Feeds."""
+    s = str(val or "")
+    s = re.sub(r"@(everyone|here)\b", "@\u200b\\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"<@&(\d+)>", r"[role:\1]", s)
+    s = re.sub(r"<@!?(\d+)>", r"[user:\1]", s)
+    return s
 
 
 async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
@@ -8100,16 +8838,16 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
     headers = {"User-Agent": "MorgensDiscordBot/2.0 (+https://discord.com)"}
 
     if platform == "youtube":
-        feed_url = resolved_url
+        feed_url = resolved_url if _is_youtube_url(resolved_url) else ""
         if not feed_url:
             cid = await resolve_youtube_channel_id(session, target)
             if not cid:
                 return None
             feed_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}"
-        async with session.get(feed_url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-            if resp.status != 200:
-                return None
-            return parse_rss_or_atom_latest(await resp.text())
+        body_text, status = await safe_http_get_text(session, feed_url, headers=headers, timeout_sec=10)
+        if status != 200 or not body_text:
+            return None
+        return parse_rss_or_atom_latest(body_text)
 
     if platform == "bluesky":
         actor = str(target).strip().lstrip("@")
@@ -8148,14 +8886,18 @@ async def fetch_social_alert_latest(session, platform, target, resolved_url=""):
 
     if platform == "reddit":
         sub = re.sub(r"^https?://(www\.)?reddit\.com/r/", "", str(target).strip(), flags=re.IGNORECASE)
-        sub = sub.lstrip("/").lstrip("r/").split("/")[0].strip()
+        sub = re.sub(r"^/+", "", sub)
+        sub = re.sub(r"^r/", "", sub, flags=re.IGNORECASE).split("/")[0].strip()
         if not sub:
             return None
-        url = f"https://www.reddit.com/r/{quote(sub)}/new/.rss"
+        url = f"https://www.reddit.com/r/{quote(sub, safe='')}/new/.rss"
         async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
             if resp.status != 200:
                 return None
-            item = parse_rss_or_atom_latest(await resp.text())
+            raw_rss = await resp.content.read(2 * 1024 * 1024 + 1)
+            if len(raw_rss) > 2 * 1024 * 1024:
+                return None
+            item = parse_rss_or_atom_latest(raw_rss.decode("utf-8", errors="replace"))
             if item and not item.get("author"):
                 item["author"] = f"r/{sub}"
             return item
@@ -8277,7 +9019,7 @@ async def check_social_alerts():
                 try:
                     free_games = await fetch_free_games_list(session, sample_target)
                 except Exception as fg_err:
-                    print(f"⚠️ Gratis-Spiele-Abruf ({sample_target}) fehlgeschlagen: {fg_err}")
+                    print(f"Gratis-Spiele-Abruf ({sample_target}) fehlgeschlagen: {fg_err}")
                     continue
                 if not free_games:
                     continue
@@ -8310,18 +9052,21 @@ async def check_social_alerts():
                         discord_channel = await fetch_guild_text_channel(guild, ch_id_int)
                         if not discord_channel:
                             continue
-                        color_int = parse_color(item.get("color", "#23A55A"), default=0x23A55A)
+                        color_int = parse_color(item.get("color", "#4CC38A"), default=0x4CC38A)
                         alert_lang = str(item.get("language") or "de").strip().lower()
                         if alert_lang not in ("de", "en", "original"):
                             alert_lang = "de"
                         embed_lang = "en" if alert_lang == "en" else "de"
                         display_target = item.get("label") or ("Free Games (100% Off)" if embed_lang == "en" else "Gratis-Spiele (0 €)")
                         default_fg_tpl = (
-                            "🎁 **Free Game (100% Off):** **{title}** is free right now!"
+                            "**Free Game (100% Off):** **{title}** is free right now!"
                             if embed_lang == "en"
-                            else "🎁 **Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
+                            else "**Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
                         )
                         msg_template = item.get("message") or default_fg_tpl
+                        posted_ids = []
+                        if prev_state is None:
+                            posted_ids = [str(g["id"]) for g in free_games if g.get("id") and g not in to_post]
                         for g in to_post:
                             g_loc = dict(g)
                             if alert_lang in ("de", "en") and g_loc.get("summary"):
@@ -8329,27 +9074,33 @@ async def check_social_alerts():
                             content_text = (
                                 msg_template
                                 .replace("{target}", str(display_target))
-                                .replace("{title}", str(g_loc.get("title") or ""))
-                                .replace("{url}", str(g_loc.get("url") or ""))
-                                .replace("{author}", str(g_loc.get("platform") or display_target))
-                            )
+                                .replace("{title}", _strip_external_mentions(g_loc.get("title") or ""))
+                                .replace("{url}", _strip_external_mentions(g_loc.get("url") or ""))
+                                .replace("{author}", _strip_external_mentions(g_loc.get("platform") or display_target))
+                            )[:2000]
                             emb = build_free_game_embed(g_loc, color_int=color_int, lang=embed_lang)
                             await discord_channel.send(
                                 content=content_text,
                                 embed=emb,
                                 allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
                             )
+                            if g.get("id"):
+                                posted_ids.append(str(g["id"]))
                             await asyncio.sleep(0.6)
 
-                        # Deduplizierte seen_ids persistent sichern (max. 150)
-                        dedup_ids = list(dict.fromkeys(all_ids))[-150:]
-                        social_alerts_state[state_key] = {"seen_ids": dedup_ids}
-                        state_changed = True
-                        print(f"🎁 {len(to_post)} Gratis-Spiel(e) ({sample_target}) auf Server '{guild.name}' gepostet!")
+                        if posted_ids:
+                            dedup_ids = list(dict.fromkeys(seen_ids + posted_ids))[-150:]
+                            social_alerts_state[state_key] = {"seen_ids": dedup_ids}
+                            state_changed = True
+                        print(f"{len(to_post)} Gratis-Spiel(e) ({sample_target}) auf Server '{guild.name}' gepostet!")
                     except discord.Forbidden:
-                        print(f"❌ Fehlende Berechtigung für Gratis-Spiele-Kanal {ch_id_int} auf Server '{guild.name}'.")
+                        print(f"Fehlende Berechtigung für Gratis-Spiele-Kanal {ch_id_int} auf Server '{guild.name}'.")
                     except Exception as fg_send_err:
-                        print(f"⚠️ Fehler beim Senden von Gratis-Spielen auf '{guild.name}': {fg_send_err}")
+                        if 'posted_ids' in locals() and posted_ids:
+                            dedup_ids = list(dict.fromkeys(seen_ids + posted_ids))[-150:]
+                            social_alerts_state[state_key] = {"seen_ids": dedup_ids}
+                            state_changed = True
+                        print(f"Fehler beim Senden von Gratis-Spielen auf '{guild.name}': {fg_send_err}")
                 continue
 
             try:
@@ -8360,7 +9111,7 @@ async def check_social_alerts():
                     sample_item.get("resolved_url", ""),
                 )
             except Exception as e:
-                print(f"⚠️ Social-Alert-Abruf ({platform} / {sample_item.get('target')}) fehlgeschlagen: {e}")
+                print(f"Social-Alert-Abruf ({platform} / {sample_item.get('target')}) fehlgeschlagen: {e}")
                 continue
 
             if not latest:
@@ -8441,26 +9192,28 @@ async def check_social_alerts():
                     content_text = (
                         msg_template
                         .replace("{target}", str(display_target))
-                        .replace("{title}", post_title)
-                        .replace("{url}", str(latest.get("url") or ""))
-                        .replace("{author}", str(latest.get("author") or display_target))
-                    )
+                        .replace("{title}", _strip_external_mentions(post_title))
+                        .replace("{url}", _strip_external_mentions(latest.get("url") or ""))
+                        .replace("{author}", _strip_external_mentions(latest.get("author") or display_target))
+                    )[:2000]
 
+                    safe_latest_url = str(latest.get("url") or "").strip()
+                    safe_latest_thumb = str(latest.get("thumbnail") or "").strip()
                     embed = discord.Embed(
                         title=f"{meta['emoji']} {post_title}"[:250],
-                        url=latest.get("url") or None,
+                        url=safe_latest_url if safe_latest_url.startswith(("https://", "http://")) else None,
                         description=post_summary[:4000],
                         color=color_int,
                     )
                     if latest.get("author"):
-                        embed.set_author(name=f"{meta['label']} • {latest['author']}")
+                        embed.set_author(name=f"{meta['label']} • {latest['author']}"[:256])
                     else:
-                        embed.set_author(name=meta["label"])
-                    if latest.get("thumbnail"):
-                        embed.set_thumbnail(url=latest["thumbnail"])
+                        embed.set_author(name=meta["label"][:256])
+                    if safe_latest_thumb.startswith(("https://", "http://")):
+                        embed.set_thumbnail(url=safe_latest_thumb)
                     if was_translated:
                         embed.set_footer(
-                            text="🌐 Automatisch übersetzt (Deutsch)" if alert_lang == "de" else "🌐 Automatically translated (English)"
+                            text="Automatisch übersetzt (Deutsch)" if alert_lang == "de" else "Automatically translated (English)"
                         )
 
                     await discord_channel.send(
@@ -8474,11 +9227,11 @@ async def check_social_alerts():
                     else:
                         social_alerts_state[state_key] = {"last_seen_id": str(latest.get("id", ""))}
                     state_changed = True
-                    print(f"📢 Social-Alert ({meta['label']}: {display_target}) auf Server '{guild.name}' gesendet!")
+                    print(f"Social-Alert ({meta['label']}: {display_target}) auf Server '{guild.name}' gesendet!")
                 except discord.Forbidden:
-                    print(f"❌ Fehlende Berechtigung für Social-Alert-Kanal {ch_id_int} auf Server '{guild.name}'.")
+                    print(f"Fehlende Berechtigung für Social-Alert-Kanal {ch_id_int} auf Server '{guild.name}'.")
                 except Exception as send_err:
-                    print(f"⚠️ Fehler beim Senden des Social-Alerts auf '{guild.name}': {send_err}")
+                    print(f"Fehler beim Senden des Social-Alerts auf '{guild.name}': {send_err}")
 
     if state_changed:
         save_social_state()
@@ -8508,7 +9261,7 @@ async def refresh_guild_stat_channels(guild, force=False):
         return
 
     now = time.time()
-    if not force and (now - stat_channel_last_update.get(guild.id, 0)) < 300:
+    if not force and (now - stat_channel_last_update.get(guild.id, 0)) < 600:
         return
 
     bot_count = sum(1 for m in guild.members if m.bot) if guild.members else 0
@@ -8523,7 +9276,7 @@ async def refresh_guild_stat_channels(guild, force=False):
         (sc.get("boosts_channel_id"), sc.get("boosts_template") or "boosts-{count}", boost_count),
     ]
 
-    updated_any = False
+    attempted_any = False
     for ch_id_raw, tpl, val in targets:
         cid = parse_int(ch_id_raw)
         if not cid:
@@ -8533,27 +9286,27 @@ async def refresh_guild_stat_channels(guild, force=False):
             continue
         desired_name = _format_stat_channel_name(ch, tpl, val)
         if ch.name != desired_name:
+            attempted_any = True
             try:
                 await ch.edit(name=desired_name, reason="Statistikkanal aktualisiert")
-                updated_any = True
             except (discord.Forbidden, discord.HTTPException):
                 pass
 
-    if updated_any:
+    if attempted_any:
         stat_channel_last_update[guild.id] = now
 
 
 async def create_server_stats_setup(
     guild,
-    category_name="📊 SERVER STATS 📊",
+    category_name="SERVER STATS 📊",
     channel_type="text",
     include_members=True,
     include_bots=False,
     include_channels=False,
     include_boosts=False,
 ):
-    """Erstellt automatisch die Kategorie '📊 SERVER STATS 📊' samt gesperrten Zähler-Kanälen."""
-    category_name = str(category_name or "📊 SERVER STATS 📊").strip()[:95] or "📊 SERVER STATS 📊"
+    """Erstellt automatisch die Kategorie 'SERVER STATS 📊' samt gesperrten Zähler-Kanälen."""
+    category_name = str(category_name or "SERVER STATS 📊").strip()[:95] or "SERVER STATS 📊"
     use_voice = str(channel_type).lower() == "voice"
 
     category = discord.utils.get(guild.categories, name=category_name)
@@ -8583,13 +9336,13 @@ async def create_server_stats_setup(
     sc_cfg = {
         "enabled": True,
         "members_channel_id": existing.get("members_channel_id", ""),
-        "members_template": "👥 Mitglieder: {count}" if use_voice else "members-{count}",
+        "members_template": "Mitglieder: {count}" if use_voice else "members-{count}",
         "bots_channel_id": existing.get("bots_channel_id", ""),
-        "bots_template": "🤖 Bots: {count}" if use_voice else "bots-{count}",
+        "bots_template": "Bots: {count}" if use_voice else "bots-{count}",
         "channels_channel_id": existing.get("channels_channel_id", ""),
-        "channels_template": "💬 Kanäle: {count}" if use_voice else "channels-{count}",
+        "channels_template": "Kanäle: {count}" if use_voice else "channels-{count}",
         "boosts_channel_id": existing.get("boosts_channel_id", ""),
-        "boosts_template": "💎 Boosts: {count}" if use_voice else "boosts-{count}",
+        "boosts_template": "Boosts: {count}" if use_voice else "boosts-{count}",
     }
 
     async def _create_counter(tpl, count_val):
@@ -8639,7 +9392,7 @@ async def update_stat_channels_loop():
         try:
             await refresh_guild_stat_channels(guild, force=True)
         except Exception as e:
-            print(f"⚠️ Statistikkanal-Fehler auf '{guild.name}': {e}")
+            print(f"Statistikkanal-Fehler auf '{guild.name}': {e}")
 
 
 @update_stat_channels_loop.before_loop
@@ -8679,13 +9432,13 @@ async def check_scheduled_messages():
 
             if (now - last_sent) >= interval_hours * 3600:
                 ch = guild.get_channel(cid)
-                if ch:
+                if isinstance(ch, discord.TextChannel):
                     try:
-                        await ch.send(msg_text.replace("{server}", guild.name))
+                        await ch.send(msg_text.replace("{server}", guild.name)[:2000])
                         last_sent_map[sid] = now
                         dirty = True
                     except Exception as e:
-                        print(f"⚠️ Geplante Nachricht auf '{guild.name}' fehlgeschlagen: {e}")
+                        print(f"Geplante Nachricht auf '{guild.name}' fehlgeschlagen: {e}")
 
     if dirty:
         save_server_data()
@@ -8702,8 +9455,9 @@ async def process_persistent_timers():
     now = int(time.time())
     dirty = False
 
-    # 1) Persistente Giveaways auswerten
+    # 1) Persistente Giveaways auswerten (synchron vor await trennen, damit neue Giveaways nicht verloren gehen!)
     giveaways = server_data_cache.setdefault("active_giveaways", [])
+    due_giveaways = []
     remaining_giveaways = []
     for gw in list(giveaways):
         if not isinstance(gw, dict):
@@ -8712,24 +9466,45 @@ async def process_persistent_timers():
         ends_at = parse_int(gw.get("ends_at")) or 0
         if ends_at > now:
             remaining_giveaways.append(gw)
-            continue
+        else:
+            due_giveaways.append(gw)
+            dirty = True
+    if due_giveaways or len(remaining_giveaways) != len(giveaways):
+        server_data_cache["active_giveaways"] = remaining_giveaways
 
-        dirty = True
+    for gw in due_giveaways:
         guild_id = parse_int(gw.get("guild_id"))
         channel_id = parse_int(gw.get("channel_id"))
         message_id = parse_int(gw.get("message_id"))
-        prize = str(gw.get("prize") or "Überraschung")
+        prize = str(gw.get("prize") or "Überraschung")[:200]
         winners_count = max(1, parse_int(gw.get("winners_count", 1)) or 1)
+        retries = int(gw.get("_retries", 0) or 0)
 
         guild = bot.get_guild(guild_id) if guild_id else None
-        if not guild or not channel_id or not message_id:
+        if not guild:
+            if channel_id and message_id and retries < 5:
+                gw_retry = dict(gw)
+                gw_retry["_retries"] = retries + 1
+                gw_retry["ends_at"] = now + 60
+                server_data_cache.setdefault("active_giveaways", []).append(gw_retry)
+                dirty = True
+            continue
+        if not channel_id or not message_id:
             continue
 
         channel = guild.get_channel(channel_id)
         if not channel:
             try:
                 channel = await bot.fetch_channel(channel_id)
+            except discord.NotFound:
+                continue
             except Exception:
+                if retries < 5:
+                    gw_retry = dict(gw)
+                    gw_retry["_retries"] = retries + 1
+                    gw_retry["ends_at"] = now + 60
+                    server_data_cache.setdefault("active_giveaways", []).append(gw_retry)
+                    dirty = True
                 continue
 
         try:
@@ -8747,21 +9522,25 @@ async def process_persistent_timers():
             winners = random.sample(users, min(len(users), winners_count))
             winner_mentions = ", ".join([w.mention for w in winners])
             await channel.send(
-                f"🎉 Herzlichen Glückwunsch {winner_mentions}! Ihr habt **{prize}** gewonnen! 🎁",
+                f"Herzlichen Glückwunsch {winner_mentions}! Ihr habt **{prize}** gewonnen! 🎁",
                 allowed_mentions=discord.AllowedMentions(users=True, everyone=False, roles=False),
             )
         except discord.NotFound:
-            print(f"⚠️ Giveaway-Nachricht {message_id} wurde vor Ablauf gelöscht.")
+            print(f"Giveaway-Nachricht {message_id} wurde vor Ablauf gelöscht.")
         except discord.Forbidden:
-            print(f"❌ Fehlende Berechtigung beim Auswerten des Giveaways in Kanal {channel_id}.")
+            print(f"Fehlende Berechtigung beim Auswerten des Giveaways in Kanal {channel_id}.")
         except Exception as ex:
-            print(f"❌ Fehler beim Beenden des Giveaways {message_id}: {ex}")
+            print(f"Fehler beim Beenden des Giveaways {message_id}: {ex}")
+            if retries < 5:
+                gw_retry = dict(gw)
+                gw_retry["_retries"] = retries + 1
+                gw_retry["ends_at"] = now + 60
+                server_data_cache.setdefault("active_giveaways", []).append(gw_retry)
+                dirty = True
 
-    if len(remaining_giveaways) != len(giveaways):
-        server_data_cache["active_giveaways"] = remaining_giveaways
-
-    # 2) Persistente persönliche Erinnerungen (/remind) auslösen
+    # 2) Persistente persönliche Erinnerungen (/remind) auslösen (synchron vor await trennen!)
     reminders = server_data_cache.setdefault("active_reminders", [])
+    due_reminders = []
     remaining_reminders = []
     for rem in list(reminders):
         if not isinstance(rem, dict):
@@ -8770,9 +9549,13 @@ async def process_persistent_timers():
         remind_at = parse_int(rem.get("remind_at")) or 0
         if remind_at > now:
             remaining_reminders.append(rem)
-            continue
+        else:
+            due_reminders.append(rem)
+            dirty = True
+    if due_reminders or len(remaining_reminders) != len(reminders):
+        server_data_cache["active_reminders"] = remaining_reminders
 
-        dirty = True
+    for rem in due_reminders:
         channel_id = parse_int(rem.get("channel_id"))
         user_id = parse_int(rem.get("user_id"))
         msg_text = str(rem.get("message") or "").strip()
@@ -8799,10 +9582,7 @@ async def process_persistent_timers():
                 allowed_mentions=discord.AllowedMentions(users=True, everyone=False, roles=False),
             )
         except Exception as rem_err:
-            print(f"⚠️ Konnte Erinnerung für User {user_id} nicht senden: {rem_err}")
-
-    if len(remaining_reminders) != len(reminders):
-        server_data_cache["active_reminders"] = remaining_reminders
+            print(f"Konnte Erinnerung für User {user_id} nicht senden: {rem_err}")
 
     if dirty:
         save_server_data()
@@ -8814,11 +9594,21 @@ async def before_persistent_timers():
 
 
 async def sync_guild_invites_cache(guild):
-    try:
-        invites = await guild.invites()
-        guild_invites_cache[guild.id] = {inv.code: (inv.uses or 0) for inv in invites}
-    except (discord.Forbidden, discord.HTTPException):
-        pass
+    lock = _invite_sync_locks.setdefault(guild.id, asyncio.Lock())
+    async with lock:
+        try:
+            invites = await guild.invites()
+            guild_invites_cache[guild.id] = {
+                inv.code: {
+                    "uses": (inv.uses or 0),
+                    "max_uses": (inv.max_uses or 0),
+                    "inviter_id": inv.inviter.id if inv.inviter else None,
+                    "inviter_name": inv.inviter.display_name if inv.inviter else None,
+                }
+                for inv in invites
+            }
+        except (discord.Forbidden, discord.HTTPException):
+            pass
 
 
 # --- DASHBOARD API SERVER & DIREKTE DASHBOARD-AUSLIEFERUNG ---
@@ -8899,7 +9689,21 @@ async def handle_pwa_static(request):
             headers={"Cache-Control": cache_ctrl},
         )
     except Exception as e:
-        return web.Response(status=500, text=str(e))
+        return safe_internal_error("pwa_static", e)
+
+
+def _get_dashboard_index_signature() -> str:
+    """Liefert eine extrem günstige Signatur für index.html (ohne 843 KB bei jedem Poll zu lesen)."""
+    html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+    try:
+        st = os.stat(html_path)
+        cache_key = (st.st_size, st.st_mtime_ns)
+        if _dashboard_sig_cache["key"] != cache_key:
+            _dashboard_sig_cache["key"] = cache_key
+            _dashboard_sig_cache["sig"] = f"{BOT_VERSION}:{st.st_size}:{st.st_mtime_ns}"
+        return _dashboard_sig_cache["sig"]
+    except OSError:
+        return f"{BOT_VERSION}:0:0"
 
 
 async def handle_bot_info(request):
@@ -8927,6 +9731,7 @@ async def handle_bot_info(request):
             "google_client_id": raw_google_cid,
             "guild_count": len(bot.guilds),
             "bot_version": BOT_VERSION,
+            "dashboard_hash": _get_dashboard_index_signature(),
             "boot_id": BOT_BOOT_ID,
             "is_owner": bool(caller_is_owner),
             "bot_presence": get_bot_presence_config(),
@@ -8959,7 +9764,8 @@ async def validate_twitch_oauth_token(raw_token: str):
         scopes = info.get("scopes") or []
         return {"login": login, "scopes": scopes, "token": clean}, None
     except Exception as e:
-        return None, f"Verbindung zu Twitch fehlgeschlagen: {e}"
+        print(f"Verbindung zu Twitch OAuth fehlgeschlagen: {e}")
+        return None, "Verbindung zu Twitch fehlgeschlagen. Bitte später erneut versuchen."
 
 
 async def handle_save_twitch_client_id(request):
@@ -9103,8 +9909,8 @@ async def handle_guild_data(request):
         "prefix": g_cfg.get("prefix", "!"),
         "language": g_cfg.get("language", "de"),
         "timezone": g_cfg.get("timezone", "Europe/Berlin"),
-        "default_embed_color": g_cfg.get("default_embed_color", g_cfg.get("accent_color", "#5865F2")),
-        "accent_color": g_cfg.get("accent_color", "#5865F2"),
+        "default_embed_color": g_cfg.get("default_embed_color", g_cfg.get("accent_color", "#6E7BF2")),
+        "accent_color": g_cfg.get("accent_color", "#6E7BF2"),
         "twitch_monitors": g_cfg.get("twitch_monitors", []),
         "social_alerts": g_cfg.get("social_alerts", []),
         "welcome": g_cfg.get("welcome", {}),
@@ -9173,12 +9979,13 @@ async def handle_guild_leaderboard(request):
         return json_response({"error": "Bot ist nicht auf diesem Server."}, status=404)
 
     gdata = get_guild_runtime_data(guild.id)
-    levels_map = gdata.get("levels", {})
-    sorted_xp = sorted(levels_map.items(), key=lambda kv: int(kv[1].get("xp", 0)), reverse=True)[:25]
+    levels_map = gdata.get("levels", {}) if isinstance(gdata.get("levels"), dict) else {}
+    safe_levels = [(uid, info) for uid, info in levels_map.items() if isinstance(info, dict)]
+    sorted_xp = sorted(safe_levels, key=lambda kv: int(kv[1].get("xp", 0) or 0), reverse=True)[:25]
     leaderboard = []
     for idx, (uid, info) in enumerate(sorted_xp, start=1):
-        member = guild.get_member(int(uid)) if uid.isdigit() else None
-        xp = int(info.get("xp", 0))
+        member = guild.get_member(int(uid)) if str(uid).isdigit() else None
+        xp = int(info.get("xp", 0) or 0)
         leaderboard.append(
             {
                 "rank": idx,
@@ -9187,23 +9994,25 @@ async def handle_guild_leaderboard(request):
                 "avatar": str(member.display_avatar.url) if member and member.display_avatar else "",
                 "xp": xp,
                 "level": calc_level_from_xp(xp),
-                "messages": int(info.get("messages", 0)),
+                "messages": int(info.get("messages", 0) or 0),
             }
         )
 
     week_key = current_iso_week_key()
-    weekly_bucket = gdata.get("weekly", {}).get(week_key, {})
-    sorted_weekly = sorted(weekly_bucket.items(), key=lambda kv: int(kv[1].get("messages", 0)), reverse=True)[:10]
+    weekly_all = gdata.get("weekly", {}) if isinstance(gdata.get("weekly"), dict) else {}
+    weekly_bucket = weekly_all.get(week_key, {}) if isinstance(weekly_all.get(week_key), dict) else {}
+    safe_weekly = [(uid, info) for uid, info in weekly_bucket.items() if isinstance(info, dict)]
+    sorted_weekly = sorted(safe_weekly, key=lambda kv: int(kv[1].get("messages", 0) or 0), reverse=True)[:10]
     weekly_top = []
     for idx, (uid, info) in enumerate(sorted_weekly, start=1):
-        member = guild.get_member(int(uid)) if uid.isdigit() else None
+        member = guild.get_member(int(uid)) if str(uid).isdigit() else None
         weekly_top.append(
             {
                 "rank": idx,
                 "user_id": uid,
                 "name": member.display_name if member else info.get("name", f"User {uid}"),
                 "avatar": str(member.display_avatar.url) if member and member.display_avatar else "",
-                "messages": int(info.get("messages", 0)),
+                "messages": int(info.get("messages", 0) or 0),
             }
         )
 
@@ -9292,18 +10101,15 @@ async def handle_send_message(request):
     if not channel_id:
         return json_response({"error": "Ungültige oder fehlende channel_id."}, status=400)
 
-    title = str(data.get("title", "") or "").strip()
-    body = str(data.get("body", "") or "").strip()
-    content = str(data.get("content", "") or "").strip()
-    color = parse_color(data.get("color", 0x5865F2))
-    author_name = str(data.get("author_name", "") or "").strip()
+    title = str(data.get("title", "") or "").strip()[:256]
+    body = str(data.get("body", "") or "").strip()[:4096]
+    content = str(data.get("content", "") or "").strip()[:2000]
+    color = parse_color(data.get("color", 0x6E7BF2))
+    author_name = str(data.get("author_name", "") or "").strip()[:256]
     author_icon_url = str(data.get("author_icon_url", "") or "").strip()
     thumbnail_url = str(data.get("thumbnail_url", "") or "").strip()
     banner_url = str(data.get("banner_url", "") or "").strip()
-    footer_text = str(data.get("footer_text", "") or "").strip()
-
-    if not any([title, body, content, author_name, author_icon_url, thumbnail_url, banner_url]):
-        return json_response({"error": "Nachrichtentext oder Bild darf nicht komplett leer sein."}, status=400)
+    footer_text = str(data.get("footer_text", "") or "").strip()[:2048]
 
     try:
         channel = await fetch_guild_text_channel(guild, channel_id)
@@ -9324,11 +10130,28 @@ async def handle_send_message(request):
             footer_text=footer_text,
         )
 
+        has_embed_content = bool(
+            embed.title
+            or embed.description
+            or (embed.author and (embed.author.name or embed.author.icon_url))
+            or (embed.thumbnail and embed.thumbnail.url)
+            or (embed.image and embed.image.url)
+            or (embed.footer and embed.footer.text)
+        )
+        if not content and not has_embed_content:
+            return json_response({"error": "Nachrichtentext oder gültiges Bild darf nicht komplett leer sein."}, status=400)
+
+        if has_embed_content and len(embed) > 5800:
+            embed.description = (embed.description or "")[:3000] if embed.description else None
+            if embed.footer and embed.footer.text and len(embed.footer.text) > 500:
+                embed.set_footer(text=embed.footer.text[:500])
+
         send_kwargs = {
             "content": content or None,
-            "embed": embed,
             "allowed_mentions": discord.AllowedMentions(everyone=True, roles=True, users=True),
         }
+        if has_embed_content:
+            send_kwargs["embed"] = embed
         if attached_files:
             send_kwargs["files"] = attached_files
 
@@ -9356,9 +10179,9 @@ async def handle_send_poll(request):
     if not channel_id:
         return json_response({"error": "Ungültige oder fehlende channel_id."}, status=400)
 
-    question = str(data.get("question", "Umfrage") or "Umfrage").strip()
+    question = str(data.get("question", "Umfrage") or "Umfrage").strip()[:240]
     options = data.get("options", [])
-    color = parse_color(data.get("color", 0x5865F2))
+    color = parse_color(data.get("color", 0x6E7BF2))
 
     if not isinstance(options, list) or not options:
         return json_response({"error": "Mindestens eine Umfrage-Option ist erforderlich."}, status=400)
@@ -9370,29 +10193,32 @@ async def handle_send_poll(request):
 
         desc = ""
         emojis_to_add = []
-        for opt in options:
+        for opt in options[:20]:
             if not isinstance(opt, dict):
                 continue
-            text = str(opt.get("text", "") or "").strip()
-            emoji = str(opt.get("emoji", "") or "").strip()
+            text = str(opt.get("text", "") or "").strip()[:180]
+            emoji = str(opt.get("emoji", "") or "").strip()[:32]
             if text:
                 prefix = f"{emoji} " if emoji else "• "
-                desc += f"{prefix}**{text}**\n\n"
-                if emoji:
+                candidate_line = f"{prefix}**{text}**\n\n"
+                if len(desc) + len(candidate_line) > 3950:
+                    break
+                desc += candidate_line
+                if emoji and len(emojis_to_add) < 20:
                     emojis_to_add.append(emoji)
 
         if not desc:
             return json_response({"error": "Mindestens eine gültige Option mit Text ist erforderlich."}, status=400)
 
         desc += "_Reagiere unten mit dem entsprechenden Emoji zum Abstimmen!_"
-        embed = discord.Embed(title=f"📊 {question}", description=desc, color=color)
+        embed = discord.Embed(title=f"{question}", description=desc, color=color)
         poll_msg = await channel.send(embed=embed)
 
         for emoji in emojis_to_add:
             try:
                 await poll_msg.add_reaction(emoji)
             except Exception as react_err:
-                print(f"⚠️ Konnte Umfrage-Emoji '{emoji}' nicht hinzufügen: {react_err}")
+                print(f"Konnte Umfrage-Emoji '{emoji}' nicht hinzufügen: {react_err}")
 
         return json_response({"success": True, "message_id": str(poll_msg.id)})
     except discord.Forbidden:
@@ -9428,7 +10254,9 @@ async def handle_save_twitch(request):
     for item in monitors:
         if not isinstance(item, dict):
             continue
-        t_name = str(item.get("twitch_channel", "")).strip().lower()
+        raw_t = str(item.get("twitch_channel", "")).strip().lower()
+        raw_t = re.sub(r"^https?://(www\.)?twitch\.tv/", "", raw_t).split("/")[0].split("?")[0]
+        t_name = re.sub(r"[^a-z0-9_]", "", raw_t)[:30]
         ch_id = parse_int(item.get("alert_channel_id"))
         if not t_name or not ch_id or t_name in seen_channels:
             continue
@@ -9445,7 +10273,7 @@ async def handle_save_twitch(request):
                 "twitch_channel": t_name,
                 "alert_channel_id": str(ch_id),
                 "channel_name": ch.name,
-                "message": str(item.get("message") or "🔴 Hey @everyone! {streamer} ist jetzt live auf Twitch!"),
+                "message": str(item.get("message") or "Hey @everyone! {streamer} ist jetzt live auf Twitch!"),
                 "color": color_to_hex(item.get("color", "#9146FF"), default="#9146FF"),
             }
         )
@@ -9465,7 +10293,7 @@ async def handle_save_twitch(request):
     if removed_any:
         save_twitch_state()
 
-    print(f"💾 Twitch-Überwachungen für Server '{guild.name}' gespeichert: {len(cleaned_monitors)} Streamer aktiv")
+    print(f"Twitch-Überwachungen für Server '{guild.name}' gespeichert: {len(cleaned_monitors)} Streamer aktiv")
     return json_response({"success": True})
 
 
@@ -9492,6 +10320,7 @@ async def handle_save_social_alerts(request):
 
     cleaned_alerts = []
     seen_keys = set()
+    seen_alert_ids = set()
 
     async with aiohttp.ClientSession() as session:
         for item in raw_alerts:
@@ -9510,22 +10339,26 @@ async def handle_save_social_alerts(request):
                     status=400,
                 )
 
-            resolved_url = str(item.get("resolved_url", "") or "").strip()
+            resolved_url = ""
+            raw_resolved_in = str(item.get("resolved_url", "") or "").strip()
 
             # Plattform-spezifische Validierung / Auflösung
-            if platform == "youtube" and not resolved_url:
-                yt_cid = await resolve_youtube_channel_id(session, target)
-                if not yt_cid:
-                    return json_response(
-                        {
-                            "error": (
-                                f"YouTube-Kanal '{target}' konnte nicht aufgelöst werden. "
-                                "Nutze ein gültiges @Handle, eine Kanal-URL oder direkt die Channel-ID (beginnt mit UC...)."
-                            )
-                        },
-                        status=400,
-                    )
-                resolved_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={yt_cid}"
+            if platform == "youtube":
+                if re.fullmatch(r"https://www\.youtube\.com/feeds/videos\.xml\?channel_id=UC[\w-]{22}", raw_resolved_in):
+                    resolved_url = raw_resolved_in
+                else:
+                    yt_cid = await resolve_youtube_channel_id(session, target)
+                    if not yt_cid:
+                        return json_response(
+                            {
+                                "error": (
+                                    f"YouTube-Kanal '{target}' konnte nicht aufgelöst werden. "
+                                    "Nutze ein gültiges @Handle, eine YouTube-Kanal-URL oder direkt die Channel-ID (beginnt mit UC...)."
+                                )
+                            },
+                            status=400,
+                        )
+                    resolved_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={yt_cid}"
             elif platform in ("rss", "podcast", "tiktok", "x", "instagram"):
                 if not re.match(r"^https?://", target, re.IGNORECASE):
                     meta_name = SUPPORTED_SOCIAL_PLATFORMS[platform]["label"]
@@ -9556,7 +10389,11 @@ async def handle_save_social_alerts(request):
             seen_keys.add(dedupe_key)
 
             meta = SUPPORTED_SOCIAL_PLATFORMS[platform]
-            alert_id = str(item.get("id") or hashlib.sha1(f"{platform}:{target.lower()}:{ch_id}".encode("utf-8")).hexdigest()[:12])
+            raw_aid = re.sub(r"[^a-zA-Z0-9_:-]", "", str(item.get("id") or "").strip())[:64]
+            alert_id = raw_aid or hashlib.sha1(f"{platform}:{target.lower()}:{ch_id}".encode("utf-8")).hexdigest()[:12]
+            if alert_id in seen_alert_ids:
+                alert_id = hashlib.sha1(f"{platform}:{target.lower()}:{ch_id}:{len(cleaned_alerts)}".encode("utf-8")).hexdigest()[:12]
+            seen_alert_ids.add(alert_id)
             default_lang = "de" if platform == "game_updates" else "original"
             alert_lang = str(item.get("language") or default_lang).strip().lower()
             if alert_lang not in ("de", "en", "original"):
@@ -9590,7 +10427,7 @@ async def handle_save_social_alerts(request):
     if removed_any:
         save_social_state()
 
-    print(f"💾 Social Alerts für Server '{guild.name}' gespeichert: {len(cleaned_alerts)} aktiv")
+    print(f"Social Alerts für Server '{guild.name}' gespeichert: {len(cleaned_alerts)} aktiv")
     return json_response({"success": True, "social_alerts": cleaned_alerts})
 
 
@@ -9615,24 +10452,28 @@ async def handle_save_welcome(request):
     role_id_str = str(data.get("role_id", "") or "").strip()
     if role_id_str:
         rid = parse_int(role_id_str)
-        if not rid or not guild.get_role(rid):
+        w_role = guild.get_role(rid) if rid else None
+        if not w_role:
             return json_response({"error": "Ausgewählte Rolle gehört nicht zu diesem Server."}, status=400)
+        role_err = await _check_safe_assignable_role(request, guild, w_role, "Willkommens-Rolle")
+        if role_err:
+            return role_err
 
     welcome_cfg = {
         "channel_id": channel_id_str,
         "role_id": role_id_str,
-        "title": str(data.get("title", "👋 Willkommen auf dem Server!") or "👋 Willkommen auf dem Server!"),
+        "title": str(data.get("title", "Willkommen auf dem Server!") or "Willkommen auf dem Server!"),
         "message": str(
             data.get("message", "Hey {user}, schön dass du auf {server} bist! Du bist Mitglied #{count}.")
             or "Hey {user}, schön dass du auf {server} bist! Du bist Mitglied #{count}."
         ),
-        "color": color_to_hex(data.get("color", "#5865F2"), default="#5865F2"),
+        "color": color_to_hex(data.get("color", "#6E7BF2"), default="#6E7BF2"),
     }
 
     if not await save_guild_section(guild.id, "welcome", welcome_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    print(f"💾 Willkommens-Einstellungen für Server '{guild.name}' gespeichert.")
+    print(f"Willkommens-Einstellungen für Server '{guild.name}' gespeichert.")
     return json_response({"success": True})
 
 
@@ -9658,6 +10499,12 @@ async def handle_save_tickets(request):
         if not cid or not await fetch_guild_text_channel(guild, cid):
             return json_response({"error": "Ticket-Panel-Kanal gehört nicht zu diesem Server."}, status=400)
 
+    transcript_channel_id = str(data.get("transcript_channel_id", existing.get("transcript_channel_id", "")) or "").strip()
+    if transcript_channel_id:
+        tcid = parse_int(transcript_channel_id)
+        if not tcid or not await fetch_guild_text_channel(guild, tcid):
+            return json_response({"error": "Transkript-Kanal gehört nicht zu diesem Server."}, status=400)
+
     raw_roles = data.get("support_role_ids", existing.get("support_role_ids", []))
     cleaned_support_roles = []
     if isinstance(raw_roles, list):
@@ -9668,7 +10515,7 @@ async def handle_save_tickets(request):
 
     tickets_cfg = {
         "panel_channel_id": panel_channel_id,
-        "panel_title": str(data.get("panel_title", existing.get("panel_title", "🎫 Support-Ticket eröffnen")) or "🎫 Support-Ticket eröffnen"),
+        "panel_title": str(data.get("panel_title", existing.get("panel_title", "Support-Ticket eröffnen")) or "Support-Ticket eröffnen"),
         "panel_desc": str(
             data.get(
                 "panel_desc",
@@ -9676,7 +10523,7 @@ async def handle_save_tickets(request):
             )
             or "Klicke auf den Button unten, um ein privates Ticket mit dem Team zu öffnen."
         ),
-        "panel_color": color_to_hex(data.get("panel_color", existing.get("panel_color", "#5865F2")), default="#5865F2"),
+        "panel_color": color_to_hex(data.get("panel_color", existing.get("panel_color", "#6E7BF2")), default="#6E7BF2"),
         "panel_author_name": str(data.get("panel_author_name", existing.get("panel_author_name", "")) or "").strip()[:256],
         "panel_author_icon_url": _sanitize_embed_image_url(
             data.get("panel_author_icon_url", existing.get("panel_author_icon_url", "")),
@@ -9701,11 +10548,11 @@ async def handle_save_tickets(request):
             )
             or "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern."
         ),
-        "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
+        "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#4CC38A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
         "transcript_enabled": bool(data.get("transcript_enabled", existing.get("transcript_enabled", False))),
-        "transcript_channel_id": str(data.get("transcript_channel_id", existing.get("transcript_channel_id", "")) or "").strip(),
+        "transcript_channel_id": transcript_channel_id,
         "transcript_send_dm": bool(data.get("transcript_send_dm", existing.get("transcript_send_dm", False))),
         "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons")), guild=guild),
     }
@@ -9713,7 +10560,7 @@ async def handle_save_tickets(request):
     if not await save_guild_section(guild.id, "tickets", tickets_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    print(f"💾 Ticket-Einstellungen für Server '{guild.name}' gespeichert.")
+    print(f"Ticket-Einstellungen für Server '{guild.name}' gespeichert.")
     return json_response({"success": True})
 
 
@@ -9750,6 +10597,9 @@ async def handle_save_reaction_roles(request):
         role = guild.get_role(rid)
         if not role:
             return json_response({"error": f"Rolle {rid} gehört nicht zu Server '{guild.name}'."}, status=400)
+        role_err = await _check_safe_assignable_role(request, guild, role, "Reaktionsrolle")
+        if role_err:
+            return role_err
         cleaned_rr.append(
             {
                 "message_id": msg_id,
@@ -9762,7 +10612,7 @@ async def handle_save_reaction_roles(request):
     if not await save_guild_section(guild.id, "reaction_roles", cleaned_rr):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    print(f"💾 Reaktionsrollen für Server '{guild.name}' aktualisiert: {len(cleaned_rr)} Zuordnung(en)")
+    print(f"Reaktionsrollen für Server '{guild.name}' aktualisiert: {len(cleaned_rr)} Zuordnung(en)")
     return json_response({"success": True})
 
 
@@ -9801,7 +10651,7 @@ async def handle_save_automod(request):
         if not await save_guild_section(guild.id, "automod_settings", am_cfg):
             return json_response({"error": "Fehler beim Speichern der Auto-Mod-Regeln."}, status=500)
 
-    print(f"🛡️ Auto-Mod für Server '{guild.name}' aktualisiert: {len(cleaned_words)} Wörter")
+    print(f"Auto-Mod für Server '{guild.name}' aktualisiert: {len(cleaned_words)} Wörter")
     asyncio.create_task(_log_dashboard_change(request, guild, "Auto-Mod", f"{len(cleaned_words)} gesperrte Wörter gespeichert."))
     return json_response({"success": True})
 
@@ -9821,7 +10671,7 @@ async def handle_save_settings(request):
     if language not in SUPPORTED_LANGUAGES:
         language = "de"
     timezone_str = str(data.get("timezone", "Europe/Berlin") or "Europe/Berlin").strip()[:64] or "Europe/Berlin"
-    default_embed_color = color_to_hex(data.get("default_embed_color", "#5865F2"), default="#5865F2")
+    default_embed_color = color_to_hex(data.get("default_embed_color", "#6E7BF2"), default="#6E7BF2")
 
     async with config_lock:
         cfg = dict(get_config())
@@ -9836,7 +10686,7 @@ async def handle_save_settings(request):
         if not save_config(cfg):
             return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    print(f"⚙️ Einstellungen für '{guild.name}' gespeichert (Sprache={language}, Zeitzone={timezone_str}, Prefix={prefix}).")
+    print(f"Einstellungen für '{guild.name}' gespeichert (Sprache={language}, Zeitzone={timezone_str}, Prefix={prefix}).")
     return json_response(
         {
             "success": True,
@@ -9859,7 +10709,7 @@ async def handle_save_personalizer(request):
         return err
 
     nickname = str(data.get("nickname", "") or "").strip()[:32]
-    accent_color = color_to_hex(data.get("accent_color", "#5865F2"), default="#5865F2")
+    accent_color = color_to_hex(data.get("accent_color", "#6E7BF2"), default="#6E7BF2")
 
     try:
         if guild.me:
@@ -9933,16 +10783,16 @@ async def handle_save_goodbye(request):
     goodbye_cfg = {
         "enabled": bool(data.get("enabled", False)),
         "channel_id": channel_id_str,
-        "title": str(data.get("title", "👋 Auf Wiedersehen!") or "👋 Auf Wiedersehen!"),
+        "title": str(data.get("title", "Auf Wiedersehen!") or "Auf Wiedersehen!"),
         "message": str(
             data.get("message", "{user} hat **{server}** verlassen. Wir sind jetzt {count} Mitglieder.")
             or "{user} hat **{server}** verlassen."
         ),
-        "color": color_to_hex(data.get("color", "#ED4245"), default="#ED4245"),
+        "color": color_to_hex(data.get("color", "#E5484D"), default="#E5484D"),
     }
     if not await save_guild_section(guild.id, "goodbye", goodbye_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
-    print(f"👋 Abschieds-Einstellungen für '{guild.name}' gespeichert.")
+    print(f"Abschieds-Einstellungen für '{guild.name}' gespeichert.")
     return json_response({"success": True})
 
 
@@ -9978,15 +10828,20 @@ async def handle_save_levels(request):
             role = guild.get_role(rid)
             if not role:
                 return json_response({"error": f"Rolle {rid} gehört nicht zu Server '{guild.name}'."}, status=400)
+            role_err = await _check_safe_assignable_role(request, guild, role, "Level-Rolle")
+            if role_err:
+                return role_err
             cleaned_rewards.append({"level": lvl, "role_id": str(rid), "role_name": role.name})
+            if len(cleaned_rewards) >= 25:
+                break
         cleaned_rewards.sort(key=lambda x: x["level"])
 
     levels_cfg = {
         "enabled": bool(data.get("enabled", False)),
         "channel_id": channel_id_str,
         "message": str(
-            data.get("message", "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!")
-            or "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!"
+            data.get("message", "{user} hat **Level {level}** erreicht.")
+            or "{user} hat **Level {level}** erreicht."
         ),
         "xp_per_message": xp_per_msg,
         "role_rewards": cleaned_rewards,
@@ -10063,7 +10918,7 @@ async def handle_save_honeypot(request):
     }
     if not await save_guild_section(guild.id, "honeypot", hp_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
-    print(f"🍯 Honeypot-Schutz für '{guild.name}' gespeichert (Aktion={action}).")
+    print(f"Honeypot-Schutz für '{guild.name}' gespeichert (Aktion={action}).")
     return json_response({"success": True})
 
 
@@ -10086,8 +10941,12 @@ async def handle_save_member_of_week(request):
     role_id_str = str(data.get("role_id", "") or "").strip()
     if role_id_str:
         rid = parse_int(role_id_str)
-        if not rid or not guild.get_role(rid):
+        mow_role = guild.get_role(rid) if rid else None
+        if not mow_role:
             return json_response({"error": "Belohnungsrolle gehört nicht zu diesem Server."}, status=400)
+        role_err = await _check_safe_assignable_role(request, guild, mow_role, "Mitglied-der-Woche-Rolle")
+        if role_err:
+            return role_err
 
     mow_cfg = {
         "enabled": bool(data.get("enabled", False)),
@@ -10096,7 +10955,7 @@ async def handle_save_member_of_week(request):
     }
     if not await save_guild_section(guild.id, "member_of_week", mow_cfg):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
-    print(f"🌟 Mitglied-der-Woche für '{guild.name}' gespeichert.")
+    print(f"Mitglied-der-Woche für '{guild.name}' gespeichert.")
     return json_response({"success": True})
 
 
@@ -10119,9 +10978,12 @@ async def handle_guild_warnings(request):
     for uid, wlist in warns_map.items():
         if not isinstance(wlist, list) or not wlist:
             continue
-        member = guild.get_member(int(uid)) if uid.isdigit() else None
-        uname = member.display_name if member else wlist[-1].get("user_name", f"User {uid}")
-        for w in wlist:
+        dict_warns = [w for w in wlist if isinstance(w, dict)]
+        if not dict_warns:
+            continue
+        member = guild.get_member(int(uid)) if str(uid).isdigit() else None
+        uname = member.display_name if member else dict_warns[-1].get("user_name", f"User {uid}")
+        for w in dict_warns:
             entries.append(
                 {
                     "user_id": uid,
@@ -10159,8 +11021,8 @@ async def handle_save_custom_commands(request):
     for item in raw:
         if not isinstance(item, dict):
             continue
-        trigger = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!/")
-        response_text = str(item.get("response", "") or "").strip()
+        trigger = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!/")[:32]
+        response_text = str(item.get("response", "") or "").strip()[:1800]
         if not trigger or not response_text or trigger in seen:
             continue
         seen.add(trigger)
@@ -10169,7 +11031,7 @@ async def handle_save_custom_commands(request):
                 "trigger": trigger[:32],
                 "response": response_text[:1800],
                 "as_embed": bool(item.get("as_embed", False)),
-                "color": color_to_hex(item.get("color", "#5865F2"), default="#5865F2"),
+                "color": color_to_hex(item.get("color", "#6E7BF2"), default="#6E7BF2"),
             }
         )
     if not await save_guild_section(guild.id, "custom_commands", cleaned):
@@ -10280,7 +11142,7 @@ async def handle_save_temp_voice(request):
     tv_cfg = {
         "enabled": bool(data.get("enabled", False)),
         "hub_channel_id": hub_str,
-        "name_template": str(data.get("name_template", "🔊 {user}s Kanal") or "🔊 {user}s Kanal")[:80],
+        "name_template": str(data.get("name_template", "{user}s Kanal") or "{user}s Kanal")[:80],
         "user_limit": user_limit,
         "control_panel_enabled": bool(data.get("control_panel_enabled", False)),
     }
@@ -10335,7 +11197,7 @@ def _record_guild_analytics(guild_id: int, kind: str, channel=None):
     now_m = time.monotonic()
     if kind in ("join", "leave") or (now_m - analytics_last_save.get(guild_id, 0.0)) >= 45:
         analytics_last_save[guild_id] = now_m
-        save_server_data()
+        schedule_server_data_save()
 
 
 async def handle_save_analytics(request):
@@ -10435,28 +11297,53 @@ async def handle_import_backup(request):
 
     def _valid_ch(cid_raw):
         cid = parse_int(cid_raw)
-        return str(cid) if (cid and guild.get_channel(cid)) else ""
+        ch_obj = guild.get_channel(cid) if cid else None
+        return str(cid) if isinstance(ch_obj, discord.TextChannel) else ""
+
+    def _valid_voice_ch(cid_raw):
+        cid = parse_int(cid_raw)
+        ch_obj = guild.get_channel(cid) if cid else None
+        return str(cid) if isinstance(ch_obj, discord.VoiceChannel) else ""
+
+    def _valid_any_ch(cid_raw):
+        cid = parse_int(cid_raw)
+        ch_obj = guild.get_channel(cid) if cid else None
+        return str(cid) if isinstance(ch_obj, (discord.TextChannel, discord.VoiceChannel)) else ""
 
     def _valid_role(rid_raw):
         rid = parse_int(rid_raw)
         return str(rid) if (rid and guild.get_role(rid)) else ""
 
+    async def _valid_safe_role(rid_raw, label="Rolle"):
+        rid = parse_int(rid_raw)
+        if not rid:
+            return ""
+        r_obj = guild.get_role(rid)
+        if not r_obj:
+            return ""
+        err_r = await _check_safe_assignable_role(request, guild, r_obj, label)
+        return "" if err_r else str(rid)
+
     imported_sections = []
     async with config_lock:
         cfg = dict(get_config())
-        guilds_map = cfg.setdefault("guilds", {})
-        g_cur = dict(default_guild_config())
+        guilds_map = dict(cfg.get("guilds") or {}) if isinstance(cfg.get("guilds"), dict) else {}
+        g_cur = copy.deepcopy(default_guild_config())
         if isinstance(guilds_map.get(str(guild.id)), dict):
-            g_cur.update(guilds_map[str(guild.id)])
+            for gk, gv in guilds_map[str(guild.id)].items():
+                if isinstance(gv, dict) and isinstance(g_cur.get(gk), dict):
+                    g_cur[gk].update(copy.deepcopy(gv))
+                else:
+                    g_cur[gk] = copy.deepcopy(gv)
 
         if isinstance(backup.get("welcome"), dict):
             w = backup["welcome"]
             g_cur["welcome"] = {
                 "channel_id": _valid_ch(w.get("channel_id")),
-                "role_id": _valid_role(w.get("role_id")),
-                "title": str(w.get("title") or "👋 Willkommen auf dem Server!")[:200],
+                "role_id": await _valid_safe_role(w.get("role_id"), "Willkommens-Rolle"),
+                "title": str(w.get("title") or "Willkommen auf dem Server!")[:200],
                 "message": str(w.get("message") or "")[:1800],
-                "color": color_to_hex(w.get("color", "#5865F2"), default="#5865F2"),
+                "color": color_to_hex(w.get("color", "#6E7BF2"), default="#6E7BF2"),
             }
             imported_sections.append("Begrüßung")
 
@@ -10465,9 +11352,9 @@ async def handle_import_backup(request):
             g_cur["goodbye"] = {
                 "enabled": bool(gb.get("enabled", False)),
                 "channel_id": _valid_ch(gb.get("channel_id")),
-                "title": str(gb.get("title") or "👋 Auf Wiedersehen!")[:200],
+                "title": str(gb.get("title") or "Auf Wiedersehen!")[:200],
                 "message": str(gb.get("message") or "")[:1800],
-                "color": color_to_hex(gb.get("color", "#ED4245"), default="#ED4245"),
+                "color": color_to_hex(gb.get("color", "#E5484D"), default="#E5484D"),
             }
             imported_sections.append("Abschied")
 
@@ -10477,19 +11364,25 @@ async def handle_import_backup(request):
             t_cur.update(
                 {
                     "panel_channel_id": _valid_ch(t.get("panel_channel_id")),
-                    "panel_title": str(t.get("panel_title") or "🎫 Support-Ticket eröffnen")[:200],
+                    "panel_title": str(t.get("panel_title") or "Support-Ticket eröffnen")[:200],
                     "panel_desc": str(t.get("panel_desc") or "")[:1800],
-                    "panel_color": color_to_hex(t.get("panel_color", "#5865F2"), default="#5865F2"),
+                    "panel_color": color_to_hex(t.get("panel_color", "#6E7BF2"), default="#6E7BF2"),
                     "panel_author_name": str(t.get("panel_author_name") or "")[:256],
+                    "panel_author_icon_url": _sanitize_embed_image_url(t.get("panel_author_icon_url"), guild.id),
+                    "panel_thumbnail_url": _sanitize_embed_image_url(t.get("panel_thumbnail_url"), guild.id),
+                    "panel_banner_url": _sanitize_embed_image_url(t.get("panel_banner_url"), guild.id),
                     "panel_footer": str(t.get("panel_footer") or "")[:2048],
                     "show_media_in_open_ticket": bool(t.get("show_media_in_open_ticket", False)),
                     "open_message": str(t.get("open_message") or "Willkommen {user}!")[:1800],
-                    "embed_color": color_to_hex(t.get("embed_color", "#23a55a"), default="#23A55A"),
+                    "embed_color": color_to_hex(t.get("embed_color", "#23a55a"), default="#4CC38A"),
                     "transcript_enabled": bool(t.get("transcript_enabled", False)),
                     "transcript_channel_id": _valid_ch(t.get("transcript_channel_id")),
                     "transcript_send_dm": bool(t.get("transcript_send_dm", False)),
+                    "ping_support_roles": t.get("ping_support_roles", True) is not False,
                 }
             )
+            if isinstance(t.get("support_role_ids"), list):
+                t_cur["support_role_ids"] = [vr for vr in (_valid_role(r) for r in t["support_role_ids"][:15]) if vr]
             if isinstance(t.get("panel_buttons"), list):
                 t_cur["panel_buttons"] = sanitize_ticket_buttons(t["panel_buttons"], guild=guild)
             g_cur["tickets"] = t_cur
@@ -10505,18 +11398,34 @@ async def handle_import_backup(request):
                 "block_links": bool(am.get("block_links", False)),
                 "block_caps": bool(am.get("block_caps", False)),
             }
+            imported_sections.append("Auto-Mod-Filter")
 
         if isinstance(backup.get("security"), dict):
             sc_in = backup["security"]
-            sc_def = default_guild_config()["security"]
-            sc_merged = dict(sc_def)
-            for k in sc_def.keys():
-                if k in sc_in:
-                    sc_merged[k] = sc_in[k]
-            sc_merged["verify_channel_id"] = _valid_ch(sc_merged.get("verify_channel_id"))
-            sc_merged["verify_role_id"] = _valid_role(sc_merged.get("verify_role_id"))
-            sc_merged["alt_role_id"] = _valid_role(sc_merged.get("alt_role_id"))
-            g_cur["security"] = sc_merged
+            g_cur["security"] = {
+                "antiraid_enabled": bool(sc_in.get("antiraid_enabled", False)),
+                "antiraid_max_joins": max(3, min(30, parse_int(sc_in.get("antiraid_max_joins")) or 6)),
+                "antiraid_window_sec": max(5, min(60, parse_int(sc_in.get("antiraid_window_sec")) or 10)),
+                "antiraid_action": sc_in.get("antiraid_action") if sc_in.get("antiraid_action") in ("kick", "ban", "log") else "kick",
+                "alt_enabled": bool(sc_in.get("alt_enabled", False)),
+                "alt_min_days": max(1, min(365, parse_int(sc_in.get("alt_min_days")) or 7)),
+                "alt_action": sc_in.get("alt_action") if sc_in.get("alt_action") in ("log", "role", "kick") else "log",
+                "alt_role_id": await _valid_safe_role(sc_in.get("alt_role_id"), "Alt-Account-Rolle"),
+                "antiscam_enabled": bool(sc_in.get("antiscam_enabled", False)),
+                "antiscam_action": sc_in.get("antiscam_action") if sc_in.get("antiscam_action") in ("delete", "timeout", "kick") else "timeout",
+                "antiscam_timeout_minutes": max(5, min(10080, parse_int(sc_in.get("antiscam_timeout_minutes")) or 60)),
+                "antinuke_enabled": bool(sc_in.get("antinuke_enabled", False)),
+                "antinuke_threshold": max(3, min(15, parse_int(sc_in.get("antinuke_threshold")) or 4)),
+                "antinuke_window_sec": max(10, min(120, parse_int(sc_in.get("antinuke_window_sec")) or 30)),
+                "antinuke_action": sc_in.get("antinuke_action") if sc_in.get("antinuke_action") in ("quarantine", "kick", "ban", "log") else "quarantine",
+                "verify_enabled": bool(sc_in.get("verify_enabled", False)),
+                "verify_channel_id": _valid_ch(sc_in.get("verify_channel_id")),
+                "verify_role_id": await _valid_safe_role(sc_in.get("verify_role_id"), "Verifizierungs-Rolle"),
+                "verify_title": str(sc_in.get("verify_title") or "Server-Verifizierung")[:120],
+                "verify_desc": str(sc_in.get("verify_desc") or "")[:1800],
+                "verify_button_label": str(sc_in.get("verify_button_label") or "Regeln akzeptieren & verifizieren")[:75],
+                "verify_color": color_to_hex(sc_in.get("verify_color", "#4CC38A"), default="#4CC38A"),
+            }
             imported_sections.append("Server-Sicherheit")
 
         if isinstance(backup.get("custom_commands"), list):
@@ -10527,6 +11436,8 @@ async def handle_import_backup(request):
                         {
                             "trigger": str(item["trigger"]).strip().lower().lstrip("!")[:32],
                             "response": str(item["response"]).strip()[:1800],
+                            "as_embed": bool(item.get("as_embed", False)),
+                            "color": color_to_hex(item.get("color", "#6E7BF2"), default="#6E7BF2"),
                         }
                     )
             g_cur["custom_commands"] = cleaned_cc
@@ -10534,10 +11445,101 @@ async def handle_import_backup(request):
 
         if isinstance(backup.get("language"), str) and backup["language"] in SUPPORTED_LANGUAGES:
             g_cur["language"] = backup["language"]
+            imported_sections.append("Sprache")
+        if isinstance(backup.get("timezone"), str) and backup["timezone"].strip():
+            tz_val = backup["timezone"].strip()[:64]
+            if ZoneInfo is None:
+                g_cur["timezone"] = tz_val
+                imported_sections.append("Zeitzone")
+            else:
+                try:
+                    ZoneInfo(tz_val)
+                    g_cur["timezone"] = tz_val
+                    imported_sections.append("Zeitzone")
+                except Exception:
+                    pass
         if isinstance(backup.get("prefix"), str) and backup["prefix"].strip():
             g_cur["prefix"] = backup["prefix"].strip()[:5]
+            imported_sections.append("Prefix")
         if isinstance(backup.get("default_embed_color"), str):
-            g_cur["default_embed_color"] = color_to_hex(backup["default_embed_color"], default="#5865F2")
+            g_cur["default_embed_color"] = color_to_hex(backup["default_embed_color"], default="#6E7BF2")
+            imported_sections.append("Embed-Farbe")
+
+        if isinstance(backup.get("twitch_monitors"), list):
+            cleaned_tm = []
+            seen_tm = set()
+            for tm in backup["twitch_monitors"][:MAX_TWITCH_MONITORS_PER_GUILD]:
+                if not isinstance(tm, dict):
+                    continue
+                t_login = re.sub(r"[^a-z0-9_]", "", str(tm.get("twitch_channel") or "").strip().lower().lstrip("@"))[:30]
+                t_ch = _valid_ch(tm.get("alert_channel_id"))
+                if t_login and t_ch and (t_login, t_ch) not in seen_tm:
+                    seen_tm.add((t_login, t_ch))
+                    ch_obj = guild.get_channel(int(t_ch))
+                    cleaned_tm.append({
+                        "twitch_channel": t_login,
+                        "alert_channel_id": t_ch,
+                        "channel_name": ch_obj.name if ch_obj else str(tm.get("channel_name") or t_ch)[:80],
+                        "message": str(tm.get("message") or f"Hey @everyone! **{t_login}** ist jetzt live auf Twitch!")[:1800],
+                        "color": color_to_hex(tm.get("color", "#9146FF"), default="#9146FF"),
+                    })
+            g_cur["twitch_monitors"] = cleaned_tm
+            imported_sections.append("Twitch-Alerts")
+
+        if isinstance(backup.get("social_alerts"), list):
+            cleaned_sa = []
+            seen_sa_ids = set()
+            for sa in backup["social_alerts"][:MAX_SOCIAL_ALERTS_PER_GUILD]:
+                if not isinstance(sa, dict):
+                    continue
+                plat = str(sa.get("platform") or "").strip().lower()
+                tgt = str(sa.get("target") or "").strip()[:300]
+                a_ch = _valid_ch(sa.get("alert_channel_id"))
+                if plat not in SUPPORTED_SOCIAL_PLATFORMS or not tgt or not a_ch:
+                    continue
+                meta = SUPPORTED_SOCIAL_PLATFORMS[plat]
+                raw_aid = re.sub(r"[^a-zA-Z0-9_:-]", "", str(sa.get("id") or "").strip())[:64]
+                aid = raw_aid or hashlib.sha1(f"{plat}:{tgt.lower()}:{a_ch}".encode("utf-8")).hexdigest()[:12]
+                if aid in seen_sa_ids:
+                    continue
+                seen_sa_ids.add(aid)
+                ch_obj = guild.get_channel(int(a_ch))
+                sa_lang = str(sa.get("language") or ("de" if plat == "game_updates" else "original")).lower()
+                if sa_lang not in ("de", "en", "original"):
+                    sa_lang = "original"
+                cleaned_sa.append({
+                    "id": aid,
+                    "platform": plat,
+                    "target": tgt,
+                    "label": str(sa.get("label") or tgt).strip()[:100],
+                    "resolved_url": "",
+                    "alert_channel_id": a_ch,
+                    "channel_name": ch_obj.name if ch_obj else str(sa.get("channel_name") or a_ch)[:80],
+                    "message": str(sa.get("message") or f"{meta['emoji']} Neues Update von **{{target}}**!")[:1800],
+                    "color": color_to_hex(sa.get("color", meta["color"]), default=meta["color"]),
+                    "language": sa_lang,
+                })
+            g_cur["social_alerts"] = cleaned_sa
+            imported_sections.append("Social Alerts")
+
+        if isinstance(backup.get("reaction_roles"), list):
+            cleaned_rr_b = []
+            for rr in backup["reaction_roles"][:MAX_REACTION_ROLES_PER_GUILD]:
+                if not isinstance(rr, dict):
+                    continue
+                mid_s = str(rr.get("message_id") or "").strip()
+                emo_s = str(rr.get("emoji") or "").strip()[:64]
+                vr = await _valid_safe_role(rr.get("role_id"), "Reaktionsrolle")
+                if mid_s.isdigit() and emo_s and vr:
+                    r_obj = guild.get_role(int(vr))
+                    cleaned_rr_b.append({
+                        "message_id": mid_s,
+                        "emoji": emo_s,
+                        "role_id": vr,
+                        "role_name": r_obj.name if r_obj else str(rr.get("role_name") or vr)[:60],
+                    })
+            g_cur["reaction_roles"] = cleaned_rr_b
+            imported_sections.append("Reaktionsrollen")
 
         if isinstance(backup.get("analytics"), dict):
             g_cur["analytics"] = {"enabled": bool(backup["analytics"].get("enabled", False))}
@@ -10545,16 +11547,17 @@ async def handle_import_backup(request):
 
         if isinstance(backup.get("applications"), dict):
             ap = backup["applications"]
-            qs = [str(q).strip()[:120] for q in (ap.get("questions") or []) if str(q).strip()][:5]
+            raw_qs = ap.get("questions") if isinstance(ap.get("questions"), list) else []
+            qs = [str(q).strip()[:120] for q in raw_qs if str(q).strip()][:5]
             g_cur["applications"] = {
                 "enabled": bool(ap.get("enabled", False)),
                 "panel_channel_id": _valid_ch(ap.get("panel_channel_id")),
                 "review_channel_id": _valid_ch(ap.get("review_channel_id")),
-                "accept_role_id": _valid_role(ap.get("accept_role_id")),
-                "title": str(ap.get("title") or "📝 Team-Bewerbung")[:120],
+                "accept_role_id": await _valid_safe_role(ap.get("accept_role_id"), "Bewerbungs-Rolle"),
+                "title": str(ap.get("title") or "Team-Bewerbung")[:120],
                 "desc": str(ap.get("desc") or "")[:1800],
                 "button_label": str(ap.get("button_label") or "Jetzt bewerben")[:75],
-                "color": color_to_hex(ap.get("color", "#5865F2"), default="#5865F2"),
+                "color": color_to_hex(ap.get("color", "#6E7BF2"), default="#6E7BF2"),
                 "questions": qs or list(default_guild_config()["applications"]["questions"]),
             }
             imported_sections.append("Team-Bewerbungen")
@@ -10562,9 +11565,10 @@ async def handle_import_backup(request):
         if isinstance(backup.get("economy"), dict):
             ec = backup["economy"]
             shop_cleaned = []
-            for idx, it in enumerate((ec.get("shop_items") or [])[:15]):
+            raw_shop = ec.get("shop_items") if isinstance(ec.get("shop_items"), list) else []
+            for idx, it in enumerate(raw_shop[:15]):
                 if isinstance(it, dict) and str(it.get("name") or "").strip():
-                    vr = _valid_role(it.get("role_id"))
+                    vr = await _valid_safe_role(it.get("role_id"), "Shop-Rolle")
                     if vr:
                         shop_cleaned.append({
                             "id": str(it.get("id") or f"item_{idx + 1}")[:40],
@@ -10577,7 +11581,7 @@ async def handle_import_backup(request):
                 "currency_name": str(ec.get("currency_name") or "Coins").strip()[:24] or "Coins",
                 "currency_emoji": str(ec.get("currency_emoji") or "🪙").strip()[:16] or "🪙",
                 "daily_amount": max(1, min(100_000, parse_int(ec.get("daily_amount")) or 150)),
-                "msg_coins": max(0, min(500, parse_int(ec.get("msg_coins")) if ec.get("msg_coins") is not None else 5)),
+                "msg_coins": max(0, min(500, _parse_int_default(ec.get("msg_coins"), 5))),
                 "shop_items": shop_cleaned,
             }
             imported_sections.append("Coins & Shop")
@@ -10587,7 +11591,7 @@ async def handle_import_backup(request):
             g_cur["birthdays"] = {
                 "enabled": bool(bd.get("enabled", False)),
                 "channel_id": _valid_ch(bd.get("channel_id")),
-                "role_id": _valid_role(bd.get("role_id")),
+                "role_id": await _valid_safe_role(bd.get("role_id"), "Geburtstags-Rolle"),
                 "message": str(bd.get("message") or default_guild_config()["birthdays"]["message"])[:1000],
             }
             imported_sections.append("Geburtstage")
@@ -10595,7 +11599,8 @@ async def handle_import_backup(request):
         if isinstance(backup.get("auto_responder"), dict):
             ar = backup["auto_responder"]
             cleaned_rules = []
-            for idx, r in enumerate((ar.get("rules") or [])[:30]):
+            raw_rules = ar.get("rules") if isinstance(ar.get("rules"), list) else []
+            for idx, r in enumerate(raw_rules[:30]):
                 if isinstance(r, dict) and str(r.get("trigger") or "").strip() and str(r.get("response") or "").strip():
                     mt = str(r.get("match_type") or "contains").lower()
                     if mt not in ("contains", "exact", "startswith"):
@@ -10606,7 +11611,7 @@ async def handle_import_backup(request):
                         "match_type": mt,
                         "response": str(r.get("response")).strip()[:1800],
                         "as_embed": bool(r.get("as_embed", False)),
-                        "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                        "color": color_to_hex(r.get("color", "#6E7BF2"), default="#6E7BF2"),
                         "enabled": r.get("enabled", True) is not False,
                     })
             g_cur["auto_responder"] = {
@@ -10619,20 +11624,23 @@ async def handle_import_backup(request):
         if isinstance(backup.get("stream_schedule"), dict):
             sc = backup["stream_schedule"]
             cleaned_slots = []
-            for sl in (sc.get("slots") or [])[:14]:
+            raw_slots = sc.get("slots") if isinstance(sc.get("slots"), list) else []
+            for sl in raw_slots[:14]:
                 if isinstance(sl, dict):
                     wd = parse_int(sl.get("weekday"))
                     tm = str(sl.get("time") or "").strip()
                     if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
-                        cleaned_slots.append({
-                            "weekday": wd,
-                            "time": tm,
-                            "game": str(sl.get("game") or "Livestream").strip()[:80],
-                        })
+                        hh, mm = int(tm[:2]), int(tm[3:5])
+                        if 0 <= hh <= 23 and 0 <= mm <= 59:
+                            cleaned_slots.append({
+                                "weekday": wd,
+                                "time": f"{hh:02d}:{mm:02d}",
+                                "game": str(sl.get("game") or "Livestream").strip()[:80],
+                            })
             g_cur["stream_schedule"] = {
                 "enabled": bool(sc.get("enabled", False)),
                 "channel_id": _valid_ch(sc.get("channel_id")),
-                "title": str(sc.get("title") or "📅 Mein Stream-Zeitplan")[:120],
+                "title": str(sc.get("title") or "Mein Stream-Zeitplan")[:120],
                 "note": str(sc.get("note") or "")[:600],
                 "color": color_to_hex(sc.get("color", "#9146FF"), default="#9146FF"),
                 "twitch_cmd_enabled": sc.get("twitch_cmd_enabled", True) is not False,
@@ -10640,10 +11648,222 @@ async def handle_import_backup(request):
             }
             imported_sections.append("Stream-Zeitplan")
 
+        if isinstance(backup.get("levels"), dict):
+            lv = backup["levels"]
+            cleaned_rewards = []
+            raw_lvr = lv.get("role_rewards") if isinstance(lv.get("role_rewards"), list) else []
+            for rr in raw_lvr[:25]:
+                if isinstance(rr, dict):
+                    lvl_num = parse_int(rr.get("level"))
+                    vr = await _valid_safe_role(rr.get("role_id"), "Level-Rolle")
+                    if lvl_num and 1 <= lvl_num <= 500 and vr:
+                        r_obj = guild.get_role(int(vr))
+                        cleaned_rewards.append({
+                            "level": lvl_num,
+                            "role_id": vr,
+                            "role_name": r_obj.name if r_obj else str(rr.get("role_name") or vr)[:60],
+                        })
+            g_cur["levels"] = {
+                "enabled": bool(lv.get("enabled", False)),
+                "channel_id": _valid_ch(lv.get("channel_id")),
+                "xp_per_message": max(1, min(200, parse_int(lv.get("xp_per_message")) or 15)),
+                "message": str(lv.get("message") or "{user} hat **Level {level}** erreicht.")[:500],
+                "role_rewards": cleaned_rewards,
+            }
+            imported_sections.append("Ebenen")
+
+        if isinstance(backup.get("starboard"), dict):
+            sb = backup["starboard"]
+            g_cur["starboard"] = {
+                "enabled": bool(sb.get("enabled", False)),
+                "channel_id": _valid_ch(sb.get("channel_id")),
+                "emoji": str(sb.get("emoji") or "⭐").strip()[:32] or "⭐",
+                "threshold": max(1, min(100, parse_int(sb.get("threshold")) or 3)),
+            }
+            imported_sections.append("Starboard")
+
+        if isinstance(backup.get("honeypot"), dict):
+            hp = backup["honeypot"]
+            hp_act = str(hp.get("action") or "timeout").lower()
+            if hp_act not in ("timeout", "kick", "ban"):
+                hp_act = "timeout"
+            g_cur["honeypot"] = {
+                "enabled": bool(hp.get("enabled", False)),
+                "channel_id": _valid_ch(hp.get("channel_id")),
+                "action": hp_act,
+                "log_channel_id": _valid_ch(hp.get("log_channel_id")),
+            }
+            imported_sections.append("Honeypot")
+
+        if isinstance(backup.get("member_of_week"), dict):
+            mow = backup["member_of_week"]
+            g_cur["member_of_week"] = {
+                "enabled": bool(mow.get("enabled", False)),
+                "channel_id": _valid_ch(mow.get("channel_id")),
+                "role_id": await _valid_safe_role(mow.get("role_id"), "Mitglied-der-Woche-Rolle"),
+            }
+            imported_sections.append("Mitglied der Woche")
+
+        if isinstance(backup.get("invite_tracker"), dict):
+            it = backup["invite_tracker"]
+            g_cur["invite_tracker"] = {
+                "enabled": bool(it.get("enabled", False)),
+                "channel_id": _valid_ch(it.get("channel_id")),
+            }
+            imported_sections.append("Einladungs-Tracker")
+
+        if isinstance(backup.get("warnings_config"), dict):
+            wc = backup["warnings_config"]
+            wa = str(wc.get("auto_action") or "none").lower()
+            if wa not in ("none", "timeout_1h", "timeout_24h", "kick"):
+                wa = "none"
+            g_cur["warnings_config"] = {
+                "log_channel_id": _valid_ch(wc.get("log_channel_id")),
+                "auto_action": wa,
+                "threshold": max(1, min(20, parse_int(wc.get("threshold")) or 3)),
+            }
+            imported_sections.append("Warnsystem")
+
+        if isinstance(backup.get("audit_log"), dict):
+            al = backup["audit_log"]
+            g_cur["audit_log"] = {
+                "enabled": bool(al.get("enabled", False)),
+                "channel_id": _valid_ch(al.get("channel_id")),
+                "log_bans": al.get("log_bans", True) is not False,
+                "log_kicks": al.get("log_kicks", True) is not False,
+                "log_voice_disconnect": al.get("log_voice_disconnect", True) is not False,
+                "log_all_voice_leaves": bool(al.get("log_all_voice_leaves", False)),
+                "log_message_delete": al.get("log_message_delete", True) is not False,
+                "log_message_edit": bool(al.get("log_message_edit", False)),
+                "log_timeouts": al.get("log_timeouts", True) is not False,
+                "log_dashboard_changes": al.get("log_dashboard_changes", True) is not False,
+                "ignore_bots": al.get("ignore_bots", True) is not False,
+            }
+            imported_sections.append("Server-Log")
+
+        if isinstance(backup.get("join_leave_log"), dict):
+            jl = backup["join_leave_log"]
+            jl_style = str(jl.get("style") or "plain").lower()
+            if jl_style not in ("plain", "embed"):
+                jl_style = "plain"
+            g_cur["join_leave_log"] = {
+                "enabled": bool(jl.get("enabled", False)),
+                "channel_id": _valid_ch(jl.get("channel_id")),
+                "style": jl_style,
+                "join_message": str(jl.get("join_message") or "{user} tritt bei")[:400],
+                "leave_message": str(jl.get("leave_message") or "{user} hat den Server verlassen")[:400],
+                "log_joins": jl.get("log_joins", True) is not False,
+                "log_leaves": jl.get("log_leaves", True) is not False,
+                "ignore_bots": bool(jl.get("ignore_bots", False)),
+            }
+            imported_sections.append("Join/Leave-Log")
+
+        if isinstance(backup.get("suggestions"), dict):
+            sg = backup["suggestions"]
+            g_cur["suggestions"] = {
+                "enabled": bool(sg.get("enabled", False)),
+                "channel_id": _valid_ch(sg.get("channel_id")),
+                "auto_thread": sg.get("auto_thread", True) is not False,
+            }
+            imported_sections.append("Vorschlagsbox")
+
+        if isinstance(backup.get("scheduled_messages"), list):
+            cleaned_rem = []
+            for idx, r in enumerate(backup["scheduled_messages"][:MAX_SCHEDULED_MESSAGES_PER_GUILD]):
+                if isinstance(r, dict) and str(r.get("message") or "").strip():
+                    vc = _valid_ch(r.get("channel_id"))
+                    if vc:
+                        ch_obj = guild.get_channel(int(vc))
+                        ih = max(1, min(720, parse_int(r.get("interval_hours", 168)) or 168))
+                        cleaned_rem.append({
+                            "id": str(r.get("id") or f"rem_{idx + 1}")[:40],
+                            "channel_id": vc,
+                            "channel_name": ch_obj.name if ch_obj else str(r.get("channel_name") or vc)[:80],
+                            "message": str(r.get("message")).strip()[:1800],
+                            "interval_hours": ih,
+                        })
+            g_cur["scheduled_messages"] = cleaned_rem
+            imported_sections.append("Erinnerungen")
+
+        if isinstance(backup.get("stat_channels"), dict):
+            sc = backup["stat_channels"]
+            g_cur["stat_channels"] = {
+                "enabled": bool(sc.get("enabled", False)),
+                "members_channel_id": _valid_any_ch(sc.get("members_channel_id")),
+                "members_template": str(sc.get("members_template") or "members-{count}")[:80],
+                "bots_channel_id": _valid_any_ch(sc.get("bots_channel_id")),
+                "bots_template": str(sc.get("bots_template") or "bots-{count}")[:80],
+                "channels_channel_id": _valid_any_ch(sc.get("channels_channel_id")),
+                "channels_template": str(sc.get("channels_template") or "channels-{count}")[:80],
+                "boosts_channel_id": _valid_any_ch(sc.get("boosts_channel_id")),
+                "boosts_template": str(sc.get("boosts_template") or "boosts-{count}")[:80],
+            }
+            imported_sections.append("Statistikkanäle")
+
+        if isinstance(backup.get("temp_voice"), dict):
+            tv = backup["temp_voice"]
+            g_cur["temp_voice"] = {
+                "enabled": bool(tv.get("enabled", False)),
+                "hub_channel_id": _valid_voice_ch(tv.get("hub_channel_id")),
+                "name_template": str(tv.get("name_template") or "{user}s Kanal")[:80],
+                "user_limit": max(0, min(99, parse_int(tv.get("user_limit")) or 0)),
+                "control_panel_enabled": bool(tv.get("control_panel_enabled", False)),
+            }
+            imported_sections.append("Temporäre Sprachkanäle")
+
+        if isinstance(backup.get("afk_settings"), dict):
+            g_cur["afk_settings"] = {"enabled": backup["afk_settings"].get("enabled", True) is not False}
+            imported_sections.append("AFK")
+
+        if isinstance(backup.get("utilities"), dict):
+            ut = backup["utilities"]
+            g_cur["utilities"] = {
+                "spotify_role_enabled": bool(ut.get("spotify_role_enabled", False)),
+                "spotify_role_id": await _valid_safe_role(ut.get("spotify_role_id"), "Spotify-Rolle"),
+                "allow_steal": ut.get("allow_steal", True) is not False,
+                "allow_lock": ut.get("allow_lock", True) is not False,
+                "allow_clear": ut.get("allow_clear", True) is not False,
+                "allow_google": ut.get("allow_google", True) is not False,
+                "allow_weather": ut.get("allow_weather", True) is not False,
+            }
+            imported_sections.append("Hilfsprogramme")
+
+        if isinstance(backup.get("role_panel_preset"), dict):
+            rp = backup["role_panel_preset"]
+            rp_style = str(rp.get("style") or "buttons").lower()
+            if rp_style not in ("buttons", "dropdown"):
+                rp_style = "buttons"
+            cleaned_rp_items = []
+            raw_rp_items = rp.get("items") if isinstance(rp.get("items"), list) else []
+            for it in raw_rp_items[:15]:
+                if isinstance(it, dict):
+                    vr = await _valid_safe_role(it.get("role_id"), "Rollen-Panel-Rolle")
+                    if vr:
+                        r_obj = guild.get_role(int(vr))
+                        it_st = str(it.get("style") or "primary").lower()
+                        if it_st not in ("primary", "secondary", "success", "danger"):
+                            it_st = "primary"
+                        cleaned_rp_items.append({
+                            "role_id": vr,
+                            "label": str(it.get("label") or (r_obj.name if r_obj else vr)).strip()[:75],
+                            "emoji": str(it.get("emoji") or "").strip()[:32],
+                            "style": it_st,
+                        })
+            g_cur["role_panel_preset"] = {
+                "channel_id": _valid_ch(rp.get("channel_id")),
+                "style": rp_style,
+                "title": str(rp.get("title") or "Wähle deine Rollen")[:120],
+                "desc": str(rp.get("desc") or "")[:1800],
+                "color": color_to_hex(rp.get("color", "#6E7BF2"), default="#6E7BF2"),
+                "items": cleaned_rp_items,
+            }
+            imported_sections.append("Rollen-Panel")
+
         if not imported_sections:
             return json_response({"error": "Die Datei enthält keine erkennbaren Morgens-Bot Backup-Einstellungen."}, status=400)
 
         guilds_map[str(guild.id)] = g_cur
+        cfg["guilds"] = guilds_map
         if not save_config(cfg):
             return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
@@ -10706,7 +11926,7 @@ def get_guild_economy_config(guild_id):
                 )
     merged["shop_items"] = cleaned_items
     merged["daily_amount"] = max(1, min(100_000, parse_int(merged.get("daily_amount")) or 150))
-    merged["msg_coins"] = max(0, min(500, parse_int(merged.get("msg_coins")) if merged.get("msg_coins") is not None else 5))
+    merged["msg_coins"] = max(0, min(500, _parse_int_default(merged.get("msg_coins"), 5)))
     merged["currency_name"] = str(merged.get("currency_name") or "Coins").strip()[:24] or "Coins"
     merged["currency_emoji"] = str(merged.get("currency_emoji") or "🪙").strip()[:16] or "🪙"
     return merged
@@ -10729,7 +11949,6 @@ class PersistentApplicationPanelView(discord.ui.View):
         self.add_item(
             discord.ui.Button(
                 label=lbl,
-                emoji="📝",
                 style=discord.ButtonStyle.primary,
                 custom_id="persistent_app_open",
             )
@@ -10742,8 +11961,7 @@ class PersistentApplicationReviewView(discord.ui.View):
         self.add_item(
             discord.ui.Button(
                 label="Annehmen",
-                emoji="✅",
-                style=discord.ButtonStyle.success,
+                style=discord.ButtonStyle.primary,
                 custom_id=f"app_accept:{applicant_id}",
                 disabled=disabled,
             )
@@ -10751,7 +11969,6 @@ class PersistentApplicationReviewView(discord.ui.View):
         self.add_item(
             discord.ui.Button(
                 label="Ablehnen",
-                emoji="❌",
                 style=discord.ButtonStyle.danger,
                 custom_id=f"app_deny:{applicant_id}",
                 disabled=disabled,
@@ -10787,15 +12004,15 @@ class ApplicationSubmitModal(discord.ui.Modal):
         review_ch = await fetch_guild_text_channel(guild, review_cid) if review_cid else None
         if not review_ch:
             await interaction.response.send_message(
-                "❌ Der interne Team-Prüfkanal ist aktuell nicht eingerichtet. Bitte kontaktiere einen Admin.",
+                "Der interne Team-Prüfkanal ist aktuell nicht eingerichtet. Bitte kontaktiere einen Admin.",
                 ephemeral=True,
             )
             return
 
         emb = discord.Embed(
-            title="📥 Neue Team-Bewerbung eingegangen",
+            title="Neue Team-Bewerbung eingegangen",
             description=f"**Bewerber:** {interaction.user.mention} (`{interaction.user}` | ID: `{interaction.user.id}`)",
-            color=parse_color(app_cfg.get("color", "#5865F2"), default=0x5865F2),
+            color=parse_color(app_cfg.get("color", "#6E7BF2"), default=0x6E7BF2),
             timestamp=datetime.now(timezone.utc),
         )
         if interaction.user.display_avatar:
@@ -10805,16 +12022,17 @@ class ApplicationSubmitModal(discord.ui.Modal):
             emb.add_field(name=f"❓ {q_text[:240]}", value=ans, inline=False)
         emb.set_footer(text=f"Status: Offen • Bewerber-ID: {interaction.user.id}")
 
+        await interaction.response.defer(ephemeral=True)
         try:
             await review_ch.send(embed=emb, view=PersistentApplicationReviewView(interaction.user.id))
-            await interaction.response.send_message(
-                "✅ Deine Bewerbung wurde erfolgreich an das Team übermittelt! Du erhältst eine Nachricht, sobald sie geprüft wurde.",
+            await interaction.followup.send(
+                "Deine Bewerbung wurde erfolgreich an das Team übermittelt! Du erhältst eine Nachricht, sobald sie geprüft wurde.",
                 ephemeral=True,
             )
         except Exception as e:
-            print(f"⚠️ Bewerbung konnte nicht in #{review_ch.name} gesendet werden: {e}")
-            await interaction.response.send_message(
-                "❌ Fehler beim Absenden deiner Bewerbung (Bot-Berechtigungen prüfen).",
+            print(f"Bewerbung konnte nicht in #{review_ch.name} gesendet werden: {e}")
+            await interaction.followup.send(
+                "Fehler beim Absenden deiner Bewerbung (Bot-Berechtigungen prüfen).",
                 ephemeral=True,
             )
 
@@ -10825,7 +12043,7 @@ async def handle_application_open_interaction(interaction: discord.Interaction):
     app_cfg = get_guild_applications_config(interaction.guild.id)
     if not app_cfg.get("enabled"):
         await interaction.response.send_message(
-            "ℹ️ Das Bewerbungs-System ist auf diesem Server aktuell pausiert.",
+            "Das Bewerbungs-System ist auf diesem Server aktuell pausiert.",
             ephemeral=True,
         )
         return
@@ -10843,70 +12061,101 @@ async def handle_application_decision_interaction(interaction: discord.Interacti
     perms = getattr(interaction.user, "guild_permissions", None)
     if not (perms and (perms.administrator or perms.manage_guild or perms.manage_roles)):
         await interaction.response.send_message(
-            "❌ Nur Administratoren oder Team-Leitung (Rollen/Server verwalten) dürfen Bewerbungen entscheiden.",
+            "Nur Administratoren oder Team-Leitung (Rollen/Server verwalten) dürfen Bewerbungen entscheiden.",
             ephemeral=True,
         )
         return
 
+    await interaction.response.defer()
     target_uid = parse_int(target_uid_raw)
-    app_cfg = get_guild_applications_config(interaction.guild.id)
-    accepted = decision == "accept"
-    member = interaction.guild.get_member(target_uid) if target_uid else None
-    role_note = ""
-
-    if accepted and member:
-        accept_rid = parse_int(app_cfg.get("accept_role_id"))
-        if accept_rid:
-            role = interaction.guild.get_role(accept_rid)
-            if role:
-                try:
-                    await member.add_roles(role, reason=f"Bewerbung angenommen von {interaction.user}")
-                    role_note = f"\n🏷️ Rolle **{role.name}** automatisch vergeben."
-                except discord.Forbidden:
-                    role_note = f"\n⚠️ Konnte Rolle **{role.name}** nicht vergeben (Bot-Rolle muss höher sein)."
-                except Exception:
-                    pass
-
-    dm_note = ""
-    if member:
-        try:
-            dm_emb = discord.Embed(
-                title="✅ Bewerbung angenommen!" if accepted else "❌ Bewerbung abgelehnt",
-                description=(
-                    f"Herzlichen Glückwunsch! Deine Bewerbung auf **{interaction.guild.name}** wurde von {interaction.user.mention} **angenommen**! 🎉"
-                    if accepted
-                    else f"Vielen Dank für dein Interesse an **{interaction.guild.name}**. Leider wurde deine Bewerbung diesmal **abgelehnt**."
-                ),
-                color=0x23A55A if accepted else 0xED4245,
-            )
-            await member.send(embed=dm_emb)
-            dm_note = " (Bewerber per DM informiert)"
-        except Exception:
-            dm_note = " (DM beim Bewerber deaktiviert)"
-
+    msg_id = interaction.message.id if interaction.message else 0
+    if msg_id and msg_id in _app_decision_in_flight:
+        await interaction.followup.send("Diese Bewerbung wird gerade bereits bearbeitet.", ephemeral=True)
+        return
+    if msg_id:
+        _app_decision_in_flight.add(msg_id)
     try:
-        orig_emb = interaction.message.embeds[0] if (interaction.message and interaction.message.embeds) else None
-        if orig_emb:
-            updated_emb = orig_emb.copy()
-            updated_emb.color = discord.Color(0x23A55A if accepted else 0xED4245)
-            status_txt = f"✅ Angenommen von {interaction.user.mention}" if accepted else f"❌ Abgelehnt von {interaction.user.mention}"
-            updated_emb.add_field(name="📌 Entscheidung", value=f"{status_txt}{role_note}", inline=False)
-            updated_emb.set_footer(text=f"Bearbeitet von {interaction.user.display_name}")
-            await interaction.response.edit_message(
-                embed=updated_emb,
-                view=PersistentApplicationReviewView(target_uid or 0, disabled=True),
-            )
-        else:
-            await interaction.response.send_message(
-                f"{'✅ Angenommen' if accepted else '❌ Abgelehnt'}{dm_note}{role_note}",
-                ephemeral=True,
-            )
-    except Exception:
-        if not interaction.response.is_done():
-            await interaction.response.send_message(
-                f"{'✅ Angenommen' if accepted else '❌ Abgelehnt'}{dm_note}{role_note}",
-                ephemeral=True,
-            )
+        orig_emb_chk = interaction.message.embeds[0] if (interaction.message and interaction.message.embeds) else None
+        if orig_emb_chk and any(f.name == "📌 Entscheidung" for f in orig_emb_chk.fields):
+            await interaction.followup.send("Diese Bewerbung wurde bereits entschieden.", ephemeral=True)
+            return
+        if target_uid and target_uid == interaction.user.id and interaction.user.id != interaction.guild.owner_id:
+            await interaction.followup.send("Du kannst deine eigene Bewerbung nicht selbst entscheiden.", ephemeral=True)
+            return
+
+        app_cfg = get_guild_applications_config(interaction.guild.id)
+        accepted = decision == "accept"
+        member = interaction.guild.get_member(target_uid) if target_uid else None
+        if not member and target_uid:
+            try:
+                member = await interaction.guild.fetch_member(target_uid)
+            except Exception:
+                member = None
+        role_note = ""
+
+        if accepted and member:
+            accept_rid = parse_int(app_cfg.get("accept_role_id"))
+            if accept_rid:
+                role = interaction.guild.get_role(accept_rid)
+                if role:
+                    if not _is_role_safe_for_auto_grant(role):
+                        role_note = f"\n⚠️ Rolle **{role.name}** hat geschützte Admin-/Mod-Rechte und wurde nicht automatisch vergeben."
+                    elif interaction.user.id != interaction.guild.owner_id and role >= interaction.user.top_role:
+                        role_note = f"\n⚠️ Rolle **{role.name}** steht über deiner eigenen Rolle und wurde nicht vergeben."
+                    else:
+                        try:
+                            await member.add_roles(role, reason=f"Bewerbung angenommen von {interaction.user}")
+                            role_note = f"\n🏷️ Rolle **{role.name}** automatisch vergeben."
+                        except discord.Forbidden:
+                            role_note = f"\n⚠️ Konnte Rolle **{role.name}** nicht vergeben (Bot-Rolle muss höher sein)."
+                        except Exception:
+                            pass
+
+        dm_note = ""
+        if member:
+            try:
+                dm_emb = discord.Embed(
+                    title="Bewerbung angenommen!" if accepted else "Bewerbung abgelehnt",
+                    description=(
+                        f"Herzlichen Glückwunsch! Deine Bewerbung auf **{interaction.guild.name}** wurde von {interaction.user.mention} **angenommen**! 🎉"
+                        if accepted
+                        else f"Vielen Dank für dein Interesse an **{interaction.guild.name}**. Leider wurde deine Bewerbung diesmal **abgelehnt**."
+                    ),
+                    color=0x4CC38A if accepted else 0xE5484D,
+                )
+                await member.send(embed=dm_emb)
+                dm_note = " (Bewerber per DM informiert)"
+            except Exception:
+                dm_note = " (DM beim Bewerber deaktiviert)"
+
+        try:
+            orig_emb = interaction.message.embeds[0] if (interaction.message and interaction.message.embeds) else None
+            if orig_emb:
+                updated_emb = orig_emb.copy()
+                updated_emb.color = discord.Color(0x4CC38A if accepted else 0xE5484D)
+                status_txt = f"Angenommen von {interaction.user.mention}" if accepted else f"Abgelehnt von {interaction.user.mention}"
+                updated_emb.add_field(name="📌 Entscheidung", value=f"{status_txt}{dm_note}{role_note}", inline=False)
+                updated_emb.set_footer(text=f"Bearbeitet von {interaction.user.display_name}")
+                await interaction.edit_original_response(
+                    embed=updated_emb,
+                    view=PersistentApplicationReviewView(target_uid or 0, disabled=True),
+                )
+            else:
+                await interaction.followup.send(
+                    f"{'Angenommen' if accepted else 'Abgelehnt'}{dm_note}{role_note}",
+                    ephemeral=True,
+                )
+        except Exception:
+            try:
+                await interaction.followup.send(
+                    f"{'Angenommen' if accepted else 'Abgelehnt'}{dm_note}{role_note}",
+                    ephemeral=True,
+                )
+            except Exception:
+                pass
+    finally:
+        if msg_id:
+            _app_decision_in_flight.discard(msg_id)
 
 
 async def handle_save_applications(request):
@@ -10923,14 +12172,18 @@ async def handle_save_applications(request):
         cid_str = str(data.get(field) or "").strip()
         if cid_str:
             cid = parse_int(cid_str)
-            if not cid or not guild.get_channel(cid):
-                return json_response({"error": f"Kanal in '{field}' gehört nicht zu diesem Server."}, status=400)
+            if not cid or not await fetch_guild_text_channel(guild, cid):
+                return json_response({"error": f"Textkanal in '{field}' gehört nicht zu diesem Server."}, status=400)
 
     accept_rid_str = str(data.get("accept_role_id") or "").strip()
     if accept_rid_str:
         rid = parse_int(accept_rid_str)
-        if not rid or not guild.get_role(rid):
+        acc_role = guild.get_role(rid) if rid else None
+        if not acc_role:
             return json_response({"error": "Die ausgewählte Belohnungs-Rolle gehört nicht zu diesem Server."}, status=400)
+        role_err = await _check_safe_assignable_role(request, guild, acc_role, "Bewerbungs-Rolle")
+        if role_err:
+            return role_err
 
     raw_qs = data.get("questions")
     questions = []
@@ -10949,10 +12202,10 @@ async def handle_save_applications(request):
         "panel_channel_id": str(data.get("panel_channel_id") or "").strip(),
         "review_channel_id": str(data.get("review_channel_id") or "").strip(),
         "accept_role_id": accept_rid_str,
-        "title": str(data.get("title") or "📝 Team-Bewerbung").strip()[:120] or "📝 Team-Bewerbung",
+        "title": str(data.get("title") or "Team-Bewerbung").strip()[:120] or "Team-Bewerbung",
         "desc": str(data.get("desc") or "").strip()[:1800],
         "button_label": str(data.get("button_label") or "Jetzt bewerben").strip()[:75] or "Jetzt bewerben",
-        "color": color_to_hex(data.get("color", "#5865F2"), default="#5865F2"),
+        "color": color_to_hex(data.get("color", "#6E7BF2"), default="#6E7BF2"),
         "questions": questions,
     }
     if not await save_guild_section(guild.id, "applications", app_cfg):
@@ -10989,12 +12242,23 @@ async def handle_post_application_panel(request):
     panel_ch = await fetch_guild_text_channel(guild, panel_cid)
     if not panel_ch:
         return json_response({"error": "Bewerbungs-Panel-Kanal nicht gefunden."}, status=404)
+    if not await fetch_guild_text_channel(guild, review_cid):
+        return json_response({"error": "Team-Prüfkanal gehört nicht zu diesem Server."}, status=400)
 
     app_cfg["enabled"] = True
     app_cfg["panel_channel_id"] = str(panel_cid)
     app_cfg["review_channel_id"] = str(review_cid)
     if data.get("accept_role_id") is not None:
-        app_cfg["accept_role_id"] = str(data.get("accept_role_id") or "").strip()
+        acc_rid_str = str(data.get("accept_role_id") or "").strip()
+        if acc_rid_str:
+            acc_rid = parse_int(acc_rid_str)
+            acc_role = guild.get_role(acc_rid) if acc_rid else None
+            if not acc_role:
+                return json_response({"error": "Die ausgewählte Belohnungs-Rolle gehört nicht zu diesem Server."}, status=400)
+            role_err = await _check_safe_assignable_role(request, guild, acc_role, "Bewerbungs-Rolle")
+            if role_err:
+                return role_err
+        app_cfg["accept_role_id"] = acc_rid_str
     if data.get("title"):
         app_cfg["title"] = str(data.get("title")).strip()[:120]
     if data.get("desc") is not None:
@@ -11002,7 +12266,7 @@ async def handle_post_application_panel(request):
     if data.get("button_label"):
         app_cfg["button_label"] = str(data.get("button_label")).strip()[:75]
     if data.get("color"):
-        app_cfg["color"] = color_to_hex(data.get("color"), default="#5865F2")
+        app_cfg["color"] = color_to_hex(data.get("color"), default="#6E7BF2")
     if isinstance(data.get("questions"), list):
         qs = [str(q or "").strip()[:120] for q in data["questions"] if str(q or "").strip()][:5]
         if qs:
@@ -11015,7 +12279,7 @@ async def handle_post_application_panel(request):
         emb = discord.Embed(
             title=app_cfg["title"],
             description=app_cfg["desc"] or "Klicke unten auf den Button, um dich zu bewerben!",
-            color=parse_color(app_cfg["color"], default=0x5865F2),
+            color=parse_color(app_cfg["color"], default=0x6E7BF2),
         )
         emb.set_footer(text=f"{guild.name} • Team-Bewerbung")
         await panel_ch.send(embed=emb, view=PersistentApplicationPanelView(app_cfg["button_label"]))
@@ -11048,8 +12312,12 @@ async def handle_save_economy(request):
             rid = parse_int(it.get("role_id"))
             if not name:
                 continue
-            if not rid or not guild.get_role(rid):
+            s_role = guild.get_role(rid) if rid else None
+            if not s_role:
                 return json_response({"error": f"Shop-Rolle für '{name}' gehört nicht zu diesem Server."}, status=400)
+            role_err = await _check_safe_assignable_role(request, guild, s_role, f"Shop-Rolle ({name})")
+            if role_err:
+                return role_err
             cleaned_items.append(
                 {
                     "id": str(it.get("id") or f"item_{idx + 1}")[:40],
@@ -11064,7 +12332,7 @@ async def handle_save_economy(request):
         "currency_name": str(data.get("currency_name") or "Coins").strip()[:24] or "Coins",
         "currency_emoji": str(data.get("currency_emoji") or "🪙").strip()[:16] or "🪙",
         "daily_amount": max(1, min(100_000, parse_int(data.get("daily_amount")) or 150)),
-        "msg_coins": max(0, min(500, parse_int(data.get("msg_coins")) if data.get("msg_coins") is not None else 5)),
+        "msg_coins": max(0, min(500, _parse_int_default(data.get("msg_coins"), 5))),
         "shop_items": cleaned_items,
     }
     if not await save_guild_section(guild.id, "economy", eco_cfg):
@@ -11093,14 +12361,18 @@ async def handle_save_birthdays(request):
     ch_str = str(data.get("channel_id") or "").strip()
     if ch_str:
         cid = parse_int(ch_str)
-        if not cid or not guild.get_channel(cid):
-            return json_response({"error": "Der ausgewählte Geburtstags-Kanal gehört nicht zu diesem Server."}, status=400)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Der ausgewählte Geburtstags-Textkanal gehört nicht zu diesem Server."}, status=400)
 
     role_str = str(data.get("role_id") or "").strip()
     if role_str:
         rid = parse_int(role_str)
-        if not rid or not guild.get_role(rid):
+        bd_role = guild.get_role(rid) if rid else None
+        if not bd_role:
             return json_response({"error": "Die ausgewählte Geburtstags-Rolle gehört nicht zu diesem Server."}, status=400)
+        role_err = await _check_safe_assignable_role(request, guild, bd_role, "Geburtstags-Rolle")
+        if role_err:
+            return role_err
 
     bday_cfg = {
         "enabled": bool(data.get("enabled", False)),
@@ -11296,14 +12568,15 @@ async def slash_coins(interaction: discord.Interaction, mitglied: discord.Member
         return
     eco = get_guild_economy_config(interaction.guild.id)
     if not eco.get("enabled"):
-        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
         return
     target = mitglied or interaction.user
     gdata = get_guild_runtime_data(interaction.guild.id)
     bal = int(gdata.setdefault("economy_balances", {}).get(str(target.id), 0) or 0)
+    bal_fmt = f"{bal:,}".replace(",", ".")
     emb = discord.Embed(
         title=f"{eco['currency_emoji']} {eco['currency_name']}-Kontostand",
-        description=f"{target.mention} besitzt aktuell **{bal:,} {eco['currency_emoji']} {eco['currency_name']}**.".replace(",", "."),
+        description=f"{target.mention} besitzt aktuell **{bal_fmt} {eco['currency_emoji']} {eco['currency_name']}**.",
         color=get_guild_embed_color(interaction.guild.id),
     )
     emb.set_footer(text="Tipp: Mit /daily tägliche Belohnung abholen & mit /shop Rollen kaufen!")
@@ -11316,7 +12589,7 @@ async def slash_daily(interaction: discord.Interaction):
         return
     eco = get_guild_economy_config(interaction.guild.id)
     if not eco.get("enabled"):
-        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
         return
     today_key = _get_guild_now(interaction.guild.id).strftime("%Y-%m-%d")
     gdata = get_guild_runtime_data(interaction.guild.id)
@@ -11324,7 +12597,7 @@ async def slash_daily(interaction: discord.Interaction):
     uid = str(interaction.user.id)
     if daily_map.get(uid) == today_key:
         await interaction.response.send_message(
-            f"⏳ Du hast deine tägliche Belohnung heute bereits abgeholt! Komm morgen wieder vorbei.",
+            f"Du hast deine tägliche Belohnung heute bereits abgeholt! Komm morgen wieder vorbei.",
             ephemeral=True,
         )
         return
@@ -11334,8 +12607,10 @@ async def slash_daily(interaction: discord.Interaction):
     bals[uid] = new_bal
     daily_map[uid] = today_key
     save_server_data()
+    amt_fmt = f"{amount:,}".replace(",", ".")
+    bal_fmt = f"{new_bal:,}".replace(",", ".")
     await interaction.response.send_message(
-        f"🎁 **Daily abgeholt!** Du hast **+{amount:,} {eco['currency_emoji']} {eco['currency_name']}** erhalten! Neuer Kontostand: **{new_bal:,}**.".replace(",", ".")
+        f"**Daily abgeholt!** Du hast **+{amt_fmt} {eco['currency_emoji']} {eco['currency_name']}** erhalten! Neuer Kontostand: **{bal_fmt}**."
     )
 
 
@@ -11345,11 +12620,11 @@ async def slash_shop(interaction: discord.Interaction):
         return
     eco = get_guild_economy_config(interaction.guild.id)
     if not eco.get("enabled"):
-        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
         return
     items = eco.get("shop_items") or []
     if not items:
-        await interaction.response.send_message("🛒 Der Rollen-Shop ist aktuell noch leer. Admins können Artikel im Dashboard anlegen.", ephemeral=True)
+        await interaction.response.send_message("Der Rollen-Shop ist aktuell noch leer. Admins können Artikel im Dashboard anlegen.", ephemeral=True)
         return
     gdata = get_guild_runtime_data(interaction.guild.id)
     bal = int(gdata.setdefault("economy_balances", {}).get(str(interaction.user.id), 0) or 0)
@@ -11357,9 +12632,10 @@ async def slash_shop(interaction: discord.Interaction):
     for idx, it in enumerate(items, start=1):
         role = interaction.guild.get_role(parse_int(it.get("role_id")))
         role_txt = role.mention if role else "(Rolle gelöscht)"
-        lines.append(f"**{idx}. {it['name']}** — `{it['price']:,}` {eco['currency_emoji']} {eco['currency_name']} → {role_txt}".replace(",", "."))
+        price_fmt = f"{int(it['price']):,}".replace(",", ".")
+        lines.append(f"**{idx}. {it['name']}** — `{price_fmt}` {eco['currency_emoji']} {eco['currency_name']} → {role_txt}")
     emb = discord.Embed(
-        title=f"🛒 {interaction.guild.name} – Rollen-Shop",
+        title=f"{interaction.guild.name} – Rollen-Shop",
         description="\n".join(lines),
         color=get_guild_embed_color(interaction.guild.id),
     )
@@ -11374,10 +12650,13 @@ async def slash_buy(interaction: discord.Interaction, artikel: str):
         return
     eco = get_guild_economy_config(interaction.guild.id)
     if not eco.get("enabled"):
-        await interaction.response.send_message("ℹ️ Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Das Coins- & Shop-System ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
         return
     items = eco.get("shop_items") or []
     q = artikel.strip().lower()
+    if not q:
+        await interaction.response.send_message("Bitte gib eine Artikelnummer oder einen Namen an (siehe `/shop`).", ephemeral=True)
+        return
     chosen = None
     if q.isdigit():
         idx = int(q) - 1
@@ -11389,46 +12668,56 @@ async def slash_buy(interaction: discord.Interaction, artikel: str):
                 chosen = it
                 break
     if not chosen:
-        await interaction.response.send_message("❌ Artikel nicht gefunden. Nutze `/shop`, um alle Artikel zu sehen.", ephemeral=True)
+        await interaction.response.send_message("Artikel nicht gefunden. Nutze `/shop`, um alle Artikel zu sehen.", ephemeral=True)
         return
 
     role = interaction.guild.get_role(parse_int(chosen.get("role_id")))
     if not role:
-        await interaction.response.send_message("❌ Die zugehörige Rolle existiert auf diesem Server nicht mehr.", ephemeral=True)
+        await interaction.response.send_message("Die zugehörige Rolle existiert auf diesem Server nicht mehr.", ephemeral=True)
         return
-    if isinstance(interaction.user, discord.Member) and role in interaction.user.roles:
-        await interaction.response.send_message(f"ℹ️ Du besitzt die Rolle **{role.name}** bereits!", ephemeral=True)
+    if not _is_role_safe_for_auto_grant(role):
+        await interaction.response.send_message("Diese Rolle besitzt geschützte Admin-/Mod-Rechte und darf nicht über den Shop gekauft werden.", ephemeral=True)
         return
 
-    gdata = get_guild_runtime_data(interaction.guild.id)
-    bals = gdata.setdefault("economy_balances", {})
-    uid = str(interaction.user.id)
-    bal = int(bals.get(uid, 0) or 0)
-    price = int(chosen["price"])
-    if bal < price:
-        await interaction.response.send_message(
-            f"❌ Nicht genug {eco['currency_name']}! Du brauchst **{price}** {eco['currency_emoji']}, hast aber nur **{bal}** {eco['currency_emoji']}.",
-            ephemeral=True,
+    await interaction.response.defer(ephemeral=True)
+    buy_lock = _buy_locks.setdefault((interaction.guild.id, interaction.user.id), asyncio.Lock())
+    async with buy_lock:
+        if isinstance(interaction.user, discord.Member) and role in interaction.user.roles:
+            await interaction.followup.send(f"Du besitzt die Rolle **{role.name}** bereits!", ephemeral=True)
+            return
+
+        gdata = get_guild_runtime_data(interaction.guild.id)
+        bals = gdata.setdefault("economy_balances", {})
+        uid = str(interaction.user.id)
+        bal = int(bals.get(uid, 0) or 0)
+        price = int(chosen["price"])
+        if bal < price:
+            await interaction.followup.send(
+                f"Nicht genug {eco['currency_name']}! Du brauchst **{price}** {eco['currency_emoji']}, hast aber nur **{bal}** {eco['currency_emoji']}.",
+                ephemeral=True,
+            )
+            return
+
+        bals[uid] = bal - price
+        try:
+            await interaction.user.add_roles(role, reason=f"Im Rollen-Shop gekauft: {chosen['name']}")
+        except discord.Forbidden:
+            bals[uid] = int(bals.get(uid, 0) or 0) + price
+            await interaction.followup.send(
+                "Ich kann dir diese Rolle nicht zuweisen (meine Bot-Rolle muss in den Server-Einstellungen über der Shop-Rolle stehen).",
+                ephemeral=True,
+            )
+            return
+        except Exception as e:
+            bals[uid] = int(bals.get(uid, 0) or 0) + price
+            print(f"Fehler in /buy ({interaction.guild.id}): {e}")
+            await interaction.followup.send("Fehler beim Zuweisen der Rolle.", ephemeral=True)
+            return
+
+        save_server_data()
+        await interaction.followup.send(
+            f"**Gekauft!** Du hast **{chosen['name']}** ({role.mention}) für **{price} {eco['currency_emoji']} {eco['currency_name']}** erworben! Restguthaben: **{bals[uid]}**."
         )
-        return
-
-    try:
-        await interaction.user.add_roles(role, reason=f"Im Rollen-Shop gekauft: {chosen['name']}")
-    except discord.Forbidden:
-        await interaction.response.send_message(
-            "❌ Ich kann dir diese Rolle nicht zuweisen (meine Bot-Rolle muss in den Server-Einstellungen über der Shop-Rolle stehen).",
-            ephemeral=True,
-        )
-        return
-    except Exception as e:
-        await interaction.response.send_message(f"❌ Fehler beim Zuweisen der Rolle: {e}", ephemeral=True)
-        return
-
-    bals[uid] = bal - price
-    save_server_data()
-    await interaction.response.send_message(
-        f"🎉 **Gekauft!** Du hast **{chosen['name']}** ({role.mention}) für **{price} {eco['currency_emoji']} {eco['currency_name']}** erworben! Restguthaben: **{bals[uid]}**."
-    )
 
 
 @bot.tree.command(name="geburtstag", description="Trägt deinen Geburtstag ein, damit dir der Bot automatisch gratuliert")
@@ -11438,20 +12727,23 @@ async def slash_birthday_set(interaction: discord.Interaction, tag: int, monat: 
         return
     bday_cfg = get_guild_birthdays_config(interaction.guild.id)
     if not bday_cfg.get("enabled"):
-        await interaction.response.send_message("ℹ️ Der Geburtstags-Bot ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
+        await interaction.response.send_message("Der Geburtstags-Bot ist auf diesem Server aktuell nicht aktiviert.", ephemeral=True)
         return
     try:
         datetime(2024, monat, tag)  # 2024 = Schaltjahr, erlaubt 29.02.
     except ValueError:
-        await interaction.response.send_message("❌ Ungültiges Datum! Bitte gib einen gültigen Tag (1–31) und Monat (1–12) an.", ephemeral=True)
+        await interaction.response.send_message("Ungültiges Datum! Bitte gib einen gültigen Tag (1–31) und Monat (1–12) an.", ephemeral=True)
         return
 
     gdata = get_guild_runtime_data(interaction.guild.id)
     bdays = gdata.setdefault("birthdays", {})
-    bdays[str(interaction.user.id)] = {"day": tag, "month": monat, "last_wished_year": 0}
+    wished_map = gdata.setdefault("birthday_wished_years", {})
+    uid_s = str(interaction.user.id)
+    prev_yr = max(int((bdays.get(uid_s) or {}).get("last_wished_year", 0) or 0), int(wished_map.get(uid_s, 0) or 0))
+    bdays[uid_s] = {"day": tag, "month": monat, "last_wished_year": prev_yr}
     save_server_data()
     await interaction.response.send_message(
-        f"🎂 Gespeichert! Dein Geburtstag (**{tag:02d}.{monat:02d}.**) ist auf diesem Server eingetragen.",
+        f"Gespeichert! Dein Geburtstag (**{tag:02d}.{monat:02d}.**) ist auf diesem Server eingetragen.",
         ephemeral=True,
     )
 
@@ -11461,12 +12753,16 @@ async def slash_birthday_remove(interaction: discord.Interaction):
     if not interaction.guild:
         return
     gdata = get_guild_runtime_data(interaction.guild.id)
-    removed = gdata.setdefault("birthdays", {}).pop(str(interaction.user.id), None)
+    uid_s = str(interaction.user.id)
+    removed = gdata.setdefault("birthdays", {}).pop(uid_s, None)
     if removed:
+        if isinstance(removed, dict) and int(removed.get("last_wished_year", 0) or 0) > 0:
+            wished_map = gdata.setdefault("birthday_wished_years", {})
+            wished_map[uid_s] = max(int(wished_map.get(uid_s, 0) or 0), int(removed["last_wished_year"]))
         save_server_data()
-        await interaction.response.send_message("🗑️ Dein Geburtstag wurde von diesem Server entfernt.", ephemeral=True)
+        await interaction.response.send_message("Dein Geburtstag wurde von diesem Server entfernt.", ephemeral=True)
     else:
-        await interaction.response.send_message("ℹ️ Auf diesem Server war kein Geburtstag für dich gespeichert.", ephemeral=True)
+        await interaction.response.send_message("Auf diesem Server war kein Geburtstag für dich gespeichert.", ephemeral=True)
 
 
 @tasks.loop(minutes=30)
@@ -11480,16 +12776,30 @@ async def check_birthdays_loop():
             role_id = parse_int(bday_cfg.get("role_id"))
             bday_role = guild.get_role(role_id) if role_id else None
 
-            # 1) Abgelaufene 24h-Geburtstagsrollen entfernen
+            # 1) Abgelaufene 24h-Geburtstagsrollen entfernen (nur bei Erfolg/NotFound löschen!)
             expiries = gdata.setdefault("birthday_role_expiries", {})
-            for uid_str, exp_ts in list(expiries.items()):
-                if now_ts >= float(exp_ts or 0):
+            for uid_str, exp_val in list(expiries.items()):
+                exp_ts = float(exp_val.get("expires_at", 0) if isinstance(exp_val, dict) else (exp_val or 0))
+                exp_rid = parse_int(exp_val.get("role_id")) if isinstance(exp_val, dict) else role_id
+                if now_ts >= exp_ts:
+                    target_role = guild.get_role(exp_rid) if exp_rid else bday_role
                     member = guild.get_member(parse_int(uid_str))
-                    if member and bday_role and bday_role in member.roles:
+                    if member is None and parse_int(uid_str):
                         try:
-                            await member.remove_roles(bday_role, reason="Geburtstags-Rolle (24h) abgelaufen")
+                            member = await guild.fetch_member(parse_int(uid_str))
+                        except discord.NotFound:
+                            expiries.pop(uid_str, None)
+                            dirty = True
+                            continue
                         except Exception:
+                            continue
+                    if member and target_role and target_role in member.roles:
+                        try:
+                            await member.remove_roles(target_role, reason="Geburtstags-Rolle (24h) abgelaufen")
+                        except discord.NotFound:
                             pass
+                        except Exception:
+                            continue
                     expiries.pop(uid_str, None)
                     dirty = True
 
@@ -11498,7 +12808,7 @@ async def check_birthdays_loop():
                 continue
             ch_id = parse_int(bday_cfg.get("channel_id"))
             ch = guild.get_channel(ch_id) if ch_id else None
-            if not ch:
+            if not isinstance(ch, discord.TextChannel):
                 continue
 
             local_now = _get_guild_now(guild.id)
@@ -11525,7 +12835,7 @@ async def check_birthdays_loop():
                 msg_text = str(bday_cfg.get("message") or default_guild_config()["birthdays"]["message"]).replace("{user}", member.mention)
                 try:
                     emb = discord.Embed(
-                        title="🎂 Alles Gute zum Geburtstag!",
+                        title="Alles Gute zum Geburtstag!",
                         description=msg_text,
                         color=get_guild_embed_color(guild.id),
                     )
@@ -11533,17 +12843,18 @@ async def check_birthdays_loop():
                         emb.set_thumbnail(url=str(member.display_avatar.url))
                     await ch.send(content=member.mention, embed=emb)
                     info["last_wished_year"] = t_year
+                    gdata.setdefault("birthday_wished_years", {})[uid_str] = t_year
                     dirty = True
-                    if bday_role and bday_role not in member.roles:
+                    if bday_role and bday_role not in member.roles and _is_role_safe_for_auto_grant(bday_role):
                         try:
                             await member.add_roles(bday_role, reason="Automatische 24h Geburtstags-Rolle")
-                            expiries[uid_str] = now_ts + 86400
+                            expiries[uid_str] = {"expires_at": now_ts + 86400, "role_id": str(bday_role.id)}
                         except Exception:
                             pass
                 except Exception as b_err:
-                    print(f"⚠️ Geburtstags-Nachricht fehlgeschlagen auf '{guild.name}': {b_err}")
+                    print(f"Geburtstags-Nachricht fehlgeschlagen auf '{guild.name}': {b_err}")
         except Exception as g_err:
-            print(f"⚠️ check_birthdays_loop Fehler auf '{guild.name}': {g_err}")
+            print(f"check_birthdays_loop Fehler auf '{guild.name}': {g_err}")
     if dirty:
         save_server_data()
 
@@ -11610,7 +12921,7 @@ def get_guild_auto_responder_config(guild_id):
                     "match_type": mt,
                     "response": resp_txt,
                     "as_embed": bool(r.get("as_embed", False)),
-                    "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                    "color": color_to_hex(r.get("color", "#6E7BF2"), default="#6E7BF2"),
                     "enabled": r.get("enabled", True) is not False,
                 }
             )
@@ -11659,11 +12970,12 @@ def _build_role_panel_view(style: str, items: list):
         for it in items[:25]:
             opt_kw = {"label": it["label"][:100], "value": str(it["role_id"])}
             if it.get("emoji"):
-                try:
-                    opt_kw["emoji"] = it["emoji"]
-                except Exception:
-                    pass
-            options.append(discord.SelectOption(**opt_kw))
+                opt_kw["emoji"] = it["emoji"]
+            try:
+                options.append(discord.SelectOption(**opt_kw))
+            except Exception:
+                opt_kw.pop("emoji", None)
+                options.append(discord.SelectOption(**opt_kw))
         sel = discord.ui.Select(
             placeholder="Wähle hier deine Rollen aus...",
             min_values=0,
@@ -11695,22 +13007,27 @@ async def handle_role_button_interaction(interaction: discord.Interaction, role_
     rid = parse_int(role_id_raw)
     role = interaction.guild.get_role(rid) if rid else None
     if not role:
-        await interaction.response.send_message("❌ Diese Rolle existiert auf dem Server nicht mehr.", ephemeral=True)
+        await interaction.response.send_message("Diese Rolle existiert auf dem Server nicht mehr.", ephemeral=True)
         return
+    if not _is_role_safe_for_auto_grant(role):
+        await interaction.response.send_message("Diese Rolle besitzt geschützte Admin-/Mod-Berechtigungen und kann nicht selbst vergeben werden.", ephemeral=True)
+        return
+    await interaction.response.defer(ephemeral=True)
     try:
         if role in interaction.user.roles:
             await interaction.user.remove_roles(role, reason="Button-Rollen-Panel abgewählt")
-            await interaction.response.send_message(f"🗑️ Rolle **{role.name}** wurde entfernt.", ephemeral=True)
+            await interaction.followup.send(f"Rolle **{role.name}** wurde entfernt.", ephemeral=True)
         else:
             await interaction.user.add_roles(role, reason="Button-Rollen-Panel ausgewählt")
-            await interaction.response.send_message(f"✅ Du hast jetzt die Rolle **{role.name}**!", ephemeral=True)
+            await interaction.followup.send(f"Du hast jetzt die Rolle **{role.name}**!", ephemeral=True)
     except discord.Forbidden:
-        await interaction.response.send_message(
-            "❌ Ich kann diese Rolle nicht vergeben – bitte ziehe meine Bot-Rolle in den Server-Einstellungen über diese Rolle.",
+        await interaction.followup.send(
+            "Ich kann diese Rolle nicht vergeben – bitte ziehe meine Bot-Rolle in den Server-Einstellungen über diese Rolle.",
             ephemeral=True,
         )
     except Exception as e:
-        await interaction.response.send_message(f"❌ Fehler beim Ändern der Rolle: {e}", ephemeral=True)
+        print(f"Fehler in handle_role_button_interaction: {e}")
+        await interaction.followup.send("Fehler beim Ändern der Rolle.", ephemeral=True)
 
 
 async def handle_role_dropdown_interaction(interaction: discord.Interaction):
@@ -11726,36 +13043,115 @@ async def handle_role_dropdown_interaction(interaction: discord.Interaction):
                         menu_role_ids.add(str(opt.value))
     except Exception:
         pass
-    menu_role_ids |= selected_ids
+    selected_ids &= menu_role_ids
 
-    added, removed, failed = [], [], []
+    await interaction.response.defer(ephemeral=True)
+    to_add, to_remove = [], []
     for rid_str in menu_role_ids:
         rid = parse_int(rid_str)
         role = interaction.guild.get_role(rid) if rid else None
-        if not role:
+        if not role or not _is_role_safe_for_auto_grant(role):
             continue
         want = rid_str in selected_ids
         has = role in interaction.user.roles
+        if want and not has:
+            to_add.append(role)
+        elif not want and has:
+            to_remove.append(role)
+
+    added, removed, failed = [], [], []
+    if to_add:
         try:
-            if want and not has:
-                await interaction.user.add_roles(role, reason="Dropdown-Rollen-Panel")
-                added.append(role.name)
-            elif not want and has:
-                await interaction.user.remove_roles(role, reason="Dropdown-Rollen-Panel")
-                removed.append(role.name)
+            await interaction.user.add_roles(*to_add, reason="Dropdown-Rollen-Panel")
+            added.extend(r.name for r in to_add)
         except Exception:
-            failed.append(role.name)
+            for r in to_add:
+                try:
+                    await interaction.user.add_roles(r, reason="Dropdown-Rollen-Panel")
+                    added.append(r.name)
+                except Exception:
+                    failed.append(r.name)
+    if to_remove:
+        try:
+            await interaction.user.remove_roles(*to_remove, reason="Dropdown-Rollen-Panel")
+            removed.extend(r.name for r in to_remove)
+        except Exception:
+            for r in to_remove:
+                try:
+                    await interaction.user.remove_roles(r, reason="Dropdown-Rollen-Panel")
+                    removed.append(r.name)
+                except Exception:
+                    failed.append(r.name)
 
     parts = []
     if added:
-        parts.append("✅ Hinzugefügt: " + ", ".join(f"**{n}**" for n in added))
+        parts.append("Hinzugefügt: " + ", ".join(f"**{n}**" for n in added))
     if removed:
-        parts.append("🗑️ Entfernt: " + ", ".join(f"**{n}**" for n in removed))
+        parts.append("Entfernt: " + ", ".join(f"**{n}**" for n in removed))
     if failed:
-        parts.append("⚠️ Nicht änderbar (Bot-Rolle zu tief): " + ", ".join(failed))
+        parts.append("Nicht änderbar (Bot-Rolle zu tief): " + ", ".join(failed))
     if not parts:
-        parts.append("ℹ️ Deine Rollen sind bereits unverändert.")
-    await interaction.response.send_message("\n".join(parts), ephemeral=True)
+        parts.append("Deine Rollen sind bereits unverändert.")
+    await interaction.followup.send("\n".join(parts), ephemeral=True)
+
+
+def _is_role_safe_for_auto_grant(role: discord.Role) -> bool:
+    """Prüft zur Laufzeit, ob eine Rolle sicher automatisch/per Klick vergeben werden darf."""
+    if not role or role.is_default() or role.managed:
+        return False
+    rp = role.permissions
+    return not any((
+        rp.administrator,
+        rp.manage_guild,
+        rp.manage_roles,
+        rp.ban_members,
+        rp.kick_members,
+        rp.manage_channels,
+        rp.manage_webhooks,
+        rp.moderate_members,
+        rp.manage_messages,
+        rp.mention_everyone,
+        rp.manage_threads,
+        rp.manage_nicknames,
+        rp.move_members,
+        rp.mute_members,
+        rp.deafen_members,
+        rp.view_audit_log,
+    ))
+
+
+async def _check_safe_assignable_role(request, guild: discord.Guild, role: discord.Role, label: str = "Rolle"):
+    """Verhindert Privilege-Escalation über Self-Role-/Verifizierungs-/Utility-Rollen (fail-closed)."""
+    if not role or role.is_default() or role.managed:
+        return json_response({"error": f"{label} darf nicht @everyone oder eine verwaltete Bot-Rolle sein."}, status=400)
+    if not _is_role_safe_for_auto_grant(role):
+        return json_response(
+            {"error": f"{label} „{role.name}“ besitzt kritische Admin-/Mod-Berechtigungen und darf nicht automatisch vergeben werden."},
+            status=400,
+        )
+    if not has_valid_admin_api_key(request):
+        auth_h = request.headers.get("Authorization", "").strip()
+        if auth_h.startswith("Bearer "):
+            uid_s, _ = await resolve_oauth_user_id(auth_h[7:].strip())
+            uid_i = parse_int(uid_s)
+            if uid_i and uid_i != guild.owner_id:
+                req_m = guild.get_member(uid_i)
+                if req_m is None:
+                    try:
+                        req_m = await guild.fetch_member(uid_i)
+                    except Exception:
+                        req_m = None
+                if req_m is None:
+                    return json_response(
+                        {"error": f"Deine Rollen-Hierarchie konnte für {label} nicht geprüft werden."},
+                        status=403,
+                    )
+                if role >= req_m.top_role:
+                    return json_response(
+                        {"error": f"{label} „{role.name}“ steht gleich hoch oder höher als deine eigene Rolle."},
+                        status=403,
+                    )
+    return None
 
 
 async def handle_post_role_panel(request):
@@ -11786,8 +13182,12 @@ async def handle_post_role_panel(request):
             lbl = str(it.get("label") or "").strip()[:60]
             if not rid or not lbl or str(rid) in seen_roles:
                 continue
-            if not guild.get_role(rid):
+            role_obj = guild.get_role(rid)
+            if not role_obj:
                 return json_response({"error": f"Rolle für '{lbl}' gehört nicht zu diesem Server."}, status=400)
+            role_err = await _check_safe_assignable_role(request, guild, role_obj, label=f"Self-Rolle '{lbl}'")
+            if role_err:
+                return role_err
             st = str(it.get("style") or "primary").lower()
             if st not in ("primary", "secondary", "success", "danger"):
                 st = "primary"
@@ -11809,9 +13209,9 @@ async def handle_post_role_panel(request):
 
     preset = {
         "channel_id": str(cid),
-        "title": str(data.get("title") or "🎭 Wähle deine Rollen").strip()[:120] or "🎭 Wähle deine Rollen",
+        "title": str(data.get("title") or "Wähle deine Rollen").strip()[:120] or "Wähle deine Rollen",
         "desc": str(data.get("desc") or "").strip()[:1800],
-        "color": color_to_hex(data.get("color", "#5865F2"), default="#5865F2"),
+        "color": color_to_hex(data.get("color", "#6E7BF2"), default="#6E7BF2"),
         "style": style,
         "items": cleaned,
     }
@@ -11821,7 +13221,7 @@ async def handle_post_role_panel(request):
         emb = discord.Embed(
             title=preset["title"],
             description=preset["desc"] or "Klicke unten auf deine gewünschten Rollen!",
-            color=parse_color(preset["color"], default=0x5865F2),
+            color=parse_color(preset["color"], default=0x6E7BF2),
         )
         emb.set_footer(text=f"{guild.name} • Self-Roles ({len(cleaned)} Rollen)")
         view = _build_role_panel_view(style, cleaned)
@@ -11864,7 +13264,7 @@ async def handle_save_auto_responder(request):
                     "match_type": mt,
                     "response": resp_txt,
                     "as_embed": bool(r.get("as_embed", False)),
-                    "color": color_to_hex(r.get("color", "#5865F2"), default="#5865F2"),
+                    "color": color_to_hex(r.get("color", "#6E7BF2"), default="#6E7BF2"),
                     "enabled": r.get("enabled", True) is not False,
                 }
             )
@@ -11907,7 +13307,7 @@ def _build_schedule_embed_and_text(guild_id):
         twitch_parts.append(f"{wd_short} {sl['time']} ({sl['game']})")
 
     emb = discord.Embed(
-        title=cfg.get("title") or "📅 Mein Stream-Zeitplan",
+        title=cfg.get("title") or "Mein Stream-Zeitplan",
         description="\n\n".join(lines) if lines else "Aktuell sind noch keine Stream-Termine eingetragen.",
         color=parse_color(cfg.get("color", "#9146FF"), default=0x9146FF),
         timestamp=datetime.now(timezone.utc),
@@ -11915,7 +13315,7 @@ def _build_schedule_embed_and_text(guild_id):
     if upcoming_sorted:
         next_ts, next_sl = upcoming_sorted[0]
         emb.add_field(
-            name="🔴 Nächster Stream",
+            name="Nächster Stream",
             value=f"**{next_sl['game']}** startet **<t:{next_ts}:R>** (<t:{next_ts}:t>)",
             inline=False,
         )
@@ -11928,7 +13328,7 @@ def _build_schedule_embed_and_text(guild_id):
         if upcoming_sorted:
             diff_min = max(1, int((upcoming_sorted[0][0] - int(time.time())) // 60))
             next_hint = f" | Nächster Stream ({upcoming_sorted[0][1]['game']}) in {format_duration_dhm(diff_min)}!"
-        twitch_txt = "📅 Stream-Plan: " + " • ".join(twitch_parts) + next_hint
+        twitch_txt = "Stream-Plan: " + " • ".join(twitch_parts) + next_hint
     return emb, twitch_txt
 
 
@@ -11945,11 +13345,12 @@ async def handle_save_schedule(request):
     ch_str = str(data.get("channel_id") or "").strip()
     if ch_str:
         cid = parse_int(ch_str)
-        if not cid or not guild.get_channel(cid):
-            return json_response({"error": "Der ausgewählte Zeitplan-Kanal gehört nicht zu diesem Server."}, status=400)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Der ausgewählte Zeitplan-Textkanal gehört nicht zu diesem Server."}, status=400)
 
     cleaned_slots = []
-    for sl in (data.get("slots") or [])[:14]:
+    raw_slots = data.get("slots") if isinstance(data.get("slots"), list) else []
+    for sl in raw_slots[:14]:
         if not isinstance(sl, dict):
             continue
         wd = parse_int(sl.get("weekday"))
@@ -11969,7 +13370,7 @@ async def handle_save_schedule(request):
     sched_cfg = {
         "enabled": bool(data.get("enabled", False)),
         "channel_id": ch_str,
-        "title": str(data.get("title") or "📅 Mein Stream-Zeitplan").strip()[:120] or "📅 Mein Stream-Zeitplan",
+        "title": str(data.get("title") or "Mein Stream-Zeitplan").strip()[:120] or "Mein Stream-Zeitplan",
         "note": str(data.get("note") or "").strip()[:600],
         "color": color_to_hex(data.get("color", "#9146FF"), default="#9146FF"),
         "twitch_cmd_enabled": data.get("twitch_cmd_enabled", True) is not False,
@@ -12008,7 +13409,9 @@ async def handle_post_schedule(request):
                 wd = parse_int(sl.get("weekday"))
                 tm = str(sl.get("time") or "").strip()
                 if wd is not None and 0 <= wd <= 6 and re.fullmatch(r"\d{2}:\d{2}", tm):
-                    cleaned_slots.append({"weekday": wd, "time": tm, "game": str(sl.get("game") or "Livestream").strip()[:80] or "Livestream"})
+                    hh, mm = int(tm[:2]), int(tm[3:])
+                    if 0 <= hh <= 23 and 0 <= mm <= 59:
+                        cleaned_slots.append({"weekday": wd, "time": f"{hh:02d}:{mm:02d}", "game": str(sl.get("game") or "Livestream").strip()[:80] or "Livestream"})
         cleaned_slots.sort(key=lambda x: (x["weekday"], x["time"]))
         cur["slots"] = cleaned_slots
     cur["enabled"] = True
@@ -12062,7 +13465,8 @@ async def handle_bot_diagnostics(request):
         return json_response({"error": "Nur der Bot-Besitzer darf die System-Diagnose einsehen."}, status=403)
 
     uptime_sec = max(0, int(time.time() - BOT_STARTED_AT))
-    ping_ms = round((bot.latency or 0.0) * 1000) if bot.is_ready() else 0
+    raw_lat = bot.latency if bot.is_ready() else 0.0
+    ping_ms = round(raw_lat * 1000) if (isinstance(raw_lat, (int, float)) and math.isfinite(raw_lat)) else 0
     obs_alerts_ws = sum(len(s) for s in obs_alert_ws_clients.values())
     obs_chat_ws = sum(len(s) for s in obs_chatbox_ws_clients.values())
     active_tc = sum(1 for w in twitch_chatbots.values() if getattr(w, "connected", False))
@@ -12130,7 +13534,7 @@ async def handle_setup_stat_channels(request):
     if err:
         return err
 
-    category_name = str(data.get("category_name", "📊 SERVER STATS 📊") or "📊 SERVER STATS 📊").strip()
+    category_name = str(data.get("category_name", "SERVER STATS 📊") or "SERVER STATS 📊").strip()
     channel_type = str(data.get("channel_type", "text") or "text").strip().lower()
     if channel_type not in ("text", "voice"):
         channel_type = "text"
@@ -12153,7 +13557,7 @@ async def handle_setup_stat_channels(request):
             include_channels=include_channels,
             include_boosts=include_boosts,
         )
-        print(f"📊 Server Stats für '{guild.name}' automatisch erstellt: {', '.join(created_names)}")
+        print(f"Server Stats für '{guild.name}' automatisch erstellt: {', '.join(created_names)}")
         return json_response({"success": True, "stat_channels": sc_cfg, "created": created_names})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung 'Kanäle verwalten' auf diesem Server."}, status=403)
@@ -12245,16 +13649,22 @@ async def handle_post_ticket_panel(request):
     if not channel:
         return json_response({"error": "Kanal nicht gefunden oder gehört nicht zu diesem Server."}, status=404)
 
-    title = str(data.get("title", "🎫 Support-Ticket eröffnen") or "🎫 Support-Ticket eröffnen").strip()
+    title = str(data.get("title", "Support-Ticket eröffnen") or "Support-Ticket eröffnen").strip()[:256]
     desc = str(
         data.get("desc", "Klicke unten auf den Button, um ein Ticket mit dem Team zu öffnen.")
         or "Klicke unten auf den Button, um ein Ticket mit dem Team zu öffnen."
-    ).strip()
-    color = parse_color(data.get("color", 0x5865F2))
+    ).strip()[:4000]
+    color = parse_color(data.get("color", 0x6E7BF2))
 
     existing = get_guild_config(guild.id).get("tickets", {})
     if not isinstance(existing, dict):
         existing = {}
+
+    transcript_channel_id = str(data.get("transcript_channel_id", existing.get("transcript_channel_id", "")) or "").strip()
+    if transcript_channel_id:
+        tcid = parse_int(transcript_channel_id)
+        if not tcid or not await fetch_guild_text_channel(guild, tcid):
+            return json_response({"error": "Transkript-Kanal gehört nicht zu diesem Server."}, status=400)
 
     raw_roles = data.get("support_role_ids", existing.get("support_role_ids", []))
     cleaned_support_roles = []
@@ -12268,7 +13678,7 @@ async def handle_post_ticket_panel(request):
         "panel_channel_id": str(channel_id),
         "panel_title": title,
         "panel_desc": desc,
-        "panel_color": color_to_hex(data.get("color", existing.get("panel_color", "#5865F2")), default="#5865F2"),
+        "panel_color": color_to_hex(data.get("color", existing.get("panel_color", "#6E7BF2")), default="#6E7BF2"),
         "panel_author_name": str(data.get("panel_author_name", existing.get("panel_author_name", "")) or "").strip()[:256],
         "panel_author_icon_url": _sanitize_embed_image_url(
             data.get("panel_author_icon_url", existing.get("panel_author_icon_url", "")),
@@ -12293,11 +13703,11 @@ async def handle_post_ticket_panel(request):
             )
             or "Willkommen {user}! Ein Teammitglied wird sich gleich um dein Anliegen kümmern."
         ),
-        "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#23A55A"),
+        "embed_color": color_to_hex(data.get("embed_color", existing.get("embed_color", "#23a55a")), default="#4CC38A"),
         "support_role_ids": cleaned_support_roles,
         "ping_support_roles": bool(data.get("ping_support_roles", existing.get("ping_support_roles", True))),
         "transcript_enabled": bool(data.get("transcript_enabled", existing.get("transcript_enabled", False))),
-        "transcript_channel_id": str(data.get("transcript_channel_id", existing.get("transcript_channel_id", "")) or "").strip(),
+        "transcript_channel_id": transcript_channel_id,
         "transcript_send_dm": bool(data.get("transcript_send_dm", existing.get("transcript_send_dm", False))),
         "panel_buttons": sanitize_ticket_buttons(data.get("panel_buttons", existing.get("panel_buttons")), guild=guild),
     }
@@ -12346,7 +13756,7 @@ async def handle_start_giveaway(request):
     if not channel_id:
         return json_response({"error": "Ungültige oder fehlende channel_id."}, status=400)
 
-    prize = str(data.get("prize", "Überraschung") or "Überraschung").strip()
+    prize = str(data.get("prize", "Überraschung") or "Überraschung").strip()[:200]
     duration = parse_int(data.get("duration_minutes", 10))
     winners_count = parse_int(data.get("winners_count", 1))
 
@@ -12372,16 +13782,23 @@ async def handle_start_giveaway(request):
 
         ends_at = int(time.time()) + (duration * 60)
         embed = discord.Embed(
-            title=f"🎉 GEWINNSPIEL: {prize} 🎉",
+            title=f"GEWINNSPIEL: {prize} 🎉",
             description=(
                 f"Reagiere mit 🎉, um teilzunehmen!\n\n"
                 f"**Endet:** <t:{ends_at}:R> (<t:{ends_at}:t>)\n"
                 f"**Gewinner:** {winners_count}"
             ),
-            color=0xFEE75C,
+            color=0xE5A93C,
         )
         msg = await channel.send(embed=embed)
-        await msg.add_reaction("🎉")
+        try:
+            await msg.add_reaction("🎉")
+        except Exception:
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+            return json_response({"error": "Dem Bot fehlt die Berechtigung „Reaktionen hinzufügen“ in diesem Kanal."}, status=403)
 
         server_data_cache.setdefault("active_giveaways", []).append(
             {
@@ -12452,6 +13869,12 @@ async def handle_save_twitch_chatbot(request):
                 v_info, v_err = await validate_twitch_oauth_token(raw_tok)
                 if v_err:
                     return json_response({"error": v_err}, status=400)
+                # Nach externem await frisch einlesen, um parallele Updates nicht zu überschreiben
+                current = get_guild_twitch_chatbot_config(guild.id)
+                current["enabled"] = new_enabled
+                current["channel"] = new_channel
+                current["bot_username"] = new_bot_user
+                current["prefix"] = new_prefix
                 current["oauth_token"] = f"oauth:{v_info['token']}"
                 if not current.get("bot_username") and v_info.get("login"):
                     current["bot_username"] = v_info["login"]
@@ -12459,12 +13882,12 @@ async def handle_save_twitch_chatbot(request):
                     current["channel"] = v_info["login"]
                 needs_reconnect = True
 
-    if "se_jwt_token" in data:
+    if data.get("clear_se_jwt_token"):
+        current["se_jwt_token"] = ""
+    elif "se_jwt_token" in data:
         raw_jwt = str(data.get("se_jwt_token") or "").strip()
         if raw_jwt:
             current["se_jwt_token"] = raw_jwt
-        elif data.get("clear_se_jwt_token"):
-            current["se_jwt_token"] = ""
 
     if "commands" in data and isinstance(data["commands"], list):
         if len(data["commands"]) > MAX_TWITCH_CHATBOT_COMMANDS:
@@ -12474,7 +13897,7 @@ async def handle_save_twitch_chatbot(request):
         for item in data["commands"]:
             if not isinstance(item, dict):
                 continue
-            trig = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!")
+            trig = re.sub(r"\s+", "", str(item.get("trigger", "") or "").strip().lower()).lstrip("!")[:32]
             resp_txt = str(item.get("response", "") or "").strip()[:450]
             if not trig or not resp_txt or trig in seen_trigs:
                 continue
@@ -12547,6 +13970,8 @@ async def handle_save_twitch_chatbot(request):
             raw_trigs = item.get("triggers", [])
             if isinstance(raw_trigs, str):
                 raw_trigs = raw_trigs.split(",")
+            elif not isinstance(raw_trigs, list):
+                raw_trigs = []
             trigs = []
             for t_raw in raw_trigs:
                 t_clean = re.sub(r"\s+", "", str(t_raw or "").strip().lower()).lstrip("!")
@@ -12555,6 +13980,8 @@ async def handle_save_twitch_chatbot(request):
             raw_resps = item.get("responses", [])
             if isinstance(raw_resps, str):
                 raw_resps = raw_resps.splitlines()
+            elif not isinstance(raw_resps, list):
+                raw_resps = []
             resps = [str(r).strip()[:450] for r in raw_resps if str(r).strip()][:25]
             if not trigs or not resps:
                 continue
@@ -12607,7 +14034,7 @@ async def handle_save_twitch_chatbot(request):
         for item in data["counters"]:
             if not isinstance(item, dict):
                 continue
-            cname = re.sub(r"\s+", "", str(item.get("name", "") or "").strip().lower()).lstrip("!")
+            cname = re.sub(r"\s+", "", str(item.get("name", "") or "").strip().lower()).lstrip("!")[:32]
             if not cname or cname in seen_names:
                 continue
             seen_names.add(cname)
@@ -12637,11 +14064,11 @@ async def handle_save_twitch_chatbot(request):
             "strike_reset_minutes": max(5, min(1440, parse_int(sf_in.get("strike_reset_minutes", 30)) or 30)),
             "warning_message": str(
                 sf_in.get("warning_message")
-                or "⚠️ @{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
+                or "@{user}, bitte halte dich an die Chat-Regeln ({reason})! Beim nächsten Verstoß gibt es einen Timeout."
             ).strip()[:250],
             "timeout_message": str(
                 sf_in.get("timeout_message")
-                or "⏱️ @{user} wurde für {duration} in den Timeout geschickt ({reason})!"
+                or "@{user} wurde für {duration} in den Timeout geschickt ({reason})!"
             ).strip()[:250],
         }
 
@@ -12701,7 +14128,7 @@ async def handle_twitch_chatbot_test(request):
     if not worker or not worker.connected:
         return json_response({"error": "Twitch-Chatbot ist aktuell nicht verbunden. Prüfe zuerst Einstellungen & Token."}, status=400)
 
-    msg_text = str(data.get("message") or "🤖 Morgens Twitch-Chatbot ist erfolgreich verbunden!").strip()[:450]
+    msg_text = str(data.get("message") or "Morgens Twitch-Chatbot ist erfolgreich verbunden!").strip()[:450]
     ok = await worker.send_chat(msg_text)
     if not ok:
         return json_response({"error": worker.last_error or "Konnte Test-Nachricht nicht senden."}, status=500)
@@ -12757,11 +14184,11 @@ async def _log_dashboard_change(request, guild: discord.Guild, area: str, detail
                 mem = guild.get_member(uid_int) if uid_int else None
                 actor_label = f"{mem.mention} (`{mem.name}`)" if mem else f"<@{uid}> (`ID: {uid}`)"
         emb = discord.Embed(
-            title=f"⚙️ Dashboard-Änderung: {area}",
+            title=f"Dashboard-Änderung: {area}",
             description=details[:900] if details else f"Einstellungen im Bereich **{area}** wurden aktualisiert.",
-            color=0x5865F2,
+            color=0x6E7BF2,
         )
-        emb.add_field(name="👤 Geändert von", value=actor_label, inline=True)
+        emb.add_field(name="Geändert von", value=actor_label, inline=True)
         emb.set_footer(text="Morgens-Bot Dashboard Audit-Log")
         await _send_audit_log_embed(guild, emb)
     except Exception:
@@ -12773,9 +14200,11 @@ raid_join_tracker = {}      # guild_id -> deque[timestamps]
 raid_alert_cooldowns = {}   # guild_id -> last_alert_ts
 antinuke_tracker = {}       # (guild_id, executor_id) -> deque[timestamps]
 antinuke_cooldowns = {}     # (guild_id, executor_id) -> last_action_ts
+antinuke_seen_entries = {}  # guild_id -> deque[entry_id]
+lockdown_locks = {}         # guild_id -> asyncio.Lock
 
 
-async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.AuditLogAction, detail: str):
+async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.AuditLogAction, detail: str, target_id=None):
     """Notbremse gegen gehackte Admins/Mods: erkennt Massen-Löschungen/Banns und entzieht Rollen."""
     if not guild:
         return
@@ -12787,12 +14216,21 @@ async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.Aud
 
     await asyncio.sleep(0.6)
     executor = None
+    seen_dq = antinuke_seen_entries.setdefault(guild.id, deque(maxlen=40))
     try:
         now_utc = datetime.now(timezone.utc)
-        async for entry in guild.audit_logs(limit=4, action=audit_action):
-            if entry.created_at and (now_utc - entry.created_at).total_seconds() <= 15:
-                executor = entry.user
-                break
+        async for entry in guild.audit_logs(limit=20, action=audit_action):
+            if not entry.created_at or (now_utc - entry.created_at).total_seconds() > 15:
+                continue
+            if entry.id in seen_dq:
+                continue
+            if target_id is not None:
+                ent_tid = getattr(entry.target, "id", None)
+                if ent_tid is not None and ent_tid != target_id:
+                    continue
+            seen_dq.append(entry.id)
+            executor = entry.user
+            break
     except Exception:
         return
 
@@ -12810,9 +14248,12 @@ async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.Aud
 
     if len(dq) < threshold:
         return
-    if (now_m - antinuke_cooldowns.get(key, 0.0)) < 60:
+    last_cd = antinuke_cooldowns.get(key)
+    if last_cd is not None and (now_m - last_cd) < 60:
         return
     antinuke_cooldowns[key] = now_m
+    action_count = len(dq)
+    dq.clear()
 
     member = guild.get_member(executor.id)
     if member is None:
@@ -12828,35 +14269,35 @@ async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.Aud
             removable = [r for r in member.roles if not r.is_default() and not r.managed and r < guild.me.top_role]
             if removable:
                 try:
-                    await member.remove_roles(*removable, reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)")
-                    action_note = f"🔒 Quarantäne: {len(removable)} Rolle(n) sofort entzogen!"
+                    await member.remove_roles(*removable, reason=f"Anti-Nuke Notbremse ({action_count} Aktionen in {win_sec}s)")
+                    action_note = f"Quarantäne: {len(removable)} Rolle(n) sofort entzogen!"
                 except Exception:
-                    action_note = "⚠️ Rollenentzug fehlgeschlagen (Bot-Rolle steht evtl. zu niedrig!)"
+                    action_note = "Rollenentzug fehlgeschlagen (Bot-Rolle steht evtl. zu niedrig!)"
             else:
-                action_note = "⚠️ Keine entziehbaren Rollen gefunden (Bot-Rolle muss höher stehen!)"
+                action_note = "Keine entziehbaren Rollen gefunden (Bot-Rolle muss höher stehen!)"
         elif action == "kick":
             try:
-                await member.kick(reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)")
-                action_note = "👢 Account automatisch gekickt!"
+                await member.kick(reason=f"Anti-Nuke Notbremse ({action_count} Aktionen in {win_sec}s)")
+                action_note = "Account automatisch gekickt!"
             except Exception:
-                action_note = "⚠️ Kick fehlgeschlagen (Rollen-Hierarchie prüfen)"
+                action_note = "Kick fehlgeschlagen (Rollen-Hierarchie prüfen)"
         elif action == "ban":
             try:
-                await member.ban(reason=f"Anti-Nuke Notbremse ({len(dq)} Aktionen in {win_sec}s)", delete_message_seconds=0)
-                action_note = "🔨 Account automatisch gebannt!"
+                await member.ban(reason=f"Anti-Nuke Notbremse ({action_count} Aktionen in {win_sec}s)", delete_message_seconds=0)
+                action_note = "Account automatisch gebannt!"
             except Exception:
-                action_note = "⚠️ Bann fehlgeschlagen (Rollen-Hierarchie prüfen)"
+                action_note = "Bann fehlgeschlagen (Rollen-Hierarchie prüfen)"
 
     emb = discord.Embed(
         title="☢️ ANTI-NUKE ALARM!",
         description=(
             f"**Verdächtige Massen-Löschung / Bann-Welle erkannt!**\n"
             f"**Auslöser:** {executor.mention} (`{executor.id}`)\n"
-            f"**Anzahl:** {len(dq)} kritische Aktionen in {win_sec} Sek.\n"
+            f"**Anzahl:** {action_count} kritische Aktionen in {win_sec} Sek.\n"
             f"**Letzte Aktion:** {detail}\n"
             f"**Notbremse:** {action_note}"
         ),
-        color=0xED4245,
+        color=0xE5484D,
     )
     asyncio.create_task(_send_audit_log_embed(guild, emb))
     if guild.owner:
@@ -12868,58 +14309,78 @@ async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.Aud
 
 async def execute_guild_lockdown(guild: discord.Guild, lock: bool, reason: str = "", actor_name: str = "Admin"):
     """Sperrt (lock=True) oder entsperrt (lock=False) alle Textkanäle für @everyone (neustart-fest gespeichert)."""
-    states = server_data_cache.setdefault("lockdown_states", {})
-    gid_str = str(guild.id)
-    everyone = guild.default_role
-    affected = 0
+    glock = lockdown_locks.setdefault(guild.id, asyncio.Lock())
+    async with glock:
+        states = server_data_cache.setdefault("lockdown_states", {})
+        gid_str = str(guild.id)
+        everyone = guild.default_role
+        affected = 0
 
-    if lock:
-        saved = dict(states.get(gid_str) or {})
-        for ch in guild.text_channels:
-            ow = ch.overwrites_for(everyone)
-            # Bereits explizit gesperrte Kanäle (z. B. Ankündigungen) unverändert lassen
-            if ow.send_messages is False and str(ch.id) not in saved:
+        if lock:
+            saved = dict(states.get(gid_str) or {})
+            for ch in guild.text_channels:
+                if str(ch.id) in saved:
+                    continue
+                ow = ch.overwrites_for(everyone)
+                # Bereits explizit gesperrte Kanäle (z. B. Ankündigungen) unverändert lassen
+                if ow.send_messages is False:
+                    continue
+                prev_state = {
+                    "msg": "true" if ow.send_messages is True else "none",
+                    "thr": "true" if ow.send_messages_in_threads is True else ("false" if ow.send_messages_in_threads is False else "none"),
+                }
+                ow.send_messages = False
+                ow.send_messages_in_threads = False
+                try:
+                    await ch.set_permissions(everyone, overwrite=ow, reason=f"Notfall-Lockdown durch {actor_name}: {str(reason or 'Schutz')[:200]}")
+                    saved[str(ch.id)] = prev_state
+                    affected += 1
+                except (discord.Forbidden, discord.HTTPException):
+                    pass
+            if saved:
+                states[gid_str] = saved
+            schedule_server_data_save()
+            emb = discord.Embed(
+                title="SERVER-LOCKDOWN AKTIVIERT",
+                description=f"**{affected} Textkanäle** wurden für `@everyone` (inkl. Threads) gesperrt.\n**Grund:** {str(reason or 'Notfall-Schutz')[:200]}\n**Ausgelöst von:** {actor_name}",
+                color=0xE5484D,
+            )
+            asyncio.create_task(_send_audit_log_embed(guild, emb))
+            return affected
+
+        saved = states.get(gid_str)
+        if not isinstance(saved, dict) or not saved:
+            states.pop(gid_str, None)
+            return 0
+        for cid_str, prev_val in list(saved.items()):
+            ch = guild.get_channel(parse_int(cid_str))
+            if not isinstance(ch, discord.TextChannel):
+                saved.pop(cid_str, None)
                 continue
-            if str(ch.id) not in saved:
-                saved[str(ch.id)] = "true" if ow.send_messages is True else "none"
-            ow.send_messages = False
+            ow = ch.overwrites_for(everyone)
+            if isinstance(prev_val, dict):
+                ow.send_messages = True if prev_val.get("msg") == "true" else None
+                thr_v = prev_val.get("thr")
+                ow.send_messages_in_threads = True if thr_v == "true" else (False if thr_v == "false" else None)
+            else:
+                ow.send_messages = True if prev_val == "true" else None
+                ow.send_messages_in_threads = None
             try:
-                await ch.set_permissions(everyone, overwrite=ow, reason=f"Notfall-Lockdown durch {actor_name}: {reason or 'Schutz'}")
+                await ch.set_permissions(everyone, overwrite=ow, reason=f"Lockdown aufgehoben durch {actor_name}")
+                saved.pop(cid_str, None)
                 affected += 1
             except (discord.Forbidden, discord.HTTPException):
                 pass
-        states[gid_str] = saved
+        if not saved:
+            states.pop(gid_str, None)
         save_server_data()
         emb = discord.Embed(
-            title="🔒 SERVER-LOCKDOWN AKTIVIERT",
-            description=f"**{affected} Textkanäle** wurden für `@everyone` gesperrt.\n**Grund:** {reason or 'Notfall-Schutz'}\n**Ausgelöst von:** {actor_name}",
-            color=0xED4245,
+            title="SERVER-LOCKDOWN AUFGEHOBEN",
+            description=f"**{affected} Textkanäle** wurden wieder freigegeben.\n**Aufgehoben von:** {actor_name}",
+            color=0x4CC38A,
         )
         asyncio.create_task(_send_audit_log_embed(guild, emb))
         return affected
-
-    saved = states.pop(gid_str, None)
-    if not isinstance(saved, dict) or not saved:
-        return 0
-    for cid_str, prev_val in saved.items():
-        ch = guild.get_channel(parse_int(cid_str))
-        if not isinstance(ch, discord.TextChannel):
-            continue
-        ow = ch.overwrites_for(everyone)
-        ow.send_messages = True if prev_val == "true" else None
-        try:
-            await ch.set_permissions(everyone, overwrite=ow, reason=f"Lockdown aufgehoben durch {actor_name}")
-            affected += 1
-        except (discord.Forbidden, discord.HTTPException):
-            pass
-    save_server_data()
-    emb = discord.Embed(
-        title="🔓 SERVER-LOCKDOWN AUFGEHOBEN",
-        description=f"**{affected} Textkanäle** wurden wieder freigegeben.\n**Aufgehoben von:** {actor_name}",
-        color=0x23A55A,
-    )
-    asyncio.create_task(_send_audit_log_embed(guild, emb))
-    return affected
 
 
 @bot.tree.command(name="lockdown", description="Notfall-Schutz: Sperrt sofort alle Textkanäle für @everyone")
@@ -12927,15 +14388,15 @@ async def execute_guild_lockdown(guild: discord.Guild, lock: bool, reason: str =
 async def slash_lockdown(interaction: discord.Interaction, grund: str = "Notfall-Schutz"):
     guild = interaction.guild
     if not guild or not isinstance(interaction.user, discord.Member):
-        await interaction.response.send_message("❌ Nur auf einem Server nutzbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server nutzbar.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
-        await interaction.response.send_message("❌ Nur Admins dürfen `/lockdown` ausführen.", ephemeral=True)
+        await interaction.response.send_message("Nur Admins dürfen `/lockdown` ausführen.", ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
-    count = await execute_guild_lockdown(guild, lock=True, reason=grund, actor_name=interaction.user.display_name)
+    count = await execute_guild_lockdown(guild, lock=True, reason=str(grund or "Notfall-Schutz")[:200], actor_name=interaction.user.display_name)
     await interaction.followup.send(
-        f"🔒 **Notfall-Lockdown aktiv!** {count} Textkanäle wurden gesperrt. Nutze `/unlockdown`, um sie wieder freizugeben.",
+        f"**Notfall-Lockdown aktiv!** {count} Textkanäle wurden gesperrt. Nutze `/unlockdown`, um sie wieder freizugeben.",
         ephemeral=True,
     )
 
@@ -12944,17 +14405,17 @@ async def slash_lockdown(interaction: discord.Interaction, grund: str = "Notfall
 async def slash_unlockdown(interaction: discord.Interaction):
     guild = interaction.guild
     if not guild or not isinstance(interaction.user, discord.Member):
-        await interaction.response.send_message("❌ Nur auf einem Server nutzbar.", ephemeral=True)
+        await interaction.response.send_message("Nur auf einem Server nutzbar.", ephemeral=True)
         return
     if not (interaction.user.guild_permissions.administrator or interaction.user.guild_permissions.manage_guild):
-        await interaction.response.send_message("❌ Nur Admins dürfen `/unlockdown` ausführen.", ephemeral=True)
+        await interaction.response.send_message("Nur Admins dürfen `/unlockdown` ausführen.", ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
     count = await execute_guild_lockdown(guild, lock=False, actor_name=interaction.user.display_name)
     if count == 0:
-        await interaction.followup.send("ℹ️ Es war aktuell kein gespeicherter Lockdown aktiv.", ephemeral=True)
+        await interaction.followup.send("Es war aktuell kein gespeicherter Lockdown aktiv.", ephemeral=True)
     else:
-        await interaction.followup.send(f"🔓 **Lockdown aufgehoben!** {count} Textkanäle wurden wieder freigegeben.", ephemeral=True)
+        await interaction.followup.send(f"**Lockdown aufgehoben!** {count} Textkanäle wurden wieder freigegeben.", ephemeral=True)
 
 
 async def handle_security_lockdown_api(request):
@@ -13026,8 +14487,7 @@ class PersistentVerifyView(discord.ui.View):
         self.add_item(
             discord.ui.Button(
                 label=clean_lbl,
-                emoji="✅",
-                style=discord.ButtonStyle.success,
+                style=discord.ButtonStyle.primary,
                 custom_id="persistent_server_verify",
             )
         )
@@ -13037,33 +14497,39 @@ async def handle_verify_button_interaction(interaction: discord.Interaction):
     guild = interaction.guild
     member = interaction.user
     if not guild or not isinstance(member, discord.Member):
-        await interaction.response.send_message("❌ Verifizierung funktioniert nur auf einem Server.", ephemeral=True)
+        await interaction.response.send_message("Verifizierung funktioniert nur auf einem Server.", ephemeral=True)
         return
     sec = get_guild_security_config(guild.id)
+    if not sec.get("verify_enabled"):
+        await interaction.response.send_message("Die Klick-Verifizierung ist aktuell deaktiviert.", ephemeral=True)
+        return
     role_id = parse_int(sec.get("verify_role_id"))
     if not role_id:
-        await interaction.response.send_message("⚠️ Es wurde noch keine Verifizierungs-Rolle im Dashboard eingestellt.", ephemeral=True)
+        await interaction.response.send_message("Es wurde noch keine Verifizierungs-Rolle im Dashboard eingestellt.", ephemeral=True)
         return
     role = guild.get_role(role_id)
     if not role:
-        await interaction.response.send_message("⚠️ Die konfigurierte Verifizierungs-Rolle wurde nicht gefunden.", ephemeral=True)
+        await interaction.response.send_message("Die konfigurierte Verifizierungs-Rolle wurde nicht gefunden.", ephemeral=True)
+        return
+    if not _is_role_safe_for_auto_grant(role):
+        await interaction.response.send_message("Diese Rolle besitzt gefährliche Berechtigungen und darf nicht automatisch per Verifizierung vergeben werden.", ephemeral=True)
         return
     if role in member.roles:
-        await interaction.response.send_message(f"✅ Du bist bereits verifiziert ({role.mention})!", ephemeral=True)
+        await interaction.response.send_message(f"Du bist bereits verifiziert ({role.mention})!", ephemeral=True)
         return
     try:
         await member.add_roles(role, reason="Server-Verifizierung per Klick-Button")
         await interaction.response.send_message(
-            f"✅ Erfolgreich verifiziert! Du hast die Rolle {role.mention} erhalten und hast jetzt vollen Zugriff.",
+            f"Erfolgreich verifiziert! Du hast die Rolle {role.mention} erhalten und hast jetzt vollen Zugriff.",
             ephemeral=True,
         )
     except discord.Forbidden:
         await interaction.response.send_message(
-            "❌ Dem Bot fehlen Rechte, um diese Rolle zu vergeben (Bot-Rolle muss über der Verifizierungs-Rolle stehen!).",
+            "Dem Bot fehlen Rechte, um diese Rolle zu vergeben (Bot-Rolle muss über der Verifizierungs-Rolle stehen!).",
             ephemeral=True,
         )
     except Exception:
-        await interaction.response.send_message("❌ Verifizierung fehlgeschlagen – bitte kontaktiere einen Admin.", ephemeral=True)
+        await interaction.response.send_message("Verifizierung fehlgeschlagen – bitte kontaktiere einen Admin.", ephemeral=True)
 
 
 async def handle_save_security(request):
@@ -13099,14 +14565,22 @@ async def handle_save_security(request):
     verify_role_id = str(data.get("verify_role_id", cur.get("verify_role_id", "")) or "").strip()
     if verify_role_id:
         rid = parse_int(verify_role_id)
-        if not rid or not guild.get_role(rid):
+        vrole = guild.get_role(rid) if rid else None
+        if not vrole:
             return json_response({"error": "Verifizierungs-Rolle gehört nicht zu diesem Server."}, status=400)
+        verr = await _check_safe_assignable_role(request, guild, vrole, label="Verifizierungs-Rolle")
+        if verr:
+            return verr
 
     alt_role_id = str(data.get("alt_role_id", cur.get("alt_role_id", "")) or "").strip()
     if alt_role_id:
         rid = parse_int(alt_role_id)
-        if not rid or not guild.get_role(rid):
+        arole = guild.get_role(rid) if rid else None
+        if not arole:
             return json_response({"error": "Quarantäne-Rolle gehört nicht zu diesem Server."}, status=400)
+        aerr = await _check_safe_assignable_role(request, guild, arole, label="Quarantäne-Rolle")
+        if aerr:
+            return aerr
 
     sec_cfg = {
         "antiraid_enabled": bool(data.get("antiraid_enabled", cur.get("antiraid_enabled", False))),
@@ -13127,7 +14601,7 @@ async def handle_save_security(request):
         "verify_enabled": bool(data.get("verify_enabled", cur.get("verify_enabled", False))),
         "verify_channel_id": verify_ch_id,
         "verify_role_id": verify_role_id,
-        "verify_title": str(data.get("verify_title", cur.get("verify_title", "✅ Server-Verifizierung")) or "✅ Server-Verifizierung").strip()[:200],
+        "verify_title": str(data.get("verify_title", cur.get("verify_title", "Server-Verifizierung")) or "Server-Verifizierung").strip()[:200],
         "verify_desc": str(
             data.get(
                 "verify_desc",
@@ -13136,7 +14610,7 @@ async def handle_save_security(request):
             or "Willkommen auf dem Server! Klicke unten auf den Button, um dich zu verifizieren."
         ).strip()[:1800],
         "verify_button_label": str(data.get("verify_button_label", cur.get("verify_button_label", "Regeln akzeptieren & verifizieren")) or "Regeln akzeptieren & verifizieren").strip()[:75],
-        "verify_color": color_to_hex(data.get("verify_color", cur.get("verify_color", "#23A55A")), default="#23A55A"),
+        "verify_color": color_to_hex(data.get("verify_color", cur.get("verify_color", "#4CC38A")), default="#4CC38A"),
     }
 
     if not await save_guild_section(guild.id, "security", sec_cfg):
@@ -13178,8 +14652,12 @@ async def handle_post_verify_panel(request):
     role_id = parse_int(data.get("verify_role_id"))
     if not ch_id:
         return json_response({"error": "Bitte wähle zuerst einen Verifizierungs-Kanal aus."}, status=400)
-    if not role_id or not guild.get_role(role_id):
+    v_role_obj = guild.get_role(role_id) if role_id else None
+    if not v_role_obj:
         return json_response({"error": "Bitte wähle zuerst eine gültige Verifizierungs-Rolle aus."}, status=400)
+    v_role_err = await _check_safe_assignable_role(request, guild, v_role_obj, label="Verifizierungs-Rolle")
+    if v_role_err:
+        return v_role_err
 
     ch = await fetch_guild_text_channel(guild, ch_id)
     if not ch:
@@ -13189,10 +14667,10 @@ async def handle_post_verify_panel(request):
     cur["verify_enabled"] = True
     cur["verify_channel_id"] = str(ch_id)
     cur["verify_role_id"] = str(role_id)
-    cur["verify_title"] = str(data.get("verify_title") or cur.get("verify_title") or "✅ Server-Verifizierung").strip()[:200]
+    cur["verify_title"] = str(data.get("verify_title") or cur.get("verify_title") or "Server-Verifizierung").strip()[:200]
     cur["verify_desc"] = str(data.get("verify_desc") or cur.get("verify_desc") or "Klicke unten auf den Button, um dich zu verifizieren.").strip()[:1800]
     cur["verify_button_label"] = str(data.get("verify_button_label") or cur.get("verify_button_label") or "Regeln akzeptieren & verifizieren").strip()[:75]
-    cur["verify_color"] = color_to_hex(data.get("verify_color", cur.get("verify_color", "#23A55A")), default="#23A55A")
+    cur["verify_color"] = color_to_hex(data.get("verify_color", cur.get("verify_color", "#4CC38A")), default="#4CC38A")
 
     if not await save_guild_section(guild.id, "security", cur):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
@@ -13201,7 +14679,7 @@ async def handle_post_verify_panel(request):
         emb = discord.Embed(
             title=cur["verify_title"],
             description=cur["verify_desc"],
-            color=parse_color(cur["verify_color"], default=0x23A55A),
+            color=parse_color(cur["verify_color"], default=0x4CC38A),
         )
         emb.set_footer(text=f"{guild.name} • Server-Verifizierung")
         await ch.send(embed=emb, view=PersistentVerifyView(cur["verify_button_label"]))
@@ -13246,12 +14724,12 @@ async def _log_ban_event(guild: discord.Guild, user, unbanned: bool = False):
     reason = (entry.reason if entry and entry.reason else "Kein Grund angegeben")[:400]
 
     embed = discord.Embed(
-        title="✅ Nutzer entbannt" if unbanned else "🔨 Nutzer gebannt",
-        color=0x23A55A if unbanned else 0xED4245,
+        title="Nutzer entbannt" if unbanned else "Nutzer gebannt",
+        color=0x4CC38A if unbanned else 0xE5484D,
     )
-    embed.add_field(name="👤 Nutzer", value=f"{user.mention} (`{user}` • ID `{user.id}`)", inline=False)
-    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
-    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    embed.add_field(name="Nutzer", value=f"{user.mention} (`{user}` • ID `{user.id}`)", inline=False)
+    embed.add_field(name="Moderator", value=mod_str, inline=True)
+    embed.add_field(name="Grund", value=reason, inline=True)
     if getattr(user, "display_avatar", None):
         embed.set_thumbnail(url=str(user.display_avatar.url))
     embed.set_footer(text=f"Server-Log • {guild.name}")
@@ -13275,12 +14753,12 @@ async def _log_kick_if_detected(member: discord.Member):
     reason = (entry.reason or "Kein Grund angegeben")[:400]
 
     embed = discord.Embed(
-        title="👢 Nutzer gekickt",
-        color=0xF0B232,
+        title="Nutzer gekickt",
+        color=0xE5A93C,
     )
-    embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}` • ID `{member.id}`)", inline=False)
-    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
-    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    embed.add_field(name="Nutzer", value=f"{member.mention} (`{member}` • ID `{member.id}`)", inline=False)
+    embed.add_field(name="Moderator", value=mod_str, inline=True)
+    embed.add_field(name="Grund", value=reason, inline=True)
     if member.display_avatar:
         embed.set_thumbnail(url=str(member.display_avatar.url))
     embed.set_footer(text=f"Server-Log • {guild.name}")
@@ -13300,42 +14778,52 @@ async def _log_voice_disconnect_event(guild: discord.Guild, member: discord.Memb
     mod_user = None
     if cfg.get("log_voice_disconnect", True):
         now_utc = datetime.now(timezone.utc)
-        try:
-            async for entry in guild.audit_logs(limit=4, action=discord.AuditLogAction.member_disconnect):
-                created = entry.created_at
-                if created.tzinfo is None:
-                    created = created.replace(tzinfo=timezone.utc)
-                cnt = int(getattr(entry.extra, "count", 1) or 1)
-                prev = voice_disconnect_audit_seen.get(guild.id)
-                is_new_or_inc = (prev is None) or (prev[0] != entry.id) or (cnt > prev[1])
-                if is_new_or_inc and (now_utc - created).total_seconds() <= 12.0:
-                    voice_disconnect_audit_seen[guild.id] = (entry.id, cnt)
-                    mod_user = entry.user
-                    break
-        except (discord.Forbidden, discord.HTTPException):
-            pass
+        lock = _audit_log_locks.setdefault(guild.id, asyncio.Lock())
+        async with lock:
+            seen_map = voice_disconnect_audit_seen.setdefault(guild.id, OrderedDict())
+            if not isinstance(seen_map, OrderedDict):
+                seen_map = OrderedDict()
+                voice_disconnect_audit_seen[guild.id] = seen_map
+            try:
+                async for entry in guild.audit_logs(limit=4, action=discord.AuditLogAction.member_disconnect):
+                    created = entry.created_at
+                    if created.tzinfo is None:
+                        created = created.replace(tzinfo=timezone.utc)
+                    age = (now_utc - created).total_seconds()
+                    cnt = int(getattr(entry.extra, "count", 1) or 1)
+                    prev_cnt = seen_map.get(entry.id)
+                    is_fresh = (prev_cnt is None and age <= 12.0) or (prev_cnt is not None and cnt > prev_cnt)
+                    if is_fresh:
+                        seen_map[entry.id] = cnt
+                        seen_map.move_to_end(entry.id)
+                        while len(seen_map) > 30:
+                            seen_map.popitem(last=False)
+                        mod_user = entry.user
+                        break
+            except (discord.Forbidden, discord.HTTPException):
+                pass
 
     if mod_user:
         embed = discord.Embed(
-            title="🔇 Verbindung getrennt (Voice-Disconnect)",
+            title="Verbindung getrennt (Voice-Disconnect)",
             description=f"{member.mention} wurde von {mod_user.mention} aus **{old_channel.name}** getrennt!",
             color=0xF97316,
         )
-        embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
-        embed.add_field(name="🔊 Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
-        embed.add_field(name="🛡️ Getrennt von", value=mod_user.mention, inline=True)
+        embed.add_field(name="Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
+        embed.add_field(name="Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
+        embed.add_field(name="Getrennt von", value=mod_user.mention, inline=True)
         if member.display_avatar:
             embed.set_thumbnail(url=str(member.display_avatar.url))
         embed.set_footer(text=f"Server-Log • {guild.name}")
         await _send_audit_log_embed(guild, embed)
     elif cfg.get("log_all_voice_leaves", False):
         embed = discord.Embed(
-            title="📤 Sprachkanal verlassen",
+            title="Sprachkanal verlassen",
             description=f"{member.mention} hat den Sprachkanal **{old_channel.name}** verlassen.",
             color=0x64748B,
         )
-        embed.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
-        embed.add_field(name="🔊 Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
+        embed.add_field(name="Nutzer", value=f"{member.mention} (`{member}`)", inline=True)
+        embed.add_field(name="Sprachkanal", value=old_channel.mention if hasattr(old_channel, "mention") else old_channel.name, inline=True)
         embed.set_footer(text=f"Server-Log • {guild.name}")
         await _send_audit_log_embed(guild, embed)
 
@@ -13355,30 +14843,38 @@ async def _log_message_delete_event(message: discord.Message):
     await asyncio.sleep(0.8)
     deleted_by = None
     now_utc = datetime.now(timezone.utc)
-    try:
-        async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.message_delete):
-            created = entry.created_at
-            if created.tzinfo is None:
-                created = created.replace(tzinfo=timezone.utc)
-            if (now_utc - created).total_seconds() > 10.0:
-                continue
-            ent_target = getattr(entry, "target", None)
-            ent_ch = getattr(entry.extra, "channel", None)
-            cnt = int(getattr(entry.extra, "count", 1) or 1)
-            prev = msg_delete_audit_seen.get(guild.id)
-            is_fresh = (prev is None) or (prev[0] != entry.id) or (cnt > prev[1])
-            if (
-                is_fresh
-                and ent_target
-                and message.author
-                and ent_target.id == message.author.id
-                and (not ent_ch or ent_ch.id == message.channel.id)
-            ):
-                msg_delete_audit_seen[guild.id] = (entry.id, cnt)
-                deleted_by = entry.user
-                break
-    except (discord.Forbidden, discord.HTTPException):
-        pass
+    lock = _audit_log_locks.setdefault(guild.id, asyncio.Lock())
+    async with lock:
+        seen_del = msg_delete_audit_seen.setdefault(guild.id, OrderedDict())
+        if not isinstance(seen_del, OrderedDict):
+            seen_del = OrderedDict()
+            msg_delete_audit_seen[guild.id] = seen_del
+        try:
+            async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.message_delete):
+                created = entry.created_at
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                age = (now_utc - created).total_seconds()
+                ent_target = getattr(entry, "target", None)
+                ent_ch = getattr(entry.extra, "channel", None)
+                cnt = int(getattr(entry.extra, "count", 1) or 1)
+                prev_cnt = seen_del.get(entry.id)
+                is_fresh = (prev_cnt is None and age <= 12.0) or (prev_cnt is not None and cnt > prev_cnt)
+                if (
+                    is_fresh
+                    and ent_target
+                    and message.author
+                    and ent_target.id == message.author.id
+                    and (not ent_ch or ent_ch.id == message.channel.id)
+                ):
+                    seen_del[entry.id] = cnt
+                    seen_del.move_to_end(entry.id)
+                    while len(seen_del) > 30:
+                        seen_del.popitem(last=False)
+                    deleted_by = entry.user
+                    break
+        except (discord.Forbidden, discord.HTTPException):
+            pass
 
     content = (message.content or "").strip()
     if len(content) > 950:
@@ -13386,17 +14882,17 @@ async def _log_message_delete_event(message: discord.Message):
     att_names = [a.filename for a in (message.attachments or [])[:5]]
 
     embed = discord.Embed(
-        title="🗑️ Nachricht gelöscht",
-        color=0xF87171,
+        title="Nachricht gelöscht",
+        color=0xE5484D,
     )
     author_val = f"{message.author.mention} (`{message.author}`)" if message.author else "Unbekannt"
-    embed.add_field(name="👤 Autor", value=author_val, inline=True)
-    embed.add_field(name="💬 Kanal", value=message.channel.mention, inline=True)
+    embed.add_field(name="Autor", value=author_val, inline=True)
+    embed.add_field(name="Kanal", value=message.channel.mention, inline=True)
     if deleted_by and message.author and deleted_by.id != message.author.id:
-        embed.add_field(name="🛡️ Gelöscht von", value=deleted_by.mention, inline=True)
-    embed.add_field(name="📄 Inhalt", value=content or "*(kein Text / nur Embed oder Anhang)*", inline=False)
+        embed.add_field(name="Gelöscht von", value=deleted_by.mention, inline=True)
+    embed.add_field(name="Inhalt", value=content or "*(kein Text / nur Embed oder Anhang)*", inline=False)
     if att_names:
-        embed.add_field(name="📎 Anhänge", value=", ".join(f"`{n}`" for n in att_names), inline=False)
+        embed.add_field(name="Anhänge", value=", ".join(f"`{n}`" for n in att_names), inline=False)
     if message.author and message.author.display_avatar:
         embed.set_thumbnail(url=str(message.author.display_avatar.url))
     embed.set_footer(text=f"Nachrichten-ID: {message.id} • {guild.name}")
@@ -13410,7 +14906,7 @@ async def _log_bulk_delete_event(guild: discord.Guild, channel, messages: list):
     if str(channel.id) == str(cfg.get("channel_id") or ""):
         return
     await asyncio.sleep(0.8)
-    entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.message_bulk_delete, max_age_sec=12.0)
+    entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.message_bulk_delete, target_id=channel.id, max_age_sec=12.0)
     mod_str = entry.user.mention if entry and entry.user else "Unbekannt / `/clear`"
 
     preview_lines = []
@@ -13422,13 +14918,13 @@ async def _log_bulk_delete_event(guild: discord.Guild, channel, messages: list):
             preview_lines.append(f"**{m.author.display_name}:** {txt}")
 
     embed = discord.Embed(
-        title=f"🧹 {len(messages)} Nachrichten gelöscht (Massenlöschung)",
-        color=0xEF4444,
+        title=f"{len(messages)} Nachrichten gelöscht (Massenlöschung)",
+        color=0xE5484D,
     )
-    embed.add_field(name="💬 Kanal", value=channel.mention, inline=True)
-    embed.add_field(name="🛡️ Ausgelöst von", value=mod_str, inline=True)
+    embed.add_field(name="Kanal", value=channel.mention, inline=True)
+    embed.add_field(name="Ausgelöst von", value=mod_str, inline=True)
     if preview_lines:
-        embed.add_field(name="📄 Auszug (letzte Nachrichten)", value="\n".join(preview_lines)[:950], inline=False)
+        embed.add_field(name="Auszug (letzte Nachrichten)", value="\n".join(preview_lines)[:950], inline=False)
     embed.set_footer(text=f"Server-Log • {guild.name}")
     await _send_audit_log_embed(guild, embed)
 
@@ -13445,15 +14941,15 @@ async def _log_message_edit_event(before: discord.Message, after: discord.Messag
     if cfg.get("ignore_bots", True) and after.author and after.author.bot:
         return
 
-    old_txt = (before.content or "*(leer)*").strip()[:450]
-    new_txt = (after.content or "*(leer)*").strip()[:450]
+    old_txt = ((before.content or "").strip() or "*(leer)*")[:450]
+    new_txt = ((after.content or "").strip() or "*(leer)*")[:450]
     embed = discord.Embed(
-        title="✏️ Nachricht bearbeitet",
+        title="Nachricht bearbeitet",
         description=f"[Zur Nachricht springen]({after.jump_url})",
         color=0x38BDF8,
     )
-    embed.add_field(name="👤 Autor", value=f"{after.author.mention} (`{after.author}`)", inline=True)
-    embed.add_field(name="💬 Kanal", value=after.channel.mention, inline=True)
+    embed.add_field(name="Autor", value=f"{after.author.mention} (`{after.author}`)", inline=True)
+    embed.add_field(name="Kanal", value=after.channel.mention, inline=True)
     embed.add_field(name="Vorher", value=old_txt, inline=False)
     embed.add_field(name="Nachher", value=new_txt, inline=False)
     embed.set_footer(text=f"Nachrichten-ID: {after.id} • {guild.name}")
@@ -13472,6 +14968,11 @@ async def _log_timeout_event(before: discord.Member, after: discord.Member):
 
     await asyncio.sleep(0.8)
     entry = await _fetch_recent_audit_entry(guild, discord.AuditLogAction.member_update, target_id=after.id, max_age_sec=12.0)
+    if entry and hasattr(entry, "before") and hasattr(entry, "after"):
+        b_to = getattr(entry.before, "timed_out_until", None)
+        a_to = getattr(entry.after, "timed_out_until", None)
+        if b_to == a_to:
+            entry = None
     mod_str = entry.user.mention if entry and entry.user else "Unbekannt"
     reason = (entry.reason or "Kein Grund angegeben")[:400] if entry else "Kein Grund angegeben"
     until = getattr(after, "timed_out_until", None)
@@ -13479,18 +14980,18 @@ async def _log_timeout_event(before: discord.Member, after: discord.Member):
     if until:
         until_ts = int(until.timestamp())
         embed = discord.Embed(
-            title="⏳ Nutzer im Timeout",
+            title="Nutzer im Timeout",
             description=f"{after.mention} wurde bis <t:{until_ts}:F> (<t:{until_ts}:R>) stummgeschaltet.",
-            color=0xF59E0B,
+            color=0xE5A93C,
         )
     else:
         embed = discord.Embed(
-            title="🔊 Timeout aufgehoben",
+            title="Timeout aufgehoben",
             description=f"Der Timeout von {after.mention} wurde aufgehoben.",
-            color=0x23A55A,
+            color=0x4CC38A,
         )
-    embed.add_field(name="🛡️ Moderator", value=mod_str, inline=True)
-    embed.add_field(name="📝 Grund", value=reason, inline=True)
+    embed.add_field(name="Moderator", value=mod_str, inline=True)
+    embed.add_field(name="Grund", value=reason, inline=True)
     embed.set_footer(text=f"Server-Log • {guild.name}")
     await _send_audit_log_embed(guild, embed)
 
@@ -13546,22 +15047,30 @@ async def push_obs_alert(guild_id: int, alert_type: str, values: dict, is_test: 
         "is_test": bool(is_test),
         "ts": int(time.time() * 1000),
     }
+    async def _send_one(ws):
+        if ws.closed:
+            return ws, False
+        try:
+            await asyncio.wait_for(ws.send_json(payload), timeout=3.0)
+            return ws, True
+        except Exception:
+            return ws, False
+
+    results = await asyncio.gather(*(_send_one(ws) for ws in clients), return_exceptions=False)
     sent = 0
     dead = []
-    for ws in clients:
-        try:
-            if ws.closed:
-                dead.append(ws)
-                continue
-            await ws.send_json(payload)
+    for ws, ok in results:
+        if ok:
             sent += 1
-        except Exception:
+        else:
             dead.append(ws)
     if dead:
         ws_set = obs_alert_ws_clients.get(gid)
         if ws_set:
             for ws in dead:
                 ws_set.discard(ws)
+            if not ws_set:
+                obs_alert_ws_clients.pop(gid, None)
     return sent
 
 
@@ -13604,11 +15113,12 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     filter: drop-shadow(0 8px 24px rgba(0,0,0,0.55));
   }
   .alert-default-badge {
-    width: 130px; height: 130px; border-radius: 26px;
+    width: 120px; height: 120px; border-radius: 22px;
     display: flex; align-items: center; justify-content: center;
-    font-size: 64px;
-    background: radial-gradient(circle at 30% 30%, rgba(145,70,255,0.9), rgba(88,101,242,0.85));
-    box-shadow: 0 12px 35px rgba(145,70,255,0.55);
+    font-size: 54px;
+    background: #18181A;
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
   }
   .alert-text {
     font-weight: 800; line-height: 1.25;
@@ -13666,85 +15176,98 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
   let playing = false;
 
   function esc(s) {
-    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
   }
 
   function renderTemplate(tpl, vals, hlColor, txtAnim) {
-    const cls = (txtAnim && txtAnim !== "none") ? `hl anim-${txtAnim}` : "hl";
-    const span = (v) => `<span class="${cls}" style="color:${esc(hlColor || '#9146FF')}">${esc(v)}</span>`;
-    let out = esc(tpl || "{name} folgt rein !");
-    out = out.replace(/\\{name\\}|\\{user\\}/gi, span(vals.name || "Zuschauer"));
-    out = out.replace(/\\{amount\\}/gi, span(vals.amount || "1"));
-    out = out.replace(/\\{months\\}/gi, span(vals.months || "1"));
-    out = out.replace(/\\{viewers\\}/gi, span(vals.viewers || "10"));
-    out = out.replace(/\\{bits\\}/gi, span(vals.bits || "100"));
-    out = out.replace(/\\{recipient\\}/gi, span(vals.recipient || "Community"));
-    return out;
+    const safeTxtAnim = ["tada", "bounce", "pulse", "wiggle"].includes(txtAnim) ? txtAnim : "none";
+    const cls = safeTxtAnim !== "none" ? `hl anim-${safeTxtAnim}` : "hl";
+    const safeColor = /^#[0-9a-f]{6}$/i.test(String(hlColor || "")) ? hlColor : "#9146FF";
+    const span = (v) => `<span class="${cls}" style="color:${safeColor}">${esc(v)}</span>`;
+    const valMap = {
+      name: vals.name || "Zuschauer",
+      user: vals.name || "Zuschauer",
+      amount: vals.amount || "1",
+      months: vals.months || "1",
+      viewers: vals.viewers || "10",
+      bits: vals.bits || "100",
+      recipient: vals.recipient || "Community"
+    };
+    const out = esc(tpl || "{name} folgt rein !");
+    return out.replace(/\\{(name|user|amount|months|viewers|bits|recipient)\\}/gi, (_, k) => span(valMap[k.toLowerCase()] || ""));
   }
 
   async function processQueue() {
     if (playing || !queue.length) return;
     playing = true;
-    const item = queue.shift();
-    const cfg = item.config || {};
-    const vals = item.values || {};
-    const stage = document.getElementById("stage");
-    stage.innerHTML = "";
-
-    const card = document.createElement("div");
-    const layout = ["image_top","image_left","text_overlay"].includes(cfg.layout) ? cfg.layout : "image_top";
-    card.className = `alert-card layout-${layout}`;
-
-    const imgSize = Math.max(20, Math.min(100, Number(cfg.image_size || 50)));
-    const maxPx = Math.round(imgSize * 4.5);
-
-    if (cfg.image_url) {
-      const img = document.createElement("img");
-      img.className = "alert-media";
-      img.src = cfg.image_url;
-      img.style.maxHeight = maxPx + "px";
-      img.style.maxWidth = maxPx + "px";
-      card.appendChild(img);
-    } else {
-      const badge = document.createElement("div");
-      badge.className = "alert-default-badge";
-      badge.textContent = EMOJIS[item.alert_type] || "💜";
-      card.appendChild(badge);
-    }
-
-    const txt = document.createElement("div");
-    txt.className = "alert-text";
-    txt.style.color = cfg.text_color || "#FFFFFF";
-    txt.style.fontSize = Math.max(18, Math.min(72, Number(cfg.font_size || 34))) + "px";
-    txt.innerHTML = renderTemplate(cfg.message_template, vals, cfg.highlight_color, cfg.text_anim);
-    card.appendChild(txt);
-    stage.appendChild(card);
-
-    const enterAnim = cfg.enter_anim || "fadeIn";
-    const exitAnim = cfg.exit_anim || "fadeOut";
-    card.style.animation = `${enterAnim} 0.55s ease forwards`;
-
-    const delayMs = Math.max(0, Math.min(5, Number(cfg.text_delay || 0))) * 1000;
-    setTimeout(() => txt.classList.add("shown"), delayMs);
-
     let audio = null;
-    if (cfg.sound_url) {
-      try {
-        audio = new Audio(cfg.sound_url);
-        audio.volume = Math.max(0, Math.min(1, Number(cfg.sound_volume ?? 50) / 100));
-        audio.play().catch(() => {});
-      } catch (_) {}
+    const stage = document.getElementById("stage");
+    try {
+      const item = queue.shift();
+      const cfg = item.config || {};
+      const vals = item.values || {};
+      stage.innerHTML = "";
+
+      const card = document.createElement("div");
+      const layout = ["image_top","image_left","text_overlay"].includes(cfg.layout) ? cfg.layout : "image_top";
+      card.className = `alert-card layout-${layout}`;
+
+      const imgSize = Math.max(20, Math.min(100, Number(cfg.image_size || 50)));
+      const maxPx = Math.round(imgSize * 4.5);
+
+      const imgUrlRaw = String(cfg.image_url || "").trim();
+      const imgUrlLow = imgUrlRaw.toLowerCase();
+      if (imgUrlRaw && (imgUrlLow.startsWith("https://") || imgUrlLow.startsWith("http://") || imgUrlLow.startsWith("data:image/") || imgUrlRaw.startsWith("/obs-media/"))) {
+        const img = document.createElement("img");
+        img.className = "alert-media";
+        img.src = imgUrlRaw;
+        img.style.maxHeight = maxPx + "px";
+        img.style.maxWidth = maxPx + "px";
+        card.appendChild(img);
+      } else {
+        const badge = document.createElement("div");
+        badge.className = "alert-default-badge";
+        badge.textContent = EMOJIS[item.alert_type] || "💜";
+        card.appendChild(badge);
+      }
+
+      const txt = document.createElement("div");
+      txt.className = "alert-text";
+      txt.style.color = /^#[0-9a-f]{6}$/i.test(String(cfg.text_color || "")) ? cfg.text_color : "#FFFFFF";
+      txt.style.fontSize = Math.max(18, Math.min(72, Number(cfg.font_size || 34))) + "px";
+      txt.innerHTML = renderTemplate(cfg.message_template, vals, cfg.highlight_color, cfg.text_anim);
+      card.appendChild(txt);
+      stage.appendChild(card);
+
+      const enterAnim = ["fadeIn","bounceIn","zoomIn","slideInDown","slideInUp"].includes(cfg.enter_anim) ? cfg.enter_anim : "fadeIn";
+      const exitAnim = ["fadeOut","zoomOut","slideOutUp"].includes(cfg.exit_anim) ? cfg.exit_anim : "fadeOut";
+      card.style.animation = `${enterAnim} 0.55s ease forwards`;
+
+      const delayMs = Math.max(0, Math.min(5, Number(cfg.text_delay || 0))) * 1000;
+      setTimeout(() => txt.classList.add("shown"), delayMs);
+
+      const sndRaw = String(cfg.sound_url || "").trim();
+      const sndLow = sndRaw.toLowerCase();
+      if (sndRaw && (sndLow.startsWith("https://") || sndLow.startsWith("http://") || sndLow.startsWith("data:audio/") || sndRaw.startsWith("/obs-media/"))) {
+        try {
+          audio = new Audio(sndRaw);
+          audio.volume = Math.max(0, Math.min(1, Number(cfg.sound_volume ?? 50) / 100));
+          audio.play().catch(() => {});
+        } catch (_) {}
+      }
+
+      const durMs = Math.max(2, Math.min(20, Number(cfg.duration || 5))) * 1000;
+      await new Promise(r => setTimeout(r, durMs));
+
+      card.style.animation = `${exitAnim} 0.5s ease forwards`;
+      await new Promise(r => setTimeout(r, 550));
+    } catch (_) {
+    } finally {
+      if (audio) { try { audio.pause(); } catch (_) {} }
+      if (stage) stage.innerHTML = "";
+      playing = false;
+      if (queue.length) setTimeout(processQueue, 250);
     }
-
-    const durMs = Math.max(2, Math.min(20, Number(cfg.duration || 5))) * 1000;
-    await new Promise(r => setTimeout(r, durMs));
-
-    card.style.animation = `${exitAnim} 0.5s ease forwards`;
-    await new Promise(r => setTimeout(r, 550));
-    if (audio) { try { audio.pause(); } catch (_) {} }
-    stage.innerHTML = "";
-    playing = false;
-    setTimeout(processQueue, 250);
   }
 
   function connectWs() {
@@ -13754,12 +15277,20 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
       try {
         const msg = JSON.parse(ev.data);
         if (msg && msg.type === "alert") {
+          if (queue.length >= 50) queue.shift();
           queue.push(msg);
           processQueue();
         }
       } catch (_) {}
     };
-    ws.onclose = () => setTimeout(connectWs, 3000);
+    ws.onclose = (ev) => {
+      if (ev && (ev.code === 4001 || ev.code === 4002)) {
+        const stage = document.getElementById("stage");
+        if (stage) stage.innerHTML = '<div style="color:#fff;background:rgba(0,0,0,0.75);padding:12px 18px;border-radius:10px;font-size:15px;">OBS Widget-URL wurde zurückgesetzt. Bitte neue URL im Dashboard kopieren.</div>';
+        return;
+      }
+      setTimeout(connectWs, 3000);
+    };
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   }
   connectWs();
@@ -13794,8 +15325,14 @@ async def handle_obs_alertbox_ws(request):
     if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
         return web.Response(status=429, text="Zu viele gleichzeitige OBS Alert-Verbindungen.")
 
-    ws = web.WebSocketResponse(heartbeat=25)
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=65536)
     await ws.prepare(request)
+    existing_ws = obs_alert_ws_clients.setdefault(gid, set())
+    for dead_ws in [w for w in list(existing_ws) if w.closed]:
+        existing_ws.discard(dead_ws)
+    if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
+        await ws.close(code=1013, message=b"Too many clients")
+        return ws
     existing_ws.add(ws)
     try:
         await ws.send_json({"type": "hello", "connected": True})
@@ -13808,6 +15345,8 @@ async def handle_obs_alertbox_ws(request):
         ws_set = obs_alert_ws_clients.get(gid)
         if ws_set:
             ws_set.discard(ws)
+            if not ws_set:
+                obs_alert_ws_clients.pop(gid, None)
     return ws
 
 
@@ -13831,9 +15370,14 @@ async def handle_obs_media_serve(request):
         "ogg": "audio/ogg",
     }
     try:
-        with open(fpath, "rb") as f:
-            raw = f.read()
-        return web.Response(body=raw, content_type=mime_map.get(ext, "application/octet-stream"), headers={"Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*"})
+        return web.FileResponse(
+            path=fpath,
+            headers={
+                "Content-Type": mime_map.get(ext, "application/octet-stream"),
+                "Cache-Control": "public, max-age=86400",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
     except Exception:
         return web.Response(status=500, text="Read Error")
 
@@ -13867,20 +15411,20 @@ async def handle_save_obs_alerts(request):
         cleaned[k] = {
             "enabled": bool(src.get("enabled", True)),
             "layout": layout if layout in valid_layouts else "image_top",
-            "image_url": str(src.get("image_url") or "").strip()[:500],
+            "image_url": _sanitize_media_url(src.get("image_url"), data_prefix="data:image/", guild_id=guild.id),
             "image_name": str(src.get("image_name") or "").strip()[:120],
             "image_size": max(20, min(100, parse_int(src.get("image_size", 50)) or 50)),
             "message_template": str(src.get("message_template") or def_a["message_template"]).strip()[:200],
             "duration": max(2, min(20, parse_int(src.get("duration", 5)) or 5)),
             "text_delay": max(0, min(5, parse_int(src.get("text_delay", 0)) or 0)),
-            "sound_url": str(src.get("sound_url") or "").strip()[:500],
+            "sound_url": _sanitize_media_url(src.get("sound_url"), data_prefix="data:audio/", guild_id=guild.id),
             "sound_name": str(src.get("sound_name") or "").strip()[:120],
             "sound_volume": max(0, min(100, parse_int(src.get("sound_volume", 50)) if parse_int(src.get("sound_volume", 50)) is not None else 50)),
             "enter_anim": enter if enter in valid_enter else "fadeIn",
             "exit_anim": ex if ex in valid_exit else "fadeOut",
             "text_anim": tanim if tanim in valid_txt else "tada",
-            "highlight_color": str(src.get("highlight_color") or def_a["highlight_color"]).strip()[:16],
-            "text_color": str(src.get("text_color") or def_a["text_color"]).strip()[:16],
+            "highlight_color": color_to_hex(src.get("highlight_color"), default=def_a["highlight_color"]),
+            "text_color": color_to_hex(src.get("text_color"), default=def_a["text_color"]),
             "font_size": max(18, min(64, parse_int(src.get("font_size", 34)) or 34)),
         }
 
@@ -13942,7 +15486,14 @@ async def handle_reset_obs_token(request):
         return err
     cur = get_guild_obs_alerts_config(guild.id)
     cur["widget_token"] = secrets.token_urlsafe(24)
-    await save_guild_section(guild.id, "obs_alerts", cur)
+    if not await save_guild_section(guild.id, "obs_alerts", cur):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    old_ws = obs_alert_ws_clients.pop(guild.id, set())
+    for ws in list(old_ws):
+        try:
+            await ws.close(code=4001, message=b"Token reset")
+        except Exception:
+            pass
     return json_response({"success": True, "obs_alerts": await _get_obs_alerts_for_client(guild.id)})
 
 
@@ -13950,7 +15501,8 @@ async def handle_upload_obs_media(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
     guild_id_str = str(request.query.get("guild_id") or "").strip()
-    media_kind = str(request.query.get("kind") or "image").strip().lower()
+    raw_kind = str(request.query.get("kind") or "image").strip().lower()
+    media_kind = "image" if raw_kind == "image" else "sound"
     if not guild_id_str or not parse_int(guild_id_str):
         return json_response({"error": "Ungültige Server-ID."}, status=400)
     auth_err = await verify_guild_access(request, guild_id_str)
@@ -13970,6 +15522,14 @@ async def handle_upload_obs_media(request):
             if part.name == "file":
                 field = part
                 break
+            discarded = 0
+            while True:
+                skip = await part.read_chunk(4096)
+                if not skip:
+                    break
+                discarded += len(skip)
+                if discarded > 8192:
+                    return json_response({"error": "Unerwartetes Formularfeld zu groß."}, status=400)
         if field is None:
             return json_response({"error": "Keine Datei empfangen."}, status=400)
 
@@ -13998,57 +15558,63 @@ async def handle_upload_obs_media(request):
             )
 
         gid_int = parse_int(guild_id_str)
-        gdir = os.path.join(OBS_MEDIA_DIR, str(gid_int))
-        os.makedirs(gdir, exist_ok=True)
+        upload_lock = _obs_upload_locks.setdefault(gid_int, asyncio.Lock())
+        async with upload_lock:
+            gdir = os.path.join(OBS_MEDIA_DIR, str(gid_int))
+            os.makedirs(gdir, exist_ok=True)
 
-        # Speicher-Quota pro Server prüfen (max. 40 Dateien / 50 MB)
-        existing_entries = []
-        total_dir_bytes = 0
-        try:
-            for entry_name in os.listdir(gdir):
-                ep = os.path.join(gdir, entry_name)
-                if os.path.isfile(ep):
-                    st = os.stat(ep)
-                    total_dir_bytes += st.st_size
-                    existing_entries.append((st.st_mtime, st.st_size, entry_name, ep))
-        except Exception:
-            pass
+            # Speicher-Quota pro Server prüfen (max. 40 Dateien / 50 MB)
+            existing_entries = []
+            total_dir_bytes = 0
+            try:
+                for entry_name in os.listdir(gdir):
+                    ep = os.path.join(gdir, entry_name)
+                    if os.path.isfile(ep):
+                        st = os.stat(ep)
+                        total_dir_bytes += st.st_size
+                        existing_entries.append((st.st_mtime, st.st_size, entry_name, ep))
+            except Exception:
+                pass
 
-        if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
-            # Alte, nicht mehr referenzierte Dateien dieses Servers automatisch bereinigen
-            cfg_blob = json.dumps(get_guild_config(gid_int))
-            existing_entries.sort(key=lambda x: x[0])
-            for _, fsize, ename, epath in list(existing_entries):
-                if len(existing_entries) < MAX_OBS_MEDIA_FILES_PER_GUILD and (total_dir_bytes + len(raw_bytes)) <= MAX_OBS_MEDIA_BYTES_PER_GUILD:
-                    break
-                if ename not in cfg_blob:
-                    try:
-                        os.remove(epath)
-                        total_dir_bytes = max(0, total_dir_bytes - fsize)
-                        existing_entries = [x for x in existing_entries if x[2] != ename]
-                    except Exception:
-                        pass
+            if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
+                # Alte, nicht mehr referenzierte Dateien dieses Servers automatisch bereinigen
+                cfg_blob = json.dumps(get_guild_config(gid_int))
+                existing_entries.sort(key=lambda x: x[0])
+                for _, fsize, ename, epath in list(existing_entries):
+                    if len(existing_entries) < MAX_OBS_MEDIA_FILES_PER_GUILD and (total_dir_bytes + len(raw_bytes)) <= MAX_OBS_MEDIA_BYTES_PER_GUILD:
+                        break
+                    if ename not in cfg_blob:
+                        try:
+                            os.remove(epath)
+                            total_dir_bytes = max(0, total_dir_bytes - fsize)
+                            existing_entries = [x for x in existing_entries if x[2] != ename]
+                        except Exception:
+                            pass
 
-        if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
-            return json_response(
-                {
-                    "error": (
-                        f"Medien-Speicherlimit für diesen Server erreicht "
-                        f"(max. {MAX_OBS_MEDIA_FILES_PER_GUILD} Dateien / {MAX_OBS_MEDIA_BYTES_PER_GUILD // (1024 * 1024)} MB)."
-                    )
-                },
-                status=400,
-            )
+            if len(existing_entries) >= MAX_OBS_MEDIA_FILES_PER_GUILD or (total_dir_bytes + len(raw_bytes)) > MAX_OBS_MEDIA_BYTES_PER_GUILD:
+                return json_response(
+                    {
+                        "error": (
+                            f"Medien-Speicherlimit für diesen Server erreicht "
+                            f"(max. {MAX_OBS_MEDIA_FILES_PER_GUILD} Dateien / {MAX_OBS_MEDIA_BYTES_PER_GUILD // (1024 * 1024)} MB)."
+                        )
+                    },
+                    status=400,
+                )
 
-        fname = f"{media_kind}_{secrets.token_hex(8)}.{ext}"
-        fpath = os.path.join(gdir, fname)
-        with open(fpath, "wb") as f:
-            f.write(raw_bytes)
+            fname = f"{media_kind}_{secrets.token_hex(8)}.{ext}"
+            fpath = os.path.join(gdir, fname)
+
+            def _write_media_file(p, data_bytes):
+                with open(p, "wb") as f:
+                    f.write(data_bytes)
+
+            await asyncio.to_thread(_write_media_file, fpath, raw_bytes)
 
         rel_url = f"/obs-media/{gid_int}/{fname}"
         return json_response({"success": True, "url": rel_url, "filename": orig_name})
     except Exception as e:
-        return json_response({"error": f"Upload fehlgeschlagen: {e}"}, status=500)
+        return safe_internal_error("upload_obs_media", e)
 
 
 # --- OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY FÜR OBS MIT 10 DESIGNS & 7TV/BTTV/FFZ/TWITCH EMOTES) ---
@@ -14223,13 +15789,15 @@ class MultiPlatformChatBridge:
 
             pusher_url = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false"
             try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.ws_connect(pusher_url, heartbeat=30, timeout=aiohttp.ClientTimeout(total=20)) as ws:
+                _ws_timeout_cls = getattr(aiohttp, "ClientWSTimeout", None)
+                _ws_timeout = _ws_timeout_cls(ws_close=10.0) if _ws_timeout_cls else 10.0
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=15, sock_connect=15)) as session:
+                    async with session.ws_connect(pusher_url, heartbeat=30, timeout=_ws_timeout) as ws:
                         await ws.send_json({
                             "event": "pusher:subscribe",
                             "data": {"auth": "", "channel": f"chatrooms.{chatroom_id}.v2"},
                         })
-                        self.status["kick"] = f"🟢 Verbunden (#{slug or chatroom_id})"
+                        self.status["kick"] = f"Verbunden (#{slug or chatroom_id})"
                         backoff = 5
                         async for ws_msg in ws:
                             if self.stop_event.is_set():
@@ -14281,7 +15849,7 @@ class MultiPlatformChatBridge:
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                self.status["kick"] = f"⚠️ Reconnect ({str(e)[:45]})"
+                self.status["kick"] = f"Reconnect ({str(e)[:45]})"
             try:
                 await asyncio.wait_for(self.stop_event.wait(), timeout=backoff)
                 return
@@ -14303,11 +15871,29 @@ class MultiPlatformChatBridge:
             if re.fullmatch(r"[a-zA-Z0-9_-]{11}", raw_target):
                 yt_url = f"https://www.youtube.com/watch?v={raw_target}"
             elif raw_target.startswith("@"):
-                yt_url = f"https://www.youtube.com/{raw_target}/live"
+                yt_url = f"https://www.youtube.com/{quote(raw_target, safe='@._-')}/live"
             elif raw_target.startswith("UC") and len(raw_target) >= 20:
-                yt_url = f"https://www.youtube.com/channel/{raw_target}/live"
+                yt_url = f"https://www.youtube.com/channel/{quote(raw_target, safe='')}/live"
+            elif re.match(r"^(www\.)?(youtube\.com|youtu\.be)/", raw_target, re.IGNORECASE):
+                yt_url = f"https://{raw_target}"
             elif not raw_target.startswith("http"):
-                yt_url = f"https://www.youtube.com/@{raw_target}/live"
+                yt_url = f"https://www.youtube.com/@{quote(raw_target, safe='._-')}/live"
+
+            if not _is_youtube_url(yt_url):
+                self.status["youtube"] = "Ungültige YouTube-URL (nur youtube.com / youtu.be erlaubt)"
+                try:
+                    await asyncio.wait_for(self.stop_event.wait(), timeout=60)
+                    return
+                except asyncio.TimeoutError:
+                    continue
+            safe_yt, _ = await is_safe_public_url(yt_url)
+            if not safe_yt:
+                self.status["youtube"] = "YouTube-URL aus Sicherheitsgründen blockiert"
+                try:
+                    await asyncio.wait_for(self.stop_event.wait(), timeout=60)
+                    return
+                except asyncio.TimeoutError:
+                    continue
 
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -14318,25 +15904,41 @@ class MultiPlatformChatBridge:
                     async with session.get(yt_url, headers=headers, timeout=aiohttp.ClientTimeout(total=12)) as resp:
                         if resp.status != 200:
                             self.status["youtube"] = f"Kanal nicht erreichbar (HTTP {resp.status})"
-                            await asyncio.wait_for(self.stop_event.wait(), timeout=45)
-                            continue
-                        page_html = await resp.text(errors="ignore")
+                            try:
+                                await asyncio.wait_for(self.stop_event.wait(), timeout=45)
+                                return
+                            except asyncio.TimeoutError:
+                                continue
+                        raw_chunks = []
+                        total_read = 0
+                        async for chunk in resp.content.iter_chunked(65536):
+                            total_read += len(chunk)
+                            if total_read > 2 * 1024 * 1024:
+                                break
+                            raw_chunks.append(chunk)
+                        page_html = b"".join(raw_chunks).decode("utf-8", errors="ignore")
 
                     key_m = re.search(r'"INNERTUBE_API_KEY"\s*:\s*"([^"]+)"', page_html)
-                    cont_m = re.search(r'"liveChatRenderer".*?"continuation"\s*:\s*"([^"]+)"', page_html, re.DOTALL)
+                    cont_m = None
+                    lc_idx = page_html.find('"liveChatRenderer"')
+                    if lc_idx != -1:
+                        cont_m = re.search(r'"continuation"\s*:\s*"([^"]+)"', page_html[lc_idx:lc_idx + 10240])
                     if not cont_m:
                         cont_m = re.search(r'"invalidationContinuationData"\s*:\s*\{[^}]*"continuation"\s*:\s*"([^"]+)"', page_html)
                     if not cont_m:
                         cont_m = re.search(r'"timedContinuationData"\s*:\s*\{[^}]*"continuation"\s*:\s*"([^"]+)"', page_html)
 
                     if not key_m or not cont_m:
-                        self.status["youtube"] = "🟡 Kein aktiver YouTube-Livestream erkannt"
-                        await asyncio.wait_for(self.stop_event.wait(), timeout=45)
-                        continue
+                        self.status["youtube"] = "Kein aktiver YouTube-Livestream erkannt"
+                        try:
+                            await asyncio.wait_for(self.stop_event.wait(), timeout=45)
+                            return
+                        except asyncio.TimeoutError:
+                            continue
 
                     api_key = key_m.group(1)
                     continuation = cont_m.group(1)
-                    self.status["youtube"] = f"🟢 Live-Chat verbunden ({raw_target[:24]})"
+                    self.status["youtube"] = f"Live-Chat verbunden ({raw_target[:24]})"
                     first_batch = True
 
                     while not self.stop_event.is_set() and continuation:
@@ -14372,7 +15974,7 @@ class MultiPlatformChatBridge:
                             parts = []
                             for r in runs:
                                 if "text" in r:
-                                    parts.append(str(r["text"]))
+                                    parts.append(str(r["text"]).replace("[img:", "[img\u200b:"))
                                 elif "emoji" in r:
                                     em = r["emoji"]
                                     thumbs = ((em.get("image") or {}).get("thumbnails")) or []
@@ -14429,7 +16031,7 @@ class MultiPlatformChatBridge:
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                self.status["youtube"] = f"⚠️ {str(e)[:45]}"
+                self.status["youtube"] = f"{str(e)[:45]}"
             try:
                 await asyncio.wait_for(self.stop_event.wait(), timeout=30)
                 return
@@ -14446,15 +16048,20 @@ class MultiPlatformChatBridge:
 
         try:
             from TikTokLive import TikTokLiveClient
-            from TikTokLive.events import CommentEvent
+            from TikTokLive.events import CommentEvent, ConnectEvent
         except Exception:
-            self.status["tiktok"] = "🔗 Webhook bereit (z. B. für TikFinity / Streamer.bot)"
+            self.status["tiktok"] = "Webhook bereit (z. B. für TikFinity / Streamer.bot)"
             return
 
         while not self.stop_event.is_set():
+            client = None
             try:
                 self.status["tiktok"] = f"Verbinde mit @{tt_user}..."
                 client = TikTokLiveClient(unique_id=tt_user)
+
+                @client.on(ConnectEvent)
+                async def _on_tt_connect(_event):
+                    self.status["tiktok"] = f"Verbunden (@{tt_user})"
 
                 @client.on(CommentEvent)
                 async def _on_tt_comment(event):
@@ -14477,12 +16084,17 @@ class MultiPlatformChatBridge:
                             },
                         )
 
-                self.status["tiktok"] = f"🟢 Verbunden (@{tt_user})"
                 await client.start()
             except asyncio.CancelledError:
                 return
             except Exception:
-                self.status["tiktok"] = f"🟡 @{tt_user} offline / Webhook nutzbar"
+                self.status["tiktok"] = f"@{tt_user} offline / Webhook nutzbar"
+            finally:
+                if client is not None:
+                    try:
+                        await asyncio.wait_for(client.disconnect(), timeout=5.0)
+                    except Exception:
+                        pass
             try:
                 await asyncio.wait_for(self.stop_event.wait(), timeout=45)
                 return
@@ -14490,23 +16102,28 @@ class MultiPlatformChatBridge:
                 pass
 
 
+obs_bridge_locks = {}  # guild_id -> asyncio.Lock
+
+
 async def sync_obs_multi_bridge(guild_id):
     gid = parse_int(guild_id)
     if not gid:
         return
-    old = obs_multi_bridges.pop(gid, None)
-    if old:
-        await old.stop()
-    cfg = get_guild_obs_chatbox_config(gid)
-    plat = cfg.get("platforms") or {}
-    if (
-        (plat.get("kick_enabled") and (plat.get("kick_channel") or plat.get("kick_chatroom_id")))
-        or (plat.get("youtube_enabled") and plat.get("youtube_target"))
-        or (plat.get("tiktok_enabled") and plat.get("tiktok_username"))
-    ):
-        br = MultiPlatformChatBridge(gid)
-        obs_multi_bridges[gid] = br
-        br.start()
+    block = obs_bridge_locks.setdefault(gid, asyncio.Lock())
+    async with block:
+        old = obs_multi_bridges.pop(gid, None)
+        if old:
+            await old.stop()
+        cfg = get_guild_obs_chatbox_config(gid)
+        plat = cfg.get("platforms") or {}
+        if (
+            (plat.get("kick_enabled") and (plat.get("kick_channel") or plat.get("kick_chatroom_id")))
+            or (plat.get("youtube_enabled") and plat.get("youtube_target"))
+            or (plat.get("tiktok_enabled") and plat.get("tiktok_username"))
+        ):
+            br = MultiPlatformChatBridge(gid)
+            obs_multi_bridges[gid] = br
+            br.start()
 
 
 async def start_all_configured_obs_bridges():
@@ -14515,7 +16132,7 @@ async def start_all_configured_obs_bridges():
         return
     for gid_str in list(guilds_cfg.keys()):
         gid = parse_int(gid_str)
-        if gid and bot.get_guild(gid):
+        if gid and bot.get_guild(gid) and gid not in obs_multi_bridges:
             await sync_obs_multi_bridge(gid)
 
 
@@ -14549,22 +16166,31 @@ async def _broadcast_obs_chat_ws(guild_id: int, payload: dict) -> int:
     clients = list(obs_chatbox_ws_clients.get(gid, set())) if gid else []
     if not clients:
         return 0
+
+    async def _send_one(ws):
+        if ws.closed:
+            return ws, False
+        try:
+            await asyncio.wait_for(ws.send_json(payload), timeout=3.0)
+            return ws, True
+        except Exception:
+            return ws, False
+
+    results = await asyncio.gather(*(_send_one(ws) for ws in clients), return_exceptions=False)
     sent = 0
     dead = []
-    for ws in clients:
-        try:
-            if ws.closed:
-                dead.append(ws)
-                continue
-            await ws.send_json(payload)
+    for ws, ok in results:
+        if ok:
             sent += 1
-        except Exception:
+        else:
             dead.append(ws)
     if dead:
         ws_set = obs_chatbox_ws_clients.get(gid)
         if ws_set:
             for ws in dead:
                 ws_set.discard(ws)
+            if not ws_set:
+                obs_chatbox_ws_clients.pop(gid, None)
     return sent
 
 
@@ -14786,8 +16412,11 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
 <script>
   const TOKEN = __TOKEN_JSON__;
   let cfg = __INIT_CFG_JSON__;
-  const thirdPartyEmotes = {}; // code -> url
+  const thirdPartyEmotes = Object.create(null); // code -> url
+  const _hasOwn = (o, k) => Boolean(o && Object.prototype.hasOwnProperty.call(o, k));
+  const YT_EMOJI_HOSTS = new Set(["yt3.ggpht.com", "lh3.googleusercontent.com", "www.gstatic.com", "fonts.gstatic.com"]);
   let emotesLoadedForChannel = "";
+  let emotesLoadedRoomId = "";
   let lastSoundAt = 0;
   const FALLBACK_COLORS = ["#FF6B6B","#4ECDC4","#FFD166","#A78BFA","#60A5FA","#34D399","#F472B6","#FB923C"];
 
@@ -14799,19 +16428,32 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
     return FALLBACK_COLORS[Math.abs(h) % FALLBACK_COLORS.length];
   }
 
+  let lastEmoteSig = "";
+
   function applyConfig() {
     const wrap = document.getElementById("chatWrap");
     if (!wrap) return;
     wrap.className = `theme-${cfg.theme || "clean"}`;
     wrap.style.color = cfg.font_color || "#FAFAFA";
     wrap.style.fontSize = Math.max(14, Math.min(40, Number(cfg.font_size || 22))) + "px";
-    if (cfg.channel && cfg.channel !== emotesLoadedForChannel) {
-      loadThirdPartyEmotes(cfg.channel, "");
+    const curSig = `${cfg.channel || ""}|${Boolean(cfg.enable_7tv)}|${Boolean(cfg.enable_bttv)}|${Boolean(cfg.enable_ffz)}`;
+    if (curSig !== lastEmoteSig) {
+      const oldChan = lastEmoteSig.split("|")[0];
+      lastEmoteSig = curSig;
+      if (oldChan && oldChan !== (cfg.channel || "")) {
+        emotesLoadedRoomId = "";
+        emotesLoadedForChannel = "";
+      }
+      for (const k of Object.keys(thirdPartyEmotes)) delete thirdPartyEmotes[k];
+      if (cfg.channel || emotesLoadedRoomId) {
+        loadThirdPartyEmotes(cfg.channel || "", emotesLoadedRoomId || "");
+      }
     }
   }
 
   async function loadThirdPartyEmotes(channelName, roomId) {
-    emotesLoadedForChannel = channelName || roomId || "loaded";
+    if (roomId) emotesLoadedRoomId = roomId;
+    emotesLoadedForChannel = roomId || channelName || "loaded";
     // 1) 7TV Global + Channel Emotes
     if (cfg.enable_7tv) {
       try {
@@ -14895,8 +16537,8 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
       const plat = String(platform || "twitch").toLowerCase();
       const clsMap = { twitch: "b-plat-twitch", kick: "b-plat-kick", youtube: "b-plat-youtube", tiktok: "b-plat-tiktok", discord: "b-plat-discord", instagram: "b-plat-instagram" };
       const p = document.createElement("span");
-      p.className = `chat-badge b-platform ${clsMap[plat] || "b-plat-custom"}`;
-      p.innerHTML = PLATFORM_SVGS[plat] || PLATFORM_SVGS.custom;
+      p.className = `chat-badge b-platform ${_hasOwn(clsMap, plat) ? clsMap[plat] : "b-plat-custom"}`;
+      p.innerHTML = _hasOwn(PLATFORM_SVGS, plat) ? PLATFORM_SVGS[plat] : PLATFORM_SVGS.custom;
       span.appendChild(p);
     }
     if (!cfg.show_badges) return span;
@@ -14917,9 +16559,12 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
       const [rawKey, rawVer] = pair.split("/");
       const key = (rawKey || "").toLowerCase();
       const ver = rawVer || "1";
-      if (!key || allowMap[key] === false) return;
-      const imgUrl = liveMap[`${key}/${ver}`] || liveMap[key] || OFFICIAL_TWITCH_BADGES[key];
-      if (imgUrl) {
+      if (!key || (_hasOwn(allowMap, key) && allowMap[key] === false)) return;
+      const kv = `${key}/${ver}`;
+      const imgUrl = (_hasOwn(liveMap, kv) && typeof liveMap[kv] === "string" ? liveMap[kv] : "")
+        || (_hasOwn(liveMap, key) && typeof liveMap[key] === "string" ? liveMap[key] : "")
+        || (_hasOwn(OFFICIAL_TWITCH_BADGES, key) ? OFFICIAL_TWITCH_BADGES[key] : "");
+      if (imgUrl && imgUrl.startsWith("https://")) {
         const img = document.createElement("img");
         img.className = "chat-badge-img";
         img.src = imgUrl;
@@ -14930,7 +16575,8 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
     return span;
   }
 
-  function appendMessageTextWithEmotes(parent, text, twitchEmotesTag) {
+  function appendMessageTextWithEmotes(parent, text, twitchEmotesTag, platform) {
+    const platLow = String(platform || "").toLowerCase();
     // 1) Twitch-native Emote-Positionen parsen (id:start-end,start-end/...)
     const replacements = [];
     if (cfg.enable_twitch_emotes !== false && twitchEmotesTag) {
@@ -14940,7 +16586,7 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
         posStr.split(",").forEach(rng => {
           const [s, e] = rng.split("-").map(Number);
           if (!Number.isNaN(s) && !Number.isNaN(e) && e >= s) {
-            replacements.push({ start: s, end: e, url: `https://static-cdn.jtvnw.net/emoticons/v2/${eid}/default/dark/2.0` });
+            replacements.push({ start: s, end: e, url: `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(eid)}/default/dark/2.0` });
           }
         });
       });
@@ -14950,12 +16596,12 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
     const chars = Array.from(String(text || ""));
     const appendPlainChunk = (chunkStr) => {
       if (!chunkStr) return;
-      // Kick-Emotes [emote:id:name] & YouTube Inline-Emojis [img:https://...] unterstützen
-      const parts = chunkStr.split(/(\[emote:\d+:[^\]]+\]|\[img:https?:\/\/[^\]]+\])/g);
+      // Kick-Emotes [emote:id:name] & YouTube Inline-Emojis [img:https://...] (nur echte YouTube-CDNs) unterstützen
+      const parts = chunkStr.split(/(\[emote:\d+:[^\]]+\]|\[img:https:\/\/[^\]]+\])/g);
       parts.forEach(part => {
         if (!part) return;
         const km = part.match(/^\[emote:(\d+):([^\]]+)\]$/);
-        if (km) {
+        if (km && platLow === "kick") {
           const img = document.createElement("img");
           img.className = "chat-emote";
           img.src = `https://files.kick.com/emotes/${km[1]}/fullsize`;
@@ -14963,19 +16609,24 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
           parent.appendChild(img);
           return;
         }
-        const ym = part.match(/^\[img:(https?:\/\/[^\]]+)\]$/);
-        if (ym) {
-          const img = document.createElement("img");
-          img.className = "chat-emote";
-          img.src = ym[1];
-          img.alt = "emote";
-          parent.appendChild(img);
-          return;
+        const ym = part.match(/^\[img:(https:\/\/[^\]]+)\]$/);
+        if (ym && platLow === "youtube") {
+          try {
+            const parsedYt = new URL(ym[1]);
+            if (parsedYt.protocol === "https:" && YT_EMOJI_HOSTS.has(parsedYt.hostname.toLowerCase())) {
+              const img = document.createElement("img");
+              img.className = "chat-emote";
+              img.src = parsedYt.href;
+              img.alt = "emote";
+              parent.appendChild(img);
+              return;
+            }
+          } catch (_) {}
         }
         const tokens = part.split(/(\s+)/);
         tokens.forEach(tok => {
-          const url = thirdPartyEmotes[tok];
-          if (url) {
+          const url = _hasOwn(thirdPartyEmotes, tok) ? thirdPartyEmotes[tok] : "";
+          if (typeof url === "string" && url.startsWith("https://")) {
             const img = document.createElement("img");
             img.className = "chat-emote";
             img.src = url;
@@ -15003,20 +16654,23 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
   }
 
   function maybePlayChatSound() {
-    if (!cfg.sound_enabled || !cfg.sound_url) return;
+    const sndRaw = String(cfg.sound_url || "").trim();
+    const sndLow = sndRaw.toLowerCase();
+    if (!cfg.sound_enabled || !sndRaw) return;
+    if (!(sndLow.startsWith("https://") || sndLow.startsWith("http://") || sndLow.startsWith("data:audio/") || sndRaw.startsWith("/obs-media/"))) return;
     const now = Date.now();
     const cdMs = Math.max(0, Number(cfg.sound_cooldown ?? 30)) * 1000;
     if (now - lastSoundAt < cdMs) return;
     lastSoundAt = now;
     try {
-      const a = new Audio(cfg.sound_url);
+      const a = new Audio(sndRaw);
       a.volume = Math.max(0, Math.min(1, Number(cfg.sound_volume ?? 50) / 100));
       a.play().catch(() => {});
     } catch (_) {}
   }
 
   function renderChatMessage(m) {
-    if (m.room_id && emotesLoadedForChannel !== m.room_id) {
+    if (m.room_id && emotesLoadedRoomId !== m.room_id) {
       loadThirdPartyEmotes(cfg.channel || "", m.room_id);
     }
     const wrap = document.getElementById("chatWrap");
@@ -15040,7 +16694,7 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
 
     const msgEl = document.createElement("span");
     msgEl.className = "chat-msg";
-    appendMessageTextWithEmotes(msgEl, m.text || "", m.emotes || "");
+    appendMessageTextWithEmotes(msgEl, m.text || "", m.emotes || "", m.platform || "");
 
     item.appendChild(head);
     item.appendChild(msgEl);
@@ -15082,7 +16736,14 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
         }
       } catch (_) {}
     };
-    ws.onclose = () => setTimeout(connectWs, 3000);
+    ws.onclose = (ev) => {
+      if (ev && (ev.code === 4001 || ev.code === 4002)) {
+        const wrap = document.getElementById("chatWrap");
+        if (wrap) wrap.innerHTML = '<div style="color:#fff;background:rgba(0,0,0,0.75);padding:12px 18px;border-radius:10px;font-size:15px;">OBS Chat-Box URL wurde zurückgesetzt. Bitte neue URL im Dashboard kopieren.</div>';
+        return;
+      }
+      setTimeout(connectWs, 3000);
+    };
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   }
 
@@ -15127,8 +16788,14 @@ async def handle_obs_chatbox_ws(request):
         existing_ws.discard(dead_ws)
     if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
         return web.Response(status=429, text="Zu viele gleichzeitige OBS Chat-Verbindungen.")
-    ws = web.WebSocketResponse(heartbeat=25)
+    ws = web.WebSocketResponse(heartbeat=25, max_msg_size=65536)
     await ws.prepare(request)
+    existing_ws = obs_chatbox_ws_clients.setdefault(gid, set())
+    for dead_ws in [w for w in list(existing_ws) if w.closed]:
+        existing_ws.discard(dead_ws)
+    if len(existing_ws) >= MAX_OBS_WS_CLIENTS_PER_GUILD:
+        await ws.close(code=1013, message=b"Too many clients")
+        return ws
     existing_ws.add(ws)
     try:
         await ws.send_json({"type": "hello", "connected": True})
@@ -15141,6 +16808,8 @@ async def handle_obs_chatbox_ws(request):
         ws_set = obs_chatbox_ws_clients.get(gid)
         if ws_set:
             ws_set.discard(ws)
+            if not ws_set:
+                obs_chatbox_ws_clients.pop(gid, None)
     return ws
 
 
@@ -15180,6 +16849,11 @@ async def handle_save_obs_chatbox(request):
         bad_list = cur.get("bad_words", [])
 
     raw_plat = data.get("platforms") if isinstance(data.get("platforms"), dict) else cur.get("platforms", {})
+    dc_ch_id = str(raw_plat.get("discord_channel_id") or "").strip()[:32]
+    if dc_ch_id:
+        dc_cid = parse_int(dc_ch_id)
+        if not dc_cid or not await fetch_guild_text_channel(guild, dc_cid):
+            return json_response({"error": "Der ausgewählte Discord-Kanal für die Chat-Box gehört nicht zu diesem Server."}, status=400)
     cleaned_platforms = {
         "twitch": bool(raw_plat.get("twitch", True)),
         "kick_enabled": bool(raw_plat.get("kick_enabled", False)),
@@ -15190,40 +16864,40 @@ async def handle_save_obs_chatbox(request):
         "tiktok_enabled": bool(raw_plat.get("tiktok_enabled", False)),
         "tiktok_username": str(raw_plat.get("tiktok_username") or "").strip().lstrip("@")[:64],
         "discord_enabled": bool(raw_plat.get("discord_enabled", False)),
-        "discord_channel_id": str(raw_plat.get("discord_channel_id") or "").strip()[:32],
+        "discord_channel_id": dc_ch_id,
     }
 
     updated_cfg = {
         "widget_token": cur["widget_token"],
         "theme": theme,
-        "show_badges": bool(data.get("show_badges", True)),
-        "badge_broadcaster": bool(data.get("badge_broadcaster", True)),
-        "badge_mod": bool(data.get("badge_mod", True)),
-        "badge_vip": bool(data.get("badge_vip", True)),
-        "badge_sub": bool(data.get("badge_sub", True)),
-        "badge_turbo_prime": bool(data.get("badge_turbo_prime", True)),
-        "badge_bits": bool(data.get("badge_bits", True)),
-        "show_platform_icon": bool(data.get("show_platform_icon", True)),
+        "show_badges": bool(data.get("show_badges", cur.get("show_badges", True))),
+        "badge_broadcaster": bool(data.get("badge_broadcaster", cur.get("badge_broadcaster", True))),
+        "badge_mod": bool(data.get("badge_mod", cur.get("badge_mod", True))),
+        "badge_vip": bool(data.get("badge_vip", cur.get("badge_vip", True))),
+        "badge_sub": bool(data.get("badge_sub", cur.get("badge_sub", True))),
+        "badge_turbo_prime": bool(data.get("badge_turbo_prime", cur.get("badge_turbo_prime", True))),
+        "badge_bits": bool(data.get("badge_bits", cur.get("badge_bits", True))),
+        "show_platform_icon": bool(data.get("show_platform_icon", cur.get("show_platform_icon", True))),
         "platforms": cleaned_platforms,
-        "enable_bttv": bool(data.get("enable_bttv", True)),
-        "enable_ffz": bool(data.get("enable_ffz", True)),
-        "enable_7tv": bool(data.get("enable_7tv", True)),
-        "enable_twitch_emotes": bool(data.get("enable_twitch_emotes", True)),
-        "hide_known_bots": bool(data.get("hide_known_bots", True)),
-        "hide_commands": bool(data.get("hide_commands", False)),
+        "enable_bttv": bool(data.get("enable_bttv", cur.get("enable_bttv", True))),
+        "enable_ffz": bool(data.get("enable_ffz", cur.get("enable_ffz", True))),
+        "enable_7tv": bool(data.get("enable_7tv", cur.get("enable_7tv", True))),
+        "enable_twitch_emotes": bool(data.get("enable_twitch_emotes", cur.get("enable_twitch_emotes", True))),
+        "hide_known_bots": bool(data.get("hide_known_bots", cur.get("hide_known_bots", True))),
+        "hide_commands": bool(data.get("hide_commands", cur.get("hide_commands", False))),
         "muted_users": muted_list,
         "bad_words": bad_list,
-        "font_color": str(data.get("font_color") or "#FAFAFA").strip()[:16],
-        "font_size": max(14, min(38, parse_int(data.get("font_size", 22)) or 22)),
-        "chat_delay": max(0, min(10, parse_int(data.get("chat_delay", 0)) or 0)),
-        "always_show": bool(data.get("always_show", False)),
-        "hide_after": max(5, min(120, parse_int(data.get("hide_after", 15)) or 15)),
-        "max_messages": max(5, min(40, parse_int(data.get("max_messages", 20)) or 20)),
-        "animate_messages": bool(data.get("animate_messages", True)),
-        "sound_enabled": bool(data.get("sound_enabled", False)),
-        "sound_url": str(data.get("sound_url") or "").strip()[:500],
-        "sound_volume": max(0, min(100, parse_int(data.get("sound_volume", 50)) if parse_int(data.get("sound_volume", 50)) is not None else 50)),
-        "sound_cooldown": max(0, min(120, parse_int(data.get("sound_cooldown", 30)) if parse_int(data.get("sound_cooldown", 30)) is not None else 30)),
+        "font_color": color_to_hex(data.get("font_color", cur.get("font_color", "#FAFAFA")), default="#FAFAFA"),
+        "font_size": max(14, min(38, parse_int(data.get("font_size", cur.get("font_size", 22))) or 22)),
+        "chat_delay": max(0, min(10, parse_int(data.get("chat_delay", cur.get("chat_delay", 0))) if parse_int(data.get("chat_delay", cur.get("chat_delay", 0))) is not None else 0)),
+        "always_show": bool(data.get("always_show", cur.get("always_show", False))),
+        "hide_after": max(5, min(120, parse_int(data.get("hide_after", cur.get("hide_after", 15))) or 15)),
+        "max_messages": max(5, min(40, parse_int(data.get("max_messages", cur.get("max_messages", 20))) or 20)),
+        "animate_messages": bool(data.get("animate_messages", cur.get("animate_messages", True))),
+        "sound_enabled": bool(data.get("sound_enabled", cur.get("sound_enabled", False))),
+        "sound_url": _sanitize_media_url(data.get("sound_url", cur.get("sound_url", "")), data_prefix="data:audio/", guild_id=guild.id),
+        "sound_volume": max(0, min(100, parse_int(data.get("sound_volume", cur.get("sound_volume", 50))) if parse_int(data.get("sound_volume", cur.get("sound_volume", 50))) is not None else 50)),
+        "sound_cooldown": max(0, min(120, parse_int(data.get("sound_cooldown", cur.get("sound_cooldown", 30))) if parse_int(data.get("sound_cooldown", cur.get("sound_cooldown", 30))) is not None else 30)),
     }
 
     if not await save_guild_section(guild.id, "obs_chatbox", updated_cfg):
@@ -15353,7 +17027,7 @@ async def handle_obs_chatbox_youtube_oauth(request):
                     return json_response({"error": f"YouTube-API Fehler (HTTP {resp.status})."}, status=502)
                 payload = await resp.json(content_type=None)
     except Exception as e:
-        return json_response({"error": f"Verbindung zu YouTube fehlgeschlagen: {e}"}, status=502)
+        return safe_internal_error("obs_chatbox_youtube_oauth", e)
 
     items = payload.get("items") or []
     if not items:
@@ -15364,7 +17038,7 @@ async def handle_obs_chatbox_youtube_oauth(request):
     ch_id = str(ch.get("id") or "").strip()
     custom_url = str(snip.get("customUrl") or "").strip()
     ch_title = str(snip.get("title") or custom_url or ch_id).strip()
-    yt_target = custom_url if custom_url.startswith("@") else (f"https://www.youtube.com/channel/{ch_id}" if ch_id else ch_title)
+    yt_target = custom_url if custom_url.startswith("@") else (f"https://www.youtube.com/channel/{ch_id}/live" if ch_id else ch_title)
 
     cur = await ensure_guild_obs_chatbox_token(guild.id)
     plat = dict(cur.get("platforms") or {})
@@ -15401,7 +17075,8 @@ async def handle_ingest_obs_chatbox(request):
     payload = {}
     if request.method == "POST":
         try:
-            payload = await request.json()
+            raw_json = await request.json()
+            payload = raw_json if isinstance(raw_json, dict) else {}
         except Exception:
             try:
                 post_data = await request.post()
@@ -15450,7 +17125,7 @@ async def handle_test_obs_chatbox(request):
         "kick":    {"platform": "kick",    "username": "kickviewer",  "display_name": "KickViewer",   "color": "#53FC18", "badges": "moderator/1,subscriber/3", "text": "Grüße rüber aus dem Kick-Chat! 💚"},
         "youtube": {"platform": "youtube", "username": "ytwatcher",   "display_name": "YouTubeFan",   "color": "#FF4E45", "badges": "subscriber/6",             "text": "Schau gerade live auf YouTube zu! 🔴"},
         "tiktok":  {"platform": "tiktok",  "username": "tiktokuser",  "display_name": "TikTokCreator","color": "#25F4EE", "badges": "",                         "text": "Über die ForYou-Page reingekommen! 🎵"},
-        "discord": {"platform": "discord", "username": "discordmod",  "display_name": "DiscordMate",  "color": "#5865F2", "badges": "vip/1",                    "text": "Nachricht direkt aus dem Discord-Server! 💙"},
+        "discord": {"platform": "discord", "username": "discordmod",  "display_name": "DiscordMate",  "color": "#6E7BF2", "badges": "vip/1",                    "text": "Nachricht direkt aus dem Discord-Server! 💙"},
     }
     sample = dict(samples_by_plat.get(req_plat) or random.choice(list(samples_by_plat.values())))
     sample["id"] = f"test_{int(time.time() * 1000)}"
@@ -15471,7 +17146,14 @@ async def handle_reset_obs_chatbox_token(request):
         return err
     cur = get_guild_obs_chatbox_config(guild.id)
     cur["widget_token"] = secrets.token_urlsafe(24)
-    await save_guild_section(guild.id, "obs_chatbox", cur)
+    if not await save_guild_section(guild.id, "obs_chatbox", cur):
+        return json_response({"error": "Fehler beim Speichern."}, status=500)
+    old_ws = obs_chatbox_ws_clients.pop(guild.id, set())
+    for ws in list(old_ws):
+        try:
+            await ws.close(code=4001, message=b"Token reset")
+        except Exception:
+            pass
     return json_response({"success": True, "obs_chatbox": await _get_obs_chatbox_for_client(guild.id)})
 
 
@@ -15518,8 +17200,8 @@ async def _send_join_leave_event(member: discord.Member, joined: bool):
     try:
         if style == "embed":
             embed = discord.Embed(
-                description=("📥 " if joined else "📤 ") + rendered,
-                color=0x23A55A if joined else 0xED4245,
+                description=("" if joined else "") + rendered,
+                color=0x4CC38A if joined else 0xE5484D,
                 timestamp=datetime.now(timezone.utc),
             )
             if member.display_avatar:
@@ -15549,9 +17231,15 @@ async def handle_save_join_leave(request):
     if style not in ("plain", "embed"):
         style = "plain"
 
+    jl_ch_id = str(data.get("channel_id") or "").strip()
+    if jl_ch_id:
+        cid = parse_int(jl_ch_id)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Join/Leave-Log-Kanal gehört nicht zu diesem Server."}, status=400)
+
     jl_cfg = {
         "enabled": bool(data.get("enabled", False)),
-        "channel_id": str(data.get("channel_id") or "").strip(),
+        "channel_id": jl_ch_id,
         "log_joins": bool(data.get("log_joins", True)),
         "log_leaves": bool(data.get("log_leaves", True)),
         "join_message": str(data.get("join_message") or "{user} tritt bei").strip()[:300] or "{user} tritt bei",
@@ -15590,8 +17278,8 @@ async def handle_test_join_leave(request):
 
     try:
         if style == "embed":
-            await ch.send(embed=discord.Embed(description=f"📥 {j_txt}", color=0x23A55A, timestamp=datetime.now(timezone.utc)))
-            await ch.send(embed=discord.Embed(description=f"📤 {l_txt}", color=0xED4245, timestamp=datetime.now(timezone.utc)))
+            await ch.send(embed=discord.Embed(description=f"{j_txt}", color=0x4CC38A, timestamp=datetime.now(timezone.utc)))
+            await ch.send(embed=discord.Embed(description=f"{l_txt}", color=0xE5484D, timestamp=datetime.now(timezone.utc)))
         else:
             await ch.send(content=j_txt, allowed_mentions=discord.AllowedMentions.none())
             await ch.send(content=l_txt, allowed_mentions=discord.AllowedMentions.none())
@@ -15599,7 +17287,7 @@ async def handle_test_join_leave(request):
     except discord.Forbidden:
         return json_response({"error": f"Der Bot darf in #{ch.name} keine Nachrichten senden!"}, status=403)
     except Exception as e:
-        return json_response({"error": f"Fehler beim Senden: {e}"}, status=500)
+        return safe_internal_error("test_join_leave", e)
 
 
 async def handle_save_audit_log(request):
@@ -15612,9 +17300,15 @@ async def handle_save_audit_log(request):
     if err:
         return err
 
+    al_ch_id = str(data.get("channel_id") or "").strip()
+    if al_ch_id:
+        cid = parse_int(al_ch_id)
+        if not cid or not await fetch_guild_text_channel(guild, cid):
+            return json_response({"error": "Server-Log-Kanal gehört nicht zu diesem Server."}, status=400)
+
     al_cfg = {
         "enabled": bool(data.get("enabled", False)),
-        "channel_id": str(data.get("channel_id") or "").strip(),
+        "channel_id": al_ch_id,
         "log_bans": bool(data.get("log_bans", True)),
         "log_kicks": bool(data.get("log_kicks", True)),
         "log_voice_disconnect": bool(data.get("log_voice_disconnect", True)),
@@ -15648,12 +17342,12 @@ async def handle_test_audit_log(request):
 
     has_audit_perm = bool(guild.me and guild.me.guild_permissions.view_audit_log)
     embed = discord.Embed(
-        title="📋 Server-Log Test erfolgreich!",
+        title="Server-Log Test erfolgreich!",
         description=(
             "Dieser Kanal empfängt ab jetzt automatisch Protokolle für **Banns, Kicks, Voice-Disconnects, gelöschte Nachrichten** und weitere aktivierte Ereignisse.\n\n"
-            + ("✅ Berechtigung **„Audit-Log einsehen“** ist aktiv (Moderatoren & Gründe werden erkannt)." if has_audit_perm else "⚠️ Hinweis: Bitte gib der Bot-Rolle noch die Berechtigung **„Audit-Log einsehen“**, damit auch angezeigt wird, *welcher Moderator* gekickt/gebannt/getrennt hat.")
+            + ("Berechtigung **„Audit-Log einsehen“** ist aktiv (Moderatoren & Gründe werden erkannt)." if has_audit_perm else "Hinweis: Bitte gib der Bot-Rolle noch die Berechtigung **„Audit-Log einsehen“**, damit auch angezeigt wird, *welcher Moderator* gekickt/gebannt/getrennt hat.")
         ),
-        color=0x5865F2,
+        color=0x6E7BF2,
         timestamp=datetime.now(timezone.utc),
     )
     embed.set_footer(text=f"Server-Log • {guild.name}")
@@ -15663,7 +17357,7 @@ async def handle_test_audit_log(request):
     except discord.Forbidden:
         return json_response({"error": f"Der Bot darf in #{ch.name} keine Nachrichten oder Embeds senden!"}, status=403)
     except Exception as e:
-        return json_response({"error": f"Fehler beim Senden: {e}"}, status=500)
+        return safe_internal_error("test_audit_log", e)
 
 
 async def handle_save_utilities(request):
@@ -15676,9 +17370,19 @@ async def handle_save_utilities(request):
     if err:
         return err
 
+    spotify_rid_str = str(data.get("spotify_role_id") or "").strip()
+    if spotify_rid_str:
+        s_rid = parse_int(spotify_rid_str)
+        s_role = guild.get_role(s_rid) if s_rid else None
+        if not s_role:
+            return json_response({"error": "Die ausgewählte Spotify-Rolle gehört nicht zu diesem Server."}, status=400)
+        s_err = await _check_safe_assignable_role(request, guild, s_role, label="Spotify-Rolle")
+        if s_err:
+            return s_err
+
     util_cfg = {
         "spotify_role_enabled": bool(data.get("spotify_role_enabled", False)),
-        "spotify_role_id": str(data.get("spotify_role_id") or "").strip(),
+        "spotify_role_id": spotify_rid_str,
         "allow_steal": bool(data.get("allow_steal", True)),
         "allow_lock": bool(data.get("allow_lock", True)),
         "allow_clear": bool(data.get("allow_clear", True)),
@@ -15750,7 +17454,8 @@ async def handle_steal_emoji(request):
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung „Emojis verwalten“ auf diesem Server!"}, status=403)
     except discord.HTTPException as e:
-        return json_response({"error": f"Discord hat den Upload abgelehnt (evtl. Emoji-Limit erreicht): {e}"}, status=400)
+        print(f"steal_emoji HTTPException ({guild.id}): {e}")
+        return json_response({"error": "Discord hat den Upload abgelehnt (evtl. Emoji-Limit erreicht oder ungültiges Bild)."}, status=400)
 
 
 async def handle_lock_channel(request):
@@ -15765,6 +17470,8 @@ async def handle_lock_channel(request):
 
     cid = parse_int(data.get("channel_id"))
     action = str(data.get("action") or "lock").strip().lower()
+    if action not in ("lock", "unlock"):
+        return json_response({"error": "Ungültige Aktion (nur 'lock' oder 'unlock')."}, status=400)
     reason = str(data.get("reason") or "Raid-Schutz über Dashboard").strip()[:200]
     ch = guild.get_channel(cid) if cid else None
     if not isinstance(ch, discord.TextChannel):
@@ -15775,17 +17482,19 @@ async def handle_lock_channel(request):
         if action == "unlock":
             ow.send_messages = None
             await ch.set_permissions(guild.default_role, overwrite=ow, reason="Entsperrt über Dashboard")
-            await ch.send(embed=discord.Embed(title="🔓 Textkanal entsperrt", description=f"{ch.mention} wurde über das Dashboard wieder freigegeben!", color=0x23A55A))
+            await ch.send(embed=discord.Embed(title="Textkanal entsperrt", description=f"{ch.mention} wurde über das Dashboard wieder freigegeben!", color=0x4CC38A))
+            asyncio.create_task(_log_dashboard_change(request, guild, "Kanal-Sperre", f"#{ch.name} entsperrt."))
             return json_response({"success": True, "locked": False, "channel": ch.name})
         else:
             ow.send_messages = False
             await ch.set_permissions(guild.default_role, overwrite=ow, reason=f"Gesperrt über Dashboard: {reason}")
-            await ch.send(embed=discord.Embed(title="🔒 Textkanal gesperrt", description=f"{ch.mention} wurde über das Dashboard gesperrt.\n**Grund:** {reason}", color=0xED4245))
+            await ch.send(embed=discord.Embed(title="Textkanal gesperrt", description=f"{ch.mention} wurde über das Dashboard gesperrt.\n**Grund:** {reason}", color=0xE5484D))
+            asyncio.create_task(_log_dashboard_change(request, guild, "Kanal-Sperre", f"#{ch.name} gesperrt ({reason})."))
             return json_response({"success": True, "locked": True, "channel": ch.name})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlt die Berechtigung „Kanäle verwalten“!"}, status=403)
     except Exception as e:
-        return json_response({"error": f"Fehler: {e}"}, status=500)
+        return safe_internal_error("lock_channel", e)
 
 
 async def handle_twitch_chatbot_test_alert(request):
@@ -15807,19 +17516,19 @@ async def handle_twitch_chatbot_test_alert(request):
     ca_cfg = (cfg.get("module_configs") or {}).get("chat_alerts", default_twitch_module_configs()["chat_alerts"])
     ch = worker.channel or "kanal"
     sample_map = {
-        "follow": (ca_cfg.get("follow_msg") or "💜 Danke für deinen Follow, @{user}!").replace("{user}", "TestZuschauer").replace("{channel}", ch),
-        "sub": (ca_cfg.get("sub_msg") or "🌟 Vielen Dank für dein Abo, @{user}!").replace("{user}", "TestSub").replace("{channel}", ch),
-        "resub": (ca_cfg.get("resub_msg") or "🔥 @{user} ist schon seit {months} Monaten Abonnent!").replace("{user}", "TestResub").replace("{months}", "12").replace("{channel}", ch),
-        "subgift": (ca_cfg.get("subgift_msg") or "🎁 @{user} hat ein Abo an @{recipient} verschenkt!").replace("{user}", "TestGifter").replace("{recipient}", "TestEmpfänger").replace("{channel}", ch),
+        "follow": (ca_cfg.get("follow_msg") or "Danke für deinen Follow, @{user}!").replace("{user}", "TestZuschauer").replace("{channel}", ch),
+        "sub": (ca_cfg.get("sub_msg") or "Vielen Dank für dein Abo, @{user}!").replace("{user}", "TestSub").replace("{channel}", ch),
+        "resub": (ca_cfg.get("resub_msg") or "@{user} ist schon seit {months} Monaten Abonnent!").replace("{user}", "TestResub").replace("{months}", "12").replace("{channel}", ch),
+        "subgift": (ca_cfg.get("subgift_msg") or "@{user} hat ein Abo an @{recipient} verschenkt!").replace("{user}", "TestGifter").replace("{recipient}", "TestEmpfänger").replace("{channel}", ch),
         "community_gift": (ca_cfg.get("community_gift_msg") or "🎁🔥 @{user} hat {amount} Abos an die Community verschenkt!").replace("{user}", "TestGifter").replace("{amount}", "5").replace("{channel}", ch),
-        "raid": (ca_cfg.get("raid_msg") or "🚨 @{user} raidet den Kanal mit {viewers} Zuschauern!").replace("{user}", "TestRaider").replace("{viewers}", "120").replace("{channel}", ch),
-        "cheer": (ca_cfg.get("cheer_msg") or "💎 Danke für {bits} Bits, @{user}!").replace("{user}", "TestCheerer").replace("{bits}", "500").replace("{channel}", ch),
+        "raid": (ca_cfg.get("raid_msg") or "@{user} raidet den Kanal mit {viewers} Zuschauern!").replace("{user}", "TestRaider").replace("{viewers}", "120").replace("{channel}", ch),
+        "cheer": (ca_cfg.get("cheer_msg") or "Danke für {bits} Bits, @{user}!").replace("{user}", "TestCheerer").replace("{bits}", "500").replace("{channel}", ch),
     }
     msg = sample_map.get(alert_type) or sample_map["follow"]
     ok = await worker.send_chat(msg)
     if not ok:
         return json_response({"error": "Test-Benachrichtigung konnte nicht gesendet werden."}, status=500)
-    worker._log(f"🧪 Test-Chat-Alert ({alert_type}) gesendet")
+    worker._log(f"Test-Chat-Alert ({alert_type}) gesendet")
     return json_response({"success": True, "sent": msg})
 
 
@@ -15889,7 +17598,7 @@ async def handle_post_free_games_now(request):
     mode = str(data.get("mode") or "free:all").strip().lower()
     if mode not in FREE_GAME_MODES:
         mode = "free:all"
-    color_int = parse_color(data.get("color", "#23A55A"), default=0x23A55A)
+    color_int = parse_color(data.get("color", "#4CC38A"), default=0x4CC38A)
     limit = max(1, min(5, parse_int(data.get("limit", 4)) or 4))
     req_lang = str(data.get("language") or "de").strip().lower()
     if req_lang not in ("de", "en", "original"):
@@ -15915,9 +17624,9 @@ async def handle_post_free_games_now(request):
 
         embeds = [build_free_game_embed(g, color_int=color_int, lang=embed_lang) for g in selected]
         header_txt = (
-            f"🎁 **Currently free / 100% off ({len(embeds)} deals):**"
+            f"**Currently free / 100% off ({len(embeds)} deals):**"
             if embed_lang == "en"
-            else f"🎁 **Aktuell kostenlos / auf 0 € reduziert ({len(embeds)} Deals):**"
+            else f"**Aktuell kostenlos / auf 0 € reduziert ({len(embeds)} Deals):**"
         )
         await channel.send(
             content=header_txt,
@@ -16113,7 +17822,6 @@ async def start_api_server():
     app.router.add_route("GET", "/obs/chatbox/{token}", handle_obs_chatbox_page)
     app.router.add_route("GET", "/obs/chatbox/{token}/ws", handle_obs_chatbox_ws)
     app.router.add_route("POST", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
-    app.router.add_route("GET", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
     app.router.add_route("OPTIONS", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
     app.router.add_route("POST", "/api/obs-chatbox/save", handle_save_obs_chatbox)
     app.router.add_route("OPTIONS", "/api/obs-chatbox/save", handle_save_obs_chatbox)
@@ -16135,22 +17843,23 @@ async def start_api_server():
     runner = web.AppRunner(app)
     await runner.setup()
 
+    server_host = os.environ.get("SERVER_HOST", "0.0.0.0").strip() or "0.0.0.0"
     server_port = parse_int(os.environ.get("SERVER_PORT")) or 25184
     try:
-        site = web.TCPSite(runner, "0.0.0.0", server_port)
+        site = web.TCPSite(runner, server_host, server_port)
         await site.start()
         api_runner = runner
         api_server_started = True
-        print(f"🌐 Multi-Server Dashboard-API läuft auf Port {server_port} (geschützt per Discord OAuth)")
+        print(f"Multi-Server Dashboard-API läuft auf {server_host}:{server_port} (geschützt per Discord OAuth)")
     except OSError as e:
         await runner.cleanup()
-        print(f"❌ Dashboard-API konnte Port {server_port} nicht binden: {e}")
+        print(f"Dashboard-API konnte Port {server_port} nicht binden: {e}")
 
 
 # --- BOT EVENTS (ALLE PRO SERVER ISOLIERT) ---
 @bot.event
 async def on_ready():
-    print(f"🤖 Bot erfolgreich verbunden als: {bot.user} (ID: {bot.user.id}) | Aktiv auf {len(bot.guilds)} Server(n)")
+    print(f"Bot erfolgreich verbunden als: {bot.user} (ID: {bot.user.id}) | Aktiv auf {len(bot.guilds)} Server(n)")
     try:
         app_info = await bot.application_info()
         bot_owner_ids.clear()
@@ -16160,7 +17869,7 @@ async def on_ready():
             for tm in app_info.team.members:
                 bot_owner_ids.add(str(tm.id))
     except Exception as owner_err:
-        print(f"⚠️ Konnte Bot-Owner-IDs nicht abrufen: {owner_err}")
+        print(f"Konnte Bot-Owner-IDs nicht abrufen: {owner_err}")
     await migrate_legacy_config_if_needed()
     await start_api_server()
     if not check_twitch_live_status.is_running():
@@ -16200,16 +17909,54 @@ async def on_invite_delete(invite):
 
 @bot.event
 async def on_guild_join(guild):
-    print(f"➕ Bot wurde zu neuem Server hinzugefügt: {guild.name} (ID: {guild.id})")
+    print(f"Bot wurde zu neuem Server hinzugefügt: {guild.name} (ID: {guild.id})")
+    await sync_guild_invites_cache(guild)
 
 
 @bot.event
 async def on_guild_remove(guild):
-    print(f"➖ Bot wurde von Server entfernt: {guild.name} (ID: {guild.id})")
-    music_players.pop(guild.id, None)
+    print(f"Bot wurde von Server entfernt: {guild.name} (ID: {guild.id})")
+    player = music_players.pop(guild.id, None)
+    if player:
+        try:
+            await player.stop_and_clear(guild, disconnect=False)
+        except Exception:
+            pass
     tc_worker = twitch_chatbots.pop(guild.id, None)
     if tc_worker:
         await tc_worker.stop()
+    bridge = obs_multi_bridges.pop(guild.id, None)
+    if bridge:
+        await bridge.stop()
+    for ws in list(obs_alert_ws_clients.pop(guild.id, set())):
+        try:
+            await ws.close(code=4002, message=b"Guild removed")
+        except Exception:
+            pass
+    for ws in list(obs_chatbox_ws_clients.pop(guild.id, set())):
+        try:
+            await ws.close(code=4002, message=b"Guild removed")
+        except Exception:
+            pass
+    guild_invites_cache.pop(guild.id, None)
+    raid_join_tracker.pop(guild.id, None)
+    raid_alert_cooldowns.pop(guild.id, None)
+    antinuke_seen_entries.pop(guild.id, None)
+    voice_disconnect_audit_seen.pop(guild.id, None)
+    msg_delete_audit_seen.pop(guild.id, None)
+    twitch_badges_cache.pop(guild.id, None)
+    _obs_token_locks.pop(guild.id, None)
+    _obs_upload_locks.pop(guild.id, None)
+    _audit_log_locks.pop(guild.id, None)
+    _invite_sync_locks.pop(guild.id, None)
+    _twitch_chatbot_locks.pop(guild.id, None)
+    obs_bridge_locks.pop(guild.id, None)
+    try:
+        gdir = os.path.join(OBS_MEDIA_DIR, str(guild.id))
+        if os.path.isdir(gdir):
+            shutil.rmtree(gdir, ignore_errors=True)
+    except Exception:
+        pass
 
 
 @bot.event
@@ -16244,61 +17991,88 @@ async def on_voice_state_update(member, before, after):
                 player.cancel_empty_channel_timer()
 
     # Temporäre Sprachkanäle (Join-to-Create)
-    if not member.bot:
-        g_cfg = get_guild_config(guild.id)
-        tv_cfg = g_cfg.get("temp_voice", {}) if isinstance(g_cfg.get("temp_voice"), dict) else {}
-        gdata = get_guild_runtime_data(guild.id)
-        temp_ids = gdata.setdefault("temp_voice_ids", [])
+    g_cfg = get_guild_config(guild.id)
+    tv_cfg = g_cfg.get("temp_voice", {}) if isinstance(g_cfg.get("temp_voice"), dict) else {}
+    gdata = get_guild_runtime_data(guild.id)
+    temp_ids = gdata.setdefault("temp_voice_ids", [])
 
-        # 1) Nutzer betritt Hub-Kanal -> eigenen temporären Kanal erstellen & verschieben
-        if tv_cfg.get("enabled") and after.channel:
-            hub_id = parse_int(tv_cfg.get("hub_channel_id"))
-            if hub_id and after.channel.id == hub_id:
-                tpl = str(tv_cfg.get("name_template") or "🔊 {user}s Kanal")
-                ch_name = tpl.replace("{user}", member.display_name)[:90]
-                user_limit = max(0, min(99, parse_int(tv_cfg.get("user_limit", 0)) or 0))
-                overwrites = {
-                    member: discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True, speak=True),
-                    guild.me: discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True),
-                }
-                try:
-                    new_vc = await guild.create_voice_channel(
-                        name=ch_name,
-                        category=after.channel.category,
-                        user_limit=user_limit,
-                        overwrites=overwrites,
-                        reason=f"Temporärer Kanal für {member.display_name}",
-                    )
-                    temp_ids.append(str(new_vc.id))
-                    gdata.setdefault("temp_voice_owners", {})[str(new_vc.id)] = str(member.id)
-                    save_server_data()
-                    await member.move_to(new_vc)
-                    if tv_cfg.get("control_panel_enabled"):
+    # 1) Nutzer betritt Hub-Kanal -> eigenen temporären Kanal erstellen & verschieben
+    if not member.bot and tv_cfg.get("enabled") and after.channel and before.channel != after.channel:
+        hub_id = parse_int(tv_cfg.get("hub_channel_id"))
+        if hub_id and after.channel.id == hub_id:
+            tv_cd_key = (guild.id, member.id)
+            now_tv = time.monotonic()
+            if now_tv - _temp_voice_cooldowns.get(tv_cd_key, 0.0) < 10.0:
+                return
+            owners_map = gdata.setdefault("temp_voice_owners", {})
+            already_owned = any(
+                str(uid) == str(member.id) and str(cid) in temp_ids
+                for cid, uid in list(owners_map.items())
+            )
+            if already_owned:
+                return
+            _temp_voice_cooldowns[tv_cd_key] = now_tv
+            _prune_cooldown_dict(_temp_voice_cooldowns, now_tv, max_age=120.0)
+            tpl = str(tv_cfg.get("name_template") or "{user}s Kanal")
+            ch_name = tpl.replace("{user}", member.display_name)[:90]
+            user_limit = max(0, min(99, parse_int(tv_cfg.get("user_limit", 0)) or 0))
+            base_overwrites = dict(after.channel.category.overwrites) if after.channel.category else dict(after.channel.overwrites)
+            base_overwrites[member] = discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True, speak=True)
+            base_overwrites[guild.me] = discord.PermissionOverwrite(manage_channels=True, move_members=True, connect=True)
+            new_vc = None
+            try:
+                new_vc = await guild.create_voice_channel(
+                    name=ch_name,
+                    category=after.channel.category,
+                    user_limit=user_limit,
+                    overwrites=base_overwrites,
+                    reason=f"Temporärer Kanal für {member.display_name}",
+                )
+                new_vc_id_str = str(new_vc.id)
+                temp_ids.append(new_vc_id_str)
+                owners_map[new_vc_id_str] = str(member.id)
+                schedule_server_data_save()
+                await member.move_to(new_vc)
+                if tv_cfg.get("control_panel_enabled"):
+                    try:
+                        tv_emb = discord.Embed(
+                            title="🎛️ Sprachkanal-Steuerung",
+                            description=f"Hey {member.mention}! Steuere deinen eigenen Sprachkanal direkt über die Buttons unten:",
+                            color=get_guild_embed_color(guild.id),
+                        )
+                        await new_vc.send(embed=tv_emb, view=TempVoiceControlView())
+                    except Exception:
+                        pass
+            except Exception as tv_err:
+                if new_vc is not None:
+                    new_vc_id_str = str(new_vc.id)
+                    if new_vc_id_str in temp_ids:
                         try:
-                            tv_emb = discord.Embed(
-                                title="🎛️ Sprachkanal-Steuerung",
-                                description=f"Hey {member.mention}! Steuere deinen eigenen Sprachkanal direkt über die Buttons unten:",
-                                color=get_guild_embed_color(guild.id),
-                            )
-                            await new_vc.send(embed=tv_emb, view=TempVoiceControlView())
-                        except Exception:
+                            temp_ids.remove(new_vc_id_str)
+                        except ValueError:
                             pass
-                except Exception as tv_err:
-                    print(f"⚠️ Temporärer Sprachkanal fehlgeschlagen auf '{guild.name}': {tv_err}")
+                    owners_map.pop(new_vc_id_str, None)
+                    schedule_server_data_save()
+                    try:
+                        await new_vc.delete(reason="Temporärer Kanal konnte nicht bezogen werden")
+                    except Exception:
+                        pass
+                print(f"Temporärer Sprachkanal fehlgeschlagen auf '{guild.name}': {tv_err}")
 
-        # 2) Nutzer verlässt einen temporären Kanal -> wenn leer, löschen!
-        if before.channel and str(before.channel.id) in temp_ids:
-            if len(before.channel.members) == 0:
-                try:
-                    await before.channel.delete(reason="Temporärer Sprachkanal ist leer")
-                except Exception:
-                    pass
-                try:
-                    temp_ids.remove(str(before.channel.id))
-                    gdata.setdefault("temp_voice_owners", {}).pop(str(before.channel.id), None)
-                    save_server_data()
-                except ValueError:
-                    pass
+    # 2) Mitglied/Bot verlässt einen temporären Kanal -> wenn keine Menschen mehr darin sind, löschen!
+    if before.channel and str(before.channel.id) in temp_ids:
+        remaining_humans = [m for m in before.channel.members if not m.bot]
+        if len(remaining_humans) == 0:
+            try:
+                await before.channel.delete(reason="Temporärer Sprachkanal ist leer")
+            except Exception:
+                pass
+            try:
+                temp_ids.remove(str(before.channel.id))
+                gdata.setdefault("temp_voice_owners", {}).pop(str(before.channel.id), None)
+                save_server_data()
+            except ValueError:
+                pass
 
     # Server-Log: Sprachverbindung getrennt (Voice-Disconnect / Voice-Leave)
     if before.channel and not after.channel:
@@ -16368,41 +18142,6 @@ async def on_message(message):
     # 00) Optional: Server-Statistiken (Nachrichten pro Tag & Top-Kanäle, nur wenn aktiviert)
     _record_guild_analytics(message.guild.id, "message", channel=message.channel)
 
-    # 0) Optional: Discord-Kanal live in die OBS Multi-Plattform Chat-Box spiegeln
-    obs_cb = get_guild_obs_chatbox_config(message.guild.id)
-    cb_plats = obs_cb.get("platforms") or {}
-    if cb_plats.get("discord_enabled") and str(message.channel.id) == str(cb_plats.get("discord_channel_id") or ""):
-        txt_clean = (message.clean_content or "").strip()
-        if txt_clean:
-            m_color = ""
-            try:
-                if getattr(message.author, "color", None) and message.author.color.value:
-                    m_color = f"#{message.author.color.value:06x}"
-            except Exception:
-                pass
-            dc_badges = []
-            if getattr(message.author, "guild_permissions", None):
-                if message.author.guild_permissions.administrator:
-                    dc_badges.append("broadcaster/1")
-                elif message.author.guild_permissions.manage_messages:
-                    dc_badges.append("moderator/1")
-            asyncio.create_task(
-                push_obs_chat_message(
-                    message.guild.id,
-                    {
-                        "id": f"dc_{message.id}",
-                        "platform": "discord",
-                        "username": message.author.name.lower(),
-                        "display_name": message.author.display_name,
-                        "color": m_color or "#5865F2",
-                        "badges": ",".join(dc_badges),
-                        "emotes": "",
-                        "text": txt_clean[:450],
-                        "ts": int(time.time() * 1000),
-                    },
-                )
-            )
-
     # 1b) Anti-Scam & Phishing-Link-Schutz (Mods/Admins ausgenommen)
     sec_cfg = get_guild_security_config(message.guild.id)
     if sec_cfg.get("antiscam_enabled") and message.content:
@@ -16432,19 +18171,19 @@ async def on_message(message):
                         pass
                 try:
                     warn_m = await message.channel.send(
-                        f"🎣 **Anti-Scam:** Verdächtiger Link von {message.author.mention} wurde entfernt ({action_taken})."
+                        f"**Anti-Scam:** Verdächtiger Link von {message.author.mention} wurde entfernt ({action_taken})."
                     )
                     asyncio.create_task(delete_after_delay(warn_m, 10))
                 except Exception:
                     pass
                 scam_emb = discord.Embed(
-                    title="🎣 Anti-Scam & Phishing-Schutz ausgelöst",
+                    title="Anti-Scam & Phishing-Schutz ausgelöst",
                     description=f"**Grund:** {scam_reason}\n**Aktion:** {action_taken}",
-                    color=0xED4245,
+                    color=0xE5484D,
                 )
-                scam_emb.add_field(name="👤 Nutzer", value=f"{message.author.mention} (`{message.author.id}`)", inline=True)
-                scam_emb.add_field(name="💬 Kanal", value=message.channel.mention, inline=True)
-                scam_emb.add_field(name="📝 Nachricht (gekürzt)", value=f"```{message.content[:350]}```", inline=False)
+                scam_emb.add_field(name="Nutzer", value=f"{message.author.mention} (`{message.author.id}`)", inline=True)
+                scam_emb.add_field(name="Kanal", value=message.channel.mention, inline=True)
+                scam_emb.add_field(name="Nachricht (gekürzt)", value=f"```{message.content[:350]}```", inline=False)
                 asyncio.create_task(_send_audit_log_embed(message.guild, scam_emb))
                 return
 
@@ -16464,7 +18203,7 @@ async def on_message(message):
                 action_result = "Nachricht gelöscht"
                 try:
                     if action == "ban":
-                        await message.author.ban(reason="Honeypot-Spamschutz ausgelöst", delete_message_days=1)
+                        await message.author.ban(reason="Honeypot-Spamschutz ausgelöst", delete_message_seconds=86400)
                         action_result = "Gebannt"
                     elif action == "kick":
                         await message.author.kick(reason="Honeypot-Spamschutz ausgelöst")
@@ -16483,14 +18222,14 @@ async def on_message(message):
                     if log_ch:
                         try:
                             embed = discord.Embed(
-                                title="🍯 Honeypot-Spamschutz ausgelöst!",
+                                title="Honeypot-Spamschutz ausgelöst!",
                                 description=(
                                     f"**Nutzer:** {message.author.mention} (`{message.author.id}`)\n"
                                     f"**Kanal:** {message.channel.mention}\n"
                                     f"**Aktion:** {action_result}\n"
                                     f"**Nachricht:** ```{(message.content or '(leer)')[:300]}```"
                                 ),
-                                color=0xED4245,
+                                color=0xE5484D,
                             )
                             await log_ch.send(embed=embed)
                         except Exception:
@@ -16536,11 +18275,49 @@ async def on_message(message):
                 pass
             return
         except discord.Forbidden:
-            print(f"❌ Fehlende Berechtigung zum Löschen von Nachrichten auf Server '{message.guild.name}'!")
+            print(f"Fehlende Berechtigung zum Löschen von Nachrichten auf Server '{message.guild.name}'!")
+            return
         except discord.NotFound:
             return
         except Exception as e:
-            print(f"❌ Fehler bei Auto-Mod auf Server '{message.guild.name}': {e}")
+            print(f"Fehler bei Auto-Mod auf Server '{message.guild.name}': {e}")
+            return
+
+    # 2b) Optional: Saubere Discord-Nachricht live in die OBS Multi-Plattform Chat-Box spiegeln (NACH Anti-Scam, Honeypot & Auto-Mod!)
+    if not violated_reason:
+        obs_cb = get_guild_obs_chatbox_config(message.guild.id)
+        cb_plats = obs_cb.get("platforms") or {}
+        if cb_plats.get("discord_enabled") and str(message.channel.id) == str(cb_plats.get("discord_channel_id") or ""):
+            txt_clean = (message.clean_content or "").strip()
+            if txt_clean:
+                m_color = ""
+                try:
+                    if getattr(message.author, "color", None) and message.author.color.value:
+                        m_color = f"#{message.author.color.value:06x}"
+                except Exception:
+                    pass
+                dc_badges = []
+                if getattr(message.author, "guild_permissions", None):
+                    if message.author.guild_permissions.administrator:
+                        dc_badges.append("broadcaster/1")
+                    elif message.author.guild_permissions.manage_messages:
+                        dc_badges.append("moderator/1")
+                asyncio.create_task(
+                    push_obs_chat_message(
+                        message.guild.id,
+                        {
+                            "id": f"dc_{message.id}",
+                            "platform": "discord",
+                            "username": message.author.name.lower(),
+                            "display_name": message.author.display_name,
+                            "color": m_color or "#6E7BF2",
+                            "badges": ",".join(dc_badges),
+                            "emotes": "",
+                            "text": txt_clean[:450],
+                            "ts": int(time.time() * 1000),
+                        },
+                    )
+                )
 
     # 3) XP / Level-System & Wöchentliche Aktivität
     levels_cfg = g_cfg.get("levels", {}) if isinstance(g_cfg.get("levels"), dict) else {}
@@ -16587,7 +18364,7 @@ async def on_message(message):
 
                 if new_level > old_level:
                     # Level-Up Nachricht senden
-                    lvl_tpl = levels_cfg.get("message") or "🎉 Glückwunsch {user}, du hast **Level {level}** erreicht!"
+                    lvl_tpl = levels_cfg.get("message") or "{user} hat **Level {level}** erreicht."
                     lvl_text = (
                         lvl_tpl
                         .replace("{user}", message.author.mention)
@@ -16634,7 +18411,7 @@ async def on_message(message):
     ar_cfg = get_guild_auto_responder_config(message.guild.id)
     if ar_cfg.get("enabled") and ar_cfg.get("rules") and message.content:
         msg_low = message.content.strip().lower()
-        prefix_now = str(g_cfg.get("prefix") or "!")
+        prefix_now = str(g_cfg.get("prefix") or "!").lower()
         if msg_low and not msg_low.startswith(prefix_now):
             ar_cd = max(3, int(ar_cfg.get("cooldown_sec") or 15))
             now_ar = time.time()
@@ -16667,7 +18444,7 @@ async def on_message(message):
                     if rule.get("as_embed"):
                         ar_emb = discord.Embed(
                             description=reply_txt,
-                            color=parse_color(rule.get("color", "#5865F2"), default=0x5865F2),
+                            color=parse_color(rule.get("color", "#6E7BF2"), default=0x6E7BF2),
                         )
                         await message.channel.send(embed=ar_emb)
                     else:
@@ -16677,7 +18454,7 @@ async def on_message(message):
                 break
 
     if data_dirty:
-        save_server_data()
+        schedule_server_data_save()
 
     # 4) AFK-Status prüfen (Rückkehr & Erwähnungen)
     afk_cfg = g_cfg.get("afk_settings", {"enabled": True})
@@ -16689,11 +18466,12 @@ async def on_message(message):
             since = int(afk_map[author_uid].get("since", 0) or 0)
             if int(time.time()) - since >= 5:
                 afk_map.pop(author_uid, None)
-                save_server_data()
+                schedule_server_data_save()
                 try:
-                    back_msg = await message.channel.send(t(message.guild.id, "afk_back", user=message.author.mention))
-                    await asyncio.sleep(5)
-                    await back_msg.delete()
+                    await message.channel.send(
+                        t(message.guild.id, "afk_back", user=message.author.mention),
+                        delete_after=5,
+                    )
                 except Exception:
                     pass
 
@@ -16706,6 +18484,7 @@ async def on_message(message):
                     await message.channel.send(
                         t(message.guild.id, "afk_is", name=mentioned.display_name, reason=m_afk.get("reason", "AFK")),
                         delete_after=10,
+                        allowed_mentions=discord.AllowedMentions.none(),
                     )
                 except Exception:
                     pass
@@ -16733,12 +18512,12 @@ async def on_message(message):
                         .replace("{user}", message.author.mention)
                         .replace("{server}", message.guild.name)
                         .replace("{count}", str(message.guild.member_count))
-                    )
+                    )[:2000]
                     try:
                         if ccmd.get("as_embed"):
                             emb = discord.Embed(
                                 description=reply_text,
-                                color=parse_color(ccmd.get("color", "#5865F2")),
+                                color=parse_color(ccmd.get("color", "#6E7BF2")),
                             )
                             await message.channel.send(embed=emb)
                         else:
@@ -16748,6 +18527,9 @@ async def on_message(message):
                     return
 
     await bot.process_commands(message)
+
+
+starboard_in_flight = set()
 
 
 @bot.event
@@ -16783,14 +18565,17 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
                 if not role_id_int:
                     continue
                 role = guild.get_role(role_id_int)
-                if role:
+                if role and role not in member.roles:
+                    if not _is_role_safe_for_auto_grant(role):
+                        print(f"Reaktionsrolle '{role.name}' auf '{guild.name}' blockiert (gefährliche Berechtigung).")
+                        continue
                     try:
                         await member.add_roles(role, reason="Reaktionsrolle vergeben")
-                        print(f"✅ Rolle '{role.name}' an {member.name} auf Server '{guild.name}' vergeben.")
+                        print(f"Rolle '{role.name}' an {member.name} auf Server '{guild.name}' vergeben.")
                     except discord.Forbidden:
-                        print(f"❌ Berechtigungsfehler auf '{guild.name}': Bot-Rolle muss über '{role.name}' stehen!")
+                        print(f"Berechtigungsfehler auf '{guild.name}': Bot-Rolle muss über '{role.name}' stehen!")
                     except Exception as e:
-                        print(f"❌ Fehler bei Reaktionsrolle (add): {e}")
+                        print(f"Fehler bei Reaktionsrolle (add): {e}")
 
     # Starboard-Prüfung
     sb_cfg = g_cfg.get("starboard", {})
@@ -16804,20 +18589,32 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
             gdata = get_guild_runtime_data(guild.id)
             posted_ids = gdata.setdefault("starboard_posted", [])
             msg_id_str = str(payload.message_id)
-            if msg_id_str not in posted_ids:
-                src_ch = guild.get_channel(payload.channel_id)
+            sb_key = (guild.id, msg_id_str)
+            if msg_id_str not in posted_ids and sb_key not in starboard_in_flight:
+                src_ch = guild.get_channel_or_thread(payload.channel_id)
                 sb_ch = guild.get_channel(sb_channel_id)
-                if src_ch and sb_ch:
+                if src_ch and isinstance(sb_ch, discord.TextChannel):
+                    if getattr(src_ch, "is_nsfw", lambda: False)() and not getattr(sb_ch, "is_nsfw", lambda: False)():
+                        return
+                    starboard_in_flight.add(sb_key)
                     try:
                         msg = await src_ch.fetch_message(payload.message_id)
                         matching_react = next(
                             (r for r in msg.reactions if str(r.emoji).strip() == sb_emoji or getattr(r.emoji, "name", "") == sb_emoji),
                             None,
                         )
-                        if matching_react and matching_react.count >= sb_threshold:
+                        valid_count = 0
+                        if matching_react:
+                            try:
+                                async for r_user in matching_react.users(limit=100):
+                                    if not r_user.bot and (not msg.author or r_user.id != msg.author.id):
+                                        valid_count += 1
+                            except Exception:
+                                valid_count = matching_react.count
+                        if matching_react and valid_count >= sb_threshold and msg_id_str not in posted_ids:
                             embed = discord.Embed(
-                                description=msg.content or "_(Anhang / Bild)_",
-                                color=0xFEE75C,
+                                description=(msg.content or "_(Anhang / Bild)_")[:4000],
+                                color=0xE5A93C,
                                 timestamp=msg.created_at,
                             )
                             embed.set_author(
@@ -16830,7 +18627,7 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
                                 if first_att.content_type and first_att.content_type.startswith("image/"):
                                     embed.set_image(url=first_att.url)
                             await sb_ch.send(
-                                content=f"{sb_emoji} **{matching_react.count}** • {src_ch.mention}",
+                                content=f"{sb_emoji} **{valid_count}** • {src_ch.mention}",
                                 embed=embed,
                             )
                             posted_ids.append(msg_id_str)
@@ -16838,7 +18635,9 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent):
                                 del posted_ids[:-500]
                             save_server_data()
                     except Exception as sb_err:
-                        print(f"⚠️ Starboard-Fehler auf '{guild.name}': {sb_err}")
+                        print(f"Starboard-Fehler auf '{guild.name}': {sb_err}")
+                    finally:
+                        starboard_in_flight.discard(sb_key)
 
 
 @bot.event
@@ -16877,11 +18676,11 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent):
                 if role and role in member.roles:
                     try:
                         await member.remove_roles(role, reason="Reaktionsrolle entfernt")
-                        print(f"🗑️ Rolle '{role.name}' von {member.name} auf Server '{guild.name}' entfernt.")
+                        print(f"Rolle '{role.name}' von {member.name} auf Server '{guild.name}' entfernt.")
                     except discord.Forbidden:
-                        print(f"❌ Berechtigungsfehler beim Entfernen von '{role.name}' auf '{guild.name}'.")
+                        print(f"Berechtigungsfehler beim Entfernen von '{role.name}' auf '{guild.name}'.")
                     except Exception as e:
-                        print(f"❌ Fehler bei Reaktionsrolle (remove): {e}")
+                        print(f"Fehler bei Reaktionsrolle (remove): {e}")
 
 
 @bot.event
@@ -16903,15 +18702,19 @@ async def on_member_join(member):
             action_note = "Nur protokolliert"
             if raid_action == "kick":
                 try:
+                    _recent_security_removals[(member.guild.id, member.id)] = time.monotonic() + 30.0
                     await member.kick(reason=f"Anti-Raid-Schutz ({len(dq)} Joins in {win_sec}s)")
                     action_note = "Automatisch gekickt"
                 except Exception:
+                    _recent_security_removals.pop((member.guild.id, member.id), None)
                     action_note = "Kick fehlgeschlagen (fehlende Rechte)"
             elif raid_action == "ban":
                 try:
+                    _recent_security_removals[(member.guild.id, member.id)] = time.monotonic() + 30.0
                     await member.ban(reason=f"Anti-Raid-Schutz ({len(dq)} Joins in {win_sec}s)", delete_message_seconds=0)
                     action_note = "Automatisch gebannt"
                 except Exception:
+                    _recent_security_removals.pop((member.guild.id, member.id), None)
                     action_note = "Bann fehlgeschlagen (fehlende Rechte)"
             elif raid_action == "timeout":
                 try:
@@ -16920,14 +18723,15 @@ async def on_member_join(member):
                 except Exception:
                     action_note = "Timeout fehlgeschlagen"
 
-            if (now_ts - raid_alert_cooldowns.get(member.guild.id, 0)) >= 30:
+            last_raid_cd = raid_alert_cooldowns.get(member.guild.id)
+            if last_raid_cd is None or (now_ts - last_raid_cd) >= 30:
                 raid_alert_cooldowns[member.guild.id] = now_ts
                 raid_emb = discord.Embed(
-                    title="🚨 ANTI-RAID ALARM!",
+                    title="ANTI-RAID ALARM!",
                     description=f"**{len(dq)} Beitritte innerhalb von {win_sec} Sekunden** erkannt!\n**Aktion:** {action_note}",
-                    color=0xED4245,
+                    color=0xE5484D,
                 )
-                raid_emb.add_field(name="👤 Zuletzt beigetreten", value=f"{member.mention} (`{member.id}`)", inline=True)
+                raid_emb.add_field(name="Zuletzt beigetreten", value=f"{member.mention} (`{member.id}`)", inline=True)
                 asyncio.create_task(_send_audit_log_embed(member.guild, raid_emb))
             if raid_action in ("kick", "ban"):
                 return
@@ -16942,32 +18746,34 @@ async def on_member_join(member):
             if alt_action == "kick":
                 try:
                     await member.send(
-                        f"⚠️ Dein Account auf **{member.guild.name}** wurde vom Alt-Account-Schutz abgelehnt "
+                        f"Dein Account auf **{member.guild.name}** wurde vom Alt-Account-Schutz abgelehnt "
                         f"(Mindestalter: {min_days} Tage)."
                     )
                 except Exception:
                     pass
                 try:
+                    _recent_security_removals[(member.guild.id, member.id)] = time.monotonic() + 30.0
                     await member.kick(reason=f"Alt-Account-Schutz ({age_days} < {min_days} Tage)")
                     alt_note += " → Automatisch gekickt"
                 except Exception:
+                    _recent_security_removals.pop((member.guild.id, member.id), None)
                     alt_note += " → Kick fehlgeschlagen"
             elif alt_action == "role":
                 q_rid = parse_int(sec_cfg.get("alt_role_id"))
                 q_role = member.guild.get_role(q_rid) if q_rid else None
-                if q_role:
+                if q_role and _is_role_safe_for_auto_grant(q_role):
                     try:
                         await member.add_roles(q_role, reason=f"Alt-Account-Schutz ({age_days} < {min_days} Tage)")
                         alt_note += f" → Quarantäne-Rolle {q_role.mention} vergeben"
                     except Exception:
                         alt_note += " → Rollenvergabe fehlgeschlagen"
             alt_emb = discord.Embed(
-                title="👶 Alt-Account erkannt",
+                title="Alt-Account erkannt",
                 description=alt_note,
-                color=0xF0B232,
+                color=0xE5A93C,
             )
-            alt_emb.add_field(name="👤 Nutzer", value=f"{member.mention} (`{member.id}`)", inline=True)
-            alt_emb.add_field(name="📅 Erstellt am", value=f"<t:{int(member.created_at.timestamp())}:R>", inline=True)
+            alt_emb.add_field(name="Nutzer", value=f"{member.mention} (`{member.id}`)", inline=True)
+            alt_emb.add_field(name="Erstellt am", value=f"<t:{int(member.created_at.timestamp())}:R>", inline=True)
             asyncio.create_task(_send_audit_log_embed(member.guild, alt_emb))
             if alt_action == "kick":
                 return
@@ -16982,28 +18788,30 @@ async def on_member_join(member):
     if role_id_int:
         try:
             role = member.guild.get_role(role_id_int)
-            if role:
+            if role and _is_role_safe_for_auto_grant(role):
                 await member.add_roles(role, reason="Automatische Willkommensrolle")
-                print(f"✅ Willkommensrolle '{role.name}' an {member.name} auf '{member.guild.name}' vergeben.")
+                print(f"Willkommensrolle '{role.name}' an {member.name} auf '{member.guild.name}' vergeben.")
+            elif role:
+                print(f"Willkommensrolle '{role.name}' auf '{member.guild.name}' blockiert (gefährliche Berechtigung).")
         except discord.Forbidden:
-            print(f"❌ Berechtigungsfehler: Konnte Willkommensrolle {role_id_int} auf '{member.guild.name}' nicht vergeben.")
+            print(f"Berechtigungsfehler: Konnte Willkommensrolle {role_id_int} auf '{member.guild.name}' nicht vergeben.")
         except Exception as e:
-            print(f"⚠️ Konnte Willkommensrolle nicht vergeben: {e}")
+            print(f"Konnte Willkommensrolle nicht vergeben: {e}")
 
     # 2. Begrüßungsnachricht posten
     channel_id_int = parse_int(channel_id)
     channel = member.guild.get_channel(channel_id_int) if channel_id_int else None
     if channel:
-        title = w_cfg.get("title", "Willkommen!")
-        raw_msg = w_cfg.get("message", "Hey {user}, willkommen auf {server}!")
+        title = str(w_cfg.get("title", "Willkommen!") or "Willkommen!")[:256]
+        raw_msg = str(w_cfg.get("message", "Hey {user}, willkommen auf {server}!") or "")
         msg = (
             raw_msg
             .replace("{user}", member.mention)
             .replace("{server}", member.guild.name)
             .replace("{count}", str(member.guild.member_count))
-        )
+        )[:4000]
 
-        color_int = parse_color(w_cfg.get("color", "#5865F2"), default=0x5865F2)
+        color_int = parse_color(w_cfg.get("color", "#6E7BF2"), default=0x6E7BF2)
 
         embed = discord.Embed(title=title, description=msg, color=color_int)
         if member.avatar:
@@ -17012,41 +18820,67 @@ async def on_member_join(member):
         try:
             await channel.send(embed=embed)
         except discord.Forbidden:
-            print(f"❌ Fehlende Berechtigung zum Senden der Willkommensnachricht auf '{member.guild.name}'.")
+            print(f"Fehlende Berechtigung zum Senden der Willkommensnachricht auf '{member.guild.name}'.")
         except Exception as e:
-            print(f"❌ Fehler beim Senden der Willkommensnachricht: {e}")
+            print(f"Fehler beim Senden der Willkommensnachricht: {e}")
 
     # 3. Einladungs-Tracker
     inv_cfg = g_cfg.get("invite_tracker", {})
     if isinstance(inv_cfg, dict) and inv_cfg.get("enabled"):
-        try:
-            old_map = guild_invites_cache.get(member.guild.id, {})
-            new_invites = await member.guild.invites()
-            used_invite = None
-            for inv in new_invites:
-                if (inv.uses or 0) > old_map.get(inv.code, 0):
-                    used_invite = inv
-                    break
-            guild_invites_cache[member.guild.id] = {inv.code: (inv.uses or 0) for inv in new_invites}
+        inv_lock = _invite_sync_locks.setdefault(member.guild.id, asyncio.Lock())
+        async with inv_lock:
+            try:
+                old_map = guild_invites_cache.get(member.guild.id, {})
+                new_invites = await member.guild.invites()
+                new_code_set = {inv.code for inv in new_invites}
+                used_code = None
+                inviter_id = None
+                inviter_name = None
+                for inv in new_invites:
+                    old_entry = old_map.get(inv.code, 0)
+                    old_uses = old_entry.get("uses", 0) if isinstance(old_entry, dict) else int(old_entry or 0)
+                    if (inv.uses or 0) > old_uses:
+                        used_code = inv.code
+                        if inv.inviter:
+                            inviter_id = inv.inviter.id
+                            inviter_name = inv.inviter.display_name
+                        break
+                if not used_code:
+                    for code, old_entry in old_map.items():
+                        if code not in new_code_set and isinstance(old_entry, dict):
+                            if old_entry.get("max_uses") == 1 and old_entry.get("inviter_id"):
+                                used_code = code
+                                inviter_id = old_entry.get("inviter_id")
+                                inviter_name = old_entry.get("inviter_name") or "Unbekannt"
+                                break
+                guild_invites_cache[member.guild.id] = {
+                    inv.code: {
+                        "uses": (inv.uses or 0),
+                        "max_uses": (inv.max_uses or 0),
+                        "inviter_id": inv.inviter.id if inv.inviter else None,
+                        "inviter_name": inv.inviter.display_name if inv.inviter else None,
+                    }
+                    for inv in new_invites
+                }
 
-            if used_invite and used_invite.inviter:
-                inviter = used_invite.inviter
-                gdata = get_guild_runtime_data(member.guild.id)
-                inv_map = gdata.setdefault("invites", {})
-                inv_entry = inv_map.setdefault(str(inviter.id), {"count": 0, "name": inviter.display_name})
-                inv_entry["count"] = int(inv_entry.get("count", 0)) + 1
-                inv_entry["name"] = inviter.display_name
-                save_server_data()
+                if used_code and inviter_id:
+                    gdata = get_guild_runtime_data(member.guild.id)
+                    inv_map = gdata.setdefault("invites", {})
+                    inv_entry = inv_map.setdefault(str(inviter_id), {"count": 0, "name": inviter_name or "Unbekannt"})
+                    inv_entry["count"] = int(inv_entry.get("count", 0)) + 1
+                    inv_entry["name"] = inviter_name or inv_entry.get("name", "Unbekannt")
+                    schedule_server_data_save()
 
-                inv_cid = parse_int(inv_cfg.get("channel_id"))
-                inv_ch = member.guild.get_channel(inv_cid) if inv_cid else None
-                if inv_ch:
-                    await inv_ch.send(
-                        f"📨 {member.mention} wurde von **{inviter.display_name}** eingeladen "
-                        f"(Code `{used_invite.code}` • jetzt **{inv_entry['count']}** Einladungen)!"
-                    )
-        except Exception as inv_err:
-            print(f"⚠️ Einladungs-Tracker auf '{member.guild.name}': {inv_err}")
+                    inv_cid = parse_int(inv_cfg.get("channel_id"))
+                    inv_ch = member.guild.get_channel(inv_cid) if inv_cid else None
+                    if inv_ch:
+                        await inv_ch.send(
+                            f"{member.mention} wurde von **{inviter_name}** eingeladen "
+                            f"(Code `{used_code}` • jetzt **{inv_entry['count']}** Einladungen)!",
+                            allowed_mentions=discord.AllowedMentions.none(),
+                        )
+            except Exception as inv_err:
+                print(f"Einladungs-Tracker auf '{member.guild.name}': {inv_err}")
 
     # 4. Statistikkanäle (z. B. # members-112 -> # members-113) mit Rate-Limit-Schutz aktualisieren
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
@@ -17067,14 +18901,27 @@ async def on_presence_update(before, after):
 @bot.event
 async def on_member_ban(guild, user):
     asyncio.create_task(_log_ban_event(guild, user, unbanned=False))
-    asyncio.create_task(_record_antinuke_event(guild, discord.AuditLogAction.ban, f"Nutzer {user} gebannt"))
+    asyncio.create_task(_record_antinuke_event(guild, discord.AuditLogAction.ban, f"Nutzer {user} gebannt", target_id=getattr(user, "id", None)))
 
 
 @bot.event
 async def on_guild_channel_delete(channel):
-    if getattr(channel, "guild", None):
+    guild = getattr(channel, "guild", None)
+    if guild:
+        gdata = get_guild_runtime_data(guild.id)
+        tv_ids = gdata.get("temp_voice_ids")
+        cid_str = str(channel.id)
+        if isinstance(tv_ids, list) and cid_str in tv_ids:
+            try:
+                tv_ids.remove(cid_str)
+            except ValueError:
+                pass
+            owners = gdata.get("temp_voice_owners")
+            if isinstance(owners, dict):
+                owners.pop(cid_str, None)
+            schedule_server_data_save()
         asyncio.create_task(
-            _record_antinuke_event(channel.guild, discord.AuditLogAction.channel_delete, f"Kanal #{channel.name} gelöscht")
+            _record_antinuke_event(guild, discord.AuditLogAction.channel_delete, f"Kanal #{channel.name} gelöscht", target_id=getattr(channel, "id", None))
         )
 
 
@@ -17082,7 +18929,7 @@ async def on_guild_channel_delete(channel):
 async def on_guild_role_delete(role):
     if getattr(role, "guild", None):
         asyncio.create_task(
-            _record_antinuke_event(role.guild, discord.AuditLogAction.role_delete, f"Rolle @{role.name} gelöscht")
+            _record_antinuke_event(role.guild, discord.AuditLogAction.role_delete, f"Rolle @{role.name} gelöscht", target_id=getattr(role, "id", None))
         )
 
 
@@ -17115,6 +18962,66 @@ async def on_message_edit(before, after):
     if (before.content or "") == (after.content or ""):
         return
     asyncio.create_task(_log_message_edit_event(before, after))
+    if not after.author or after.author.bot:
+        return
+    msg_content = after.content or ""
+    g_cfg = get_guild_config(after.guild.id)
+    sec_cfg = get_guild_security_config(after.guild.id)
+    perms = getattr(after.author, "guild_permissions", None)
+    is_mod = bool(perms and (perms.administrator or perms.manage_messages))
+    if sec_cfg.get("antiscam_enabled") and not is_mod:
+        scam_reason = detect_scam_message(msg_content)
+        if scam_reason:
+            try:
+                await after.delete()
+            except Exception:
+                pass
+            scam_action = sec_cfg.get("antiscam_action", "timeout")
+            action_taken = "Nachricht gelöscht (Edit)"
+            if scam_action == "timeout":
+                mins = max(1, min(1440, parse_int(sec_cfg.get("antiscam_timeout_minutes", 60)) or 60))
+                try:
+                    await after.author.timeout(timedelta(minutes=mins), reason=f"Anti-Scam (Edit): {scam_reason}")
+                    action_taken = f"Nachricht gelöscht + {mins} Min. Timeout"
+                except Exception:
+                    pass
+            elif scam_action == "kick":
+                try:
+                    await after.author.kick(reason=f"Anti-Scam (Edit): {scam_reason}")
+                    action_taken = "Nachricht gelöscht + Gekickt"
+                except Exception:
+                    pass
+            scam_emb = discord.Embed(
+                title="Anti-Scam (Bearbeitete Nachricht)",
+                description=f"**Grund:** {scam_reason}\n**Aktion:** {action_taken}",
+                color=0xE5484D,
+            )
+            scam_emb.add_field(name="Nutzer", value=f"{after.author.mention} (`{after.author.id}`)", inline=True)
+            scam_emb.add_field(name="Kanal", value=after.channel.mention, inline=True)
+            scam_emb.add_field(name="Nachricht (gekürzt)", value=f"```{msg_content[:350]}```", inline=False)
+            asyncio.create_task(_send_audit_log_embed(after.guild, scam_emb))
+            return
+    blocked = g_cfg.get("blocked_words", [])
+    am_cfg = g_cfg.get("automod_settings", {}) if isinstance(g_cfg.get("automod_settings"), dict) else {}
+    msg_lower = msg_content.lower()
+    violated_reason = None
+    for word in blocked:
+        if word and word in msg_lower:
+            violated_reason = "ein unerlaubtes Wort"
+            break
+    if not violated_reason and am_cfg.get("block_links") and not is_mod and LINK_PATTERN.search(msg_content):
+        violated_reason = "einen unerlaubten Link"
+    if not violated_reason and am_cfg.get("block_caps") and not is_mod:
+        letters = [c for c in msg_content if c.isalpha()]
+        if len(letters) >= 12 and (sum(1 for c in letters if c.isupper()) / len(letters)) >= 0.75:
+            violated_reason = "zu viele Großbuchstaben (Caps-Spam)"
+    if violated_reason:
+        try:
+            await after.delete()
+            warn = await after.channel.send(t(after.guild.id, "automod_removed", user=after.author.mention, reason=violated_reason))
+            asyncio.create_task(delete_after_delay(warn, 4))
+        except Exception:
+            pass
 
 
 @bot.event
@@ -17129,8 +19036,17 @@ async def on_member_update(before, after):
 async def on_member_remove(member):
     # Statistikkanäle ebenfalls aktualisieren
     asyncio.create_task(refresh_guild_stat_channels(member.guild, force=False))
+    # Anti-Nuke Kick-Erkennung
+    asyncio.create_task(_record_antinuke_event(member.guild, discord.AuditLogAction.kick, f"Nutzer {member} gekickt", target_id=getattr(member, "id", None)))
+    # Prüfen, ob Mitglied gerade durch Anti-Raid / Alt-Account-Schutz entfernt wurde
+    now_mono = time.monotonic()
+    for rk in [k for k, exp in list(_recent_security_removals.items()) if exp <= now_mono]:
+        _recent_security_removals.pop(rk, None)
+    was_sec_removed = _recent_security_removals.pop((member.guild.id, member.id), None) is not None
     # Server-Log: Prüfen, ob das Mitglied gekickt wurde
     asyncio.create_task(_log_kick_if_detected(member))
+    if was_sec_removed:
+        return
     # Schlichtes Join/Leave-Log (z. B. "@Name hat den Server verlassen")
     asyncio.create_task(_send_join_leave_event(member, joined=False))
     # Optional: Server-Statistiken (Austritte pro Tag, nur wenn aktiviert)
@@ -17150,7 +19066,7 @@ async def on_member_remove(member):
     if not channel:
         return
 
-    title = gb_cfg.get("title", "👋 Auf Wiedersehen!")
+    title = gb_cfg.get("title", "Auf Wiedersehen!")
     raw_msg = gb_cfg.get("message", "{user} hat **{server}** verlassen.")
     msg = (
         raw_msg
@@ -17158,7 +19074,7 @@ async def on_member_remove(member):
         .replace("{server}", member.guild.name)
         .replace("{count}", str(member.guild.member_count))
     )
-    color_int = parse_color(gb_cfg.get("color", "#ED4245"), default=0xED4245)
+    color_int = parse_color(gb_cfg.get("color", "#E5484D"), default=0xE5484D)
 
     embed = discord.Embed(title=title, description=msg, color=color_int)
     if member.display_avatar:
@@ -17167,9 +19083,9 @@ async def on_member_remove(member):
     try:
         await channel.send(embed=embed)
     except discord.Forbidden:
-        print(f"❌ Fehlende Berechtigung zum Senden der Abschiedsnachricht auf '{member.guild.name}'.")
+        print(f"Fehlende Berechtigung zum Senden der Abschiedsnachricht auf '{member.guild.name}'.")
     except Exception as e:
-        print(f"❌ Fehler beim Senden der Abschiedsnachricht: {e}")
+        print(f"Fehler beim Senden der Abschiedsnachricht: {e}")
 
 
 # --- START & FEHLERPRÜFUNG ---
@@ -17178,22 +19094,27 @@ load_social_state()
 load_server_data()
 loaded = load_config()
 if loaded is None:
-    print(f"❌ FEHLER: '{CONFIG_FILE}' konnte nicht geladen werden. Bitte prüfe die JSON-Syntax.")
+    print(f"FEHLER: '{CONFIG_FILE}' konnte nicht geladen werden. Bitte prüfe die JSON-Syntax.")
 else:
     token = loaded.get("bot_token")
     if not token or token == "DEIN_BOT_TOKEN":
-        print(f"❌ FEHLER: In '{CONFIG_FILE}' ist kein gültiger 'bot_token' eingetragen!")
+        print(f"FEHLER: In '{CONFIG_FILE}' ist kein gültiger 'bot_token' eingetragen!")
     else:
         try:
             bot.run(token)
         except discord.errors.PrivilegedIntentsRequired:
             if "--no-presence-intent" not in sys.argv:
-                print("⚠️ Presence Intent ist im Discord Developer Portal noch nicht aktiviert – starte automatisch ohne Presence Intent neu (für die automatische Spotify-Rolle bitte Presence Intent im Discord Developer Portal aktivieren).")
+                print("Presence Intent ist im Discord Developer Portal noch nicht aktiviert – starte automatisch ohne Presence Intent neu (für die automatische Spotify-Rolle bitte Presence Intent im Discord Developer Portal aktivieren).")
                 sys.stdout.flush()
                 sys.stderr.flush()
-                os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), "--no-presence-intent"])
-            print("❌ FEHLER: Privileged Intents nicht aktiviert! Aktiviere im Discord Developer Portal unter Bot: Server Members Intent & Message Content Intent.")
+                new_args = [sys.executable, os.path.abspath(__file__), *sys.argv[1:], "--no-presence-intent"]
+                if os.name == "nt":
+                    subprocess.Popen(new_args, close_fds=False)
+                    os._exit(0)
+                else:
+                    os.execv(sys.executable, new_args)
+            print("FEHLER: Privileged Intents nicht aktiviert! Aktiviere im Discord Developer Portal unter Bot: Server Members Intent & Message Content Intent.")
         except discord.errors.LoginFailure:
-            print("❌ FEHLER: Ungültiger Bot-Token. Erneuere den Token im Discord Developer Portal.")
+            print("FEHLER: Ungültiger Bot-Token. Erneuere den Token im Discord Developer Portal.")
         except Exception as e:
-            print(f"❌ Kritischer Startfehler: {e}")
+            print(f"Kritischer Startfehler: {e}")
