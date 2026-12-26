@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.56.1">
+  <meta name="dashboard-version" content="2.57.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -4046,7 +4046,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.56.1</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.57.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -8926,16 +8926,18 @@
  </div>
 
  <div id="aiChatMessages" class="ai-chat-messages">
- <div class="ai-msg bot">Fragen zur Einrichtung, zu Befehlen, zum Twitch-Chatbot, Ticketsystem, zu 7TV-Emojis oder zur Spotify-Rolle kannst du hier direkt stellen.</div>
+ <div class="ai-msg bot">Frag mich alles rund um den Morgens-Bot – z. B. Einrichtung, Server-Sicherheit, Klick-Verifizierung, OBS Multi-Chat Dock, Schriftarten, Server-Statistiken, Tickets, 7TV-Emojis oder die Handy-App!</div>
  </div>
 
  <div class="ai-chat-chips" id="aiChatChips">
  <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich den Bot auf meinem Server ein?')">Bot einrichten</button>
- <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich das Ticketsystem mit Support-Rollen ein?')">Ticketsystem</button>
- <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Warum werden Reaktionsrollen nicht vergeben?')">Rollen-Problem</button>
- <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie finde ich eine Nachrichten-ID in Discord?')">Nachrichten-ID finden</button>
- <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie verbinde ich den Twitch Chatbot?')">Twitch Chatbot</button>
- <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie lade ich 7TV Emojis hoch?')">7TV Emojis</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich Server-Sicherheit und Anti-Nuke ein?')">Server-Sicherheit</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie richte ich die Klick-Verifizierung mit Bild ein?')">Klick-Verifizierung</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie füge ich das Multi-Chat Dock in OBS hinzu?')">OBS Multi-Chat</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie nutze ich den Schriftarten-Generator?')">Schriftarten</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie funktionieren die Server-Statistiken?')">Statistiken</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie installiere ich die Handy-App per QR-Code?')">Handy-App</button>
+ <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Wie finde ich eine Nachrichten-ID in Discord?')">Nachrichten-ID</button>
  <button type="button" class="ai-chip" onclick="sendAiHelpQuestion('Welche Befehle gibt es?')">Alle Befehle</button>
  </div>
 
