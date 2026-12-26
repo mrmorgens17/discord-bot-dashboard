@@ -46,7 +46,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.52.0"
+BOT_VERSION = "2.54.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -8662,19 +8662,132 @@ async def resolve_youtube_channel_id(session, raw_target):
 FREE_GAME_MODES = ("free:all", "free:epic", "free:steam", "free:pc", "free:console")
 
 
-async def fetch_epic_free_games(session):
+FREE_GAME_TITLE_DEDUP_TTL_SEC = 30 * 86400
+_FREE_GAME_TAG_KEYWORDS_RE = re.compile(
+    r"\b(?:epic|steam|gog|pc|mac|linux|ps4|ps5|xbox|nintendo|switch|android|ios|mobile|"
+    r"prime|ubisoft|uplay|origin|ea|itch|indiegala|humble|battlenet|battle\.net|store|"
+    r"games|giveaway|free|gratis|kostenlos|key|promo|drm)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_free_game_title(raw_title: str) -> str:
+    """Normalisiert Spieletitel für zuverlässige Dubletten-Erkennung über Epic & GamerPower."""
+    s = html.unescape(str(raw_title or "")).lower()
+    s = s.replace("™", "").replace("®", "").replace("©", "")
+    s = re.sub(r"\s+", " ", s).strip()
+    if not s:
+        return ""
+    s = re.sub(r"^(?:free|gratis(?:-spiel)?)\s*:\s*", "", s).strip()
+
+    def _drop_tag_group(match):
+        inner = match.group(1) or ""
+        if _FREE_GAME_TAG_KEYWORDS_RE.search(inner):
+            return " "
+        return match.group(0)
+
+    s = re.sub(r"\(([^()]*)\)", _drop_tag_group, s)
+    s = re.sub(r"\[([^\[\]]*)\]", _drop_tag_group, s)
+    s = re.sub(r"\s+", " ", s).strip()
+
+    trailing_re = re.compile(
+        r"(?:\s*[-–—:|/]\s*|\s+)"
+        r"(?:free\s+on\s+.+|kostenlos\s+auf\s+.+|key\s+giveaway|free\s+game|free\s+key|"
+        r"giveaway|gratis-spiel|gratis|kostenlos|promotion|promo)\s*$",
+        re.IGNORECASE,
+    )
+    for _ in range(5):
+        updated = trailing_re.sub("", s).strip()
+        if updated == s:
+            break
+        s = updated
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def _is_gamerpower_pc_epic_mirror(item: dict) -> bool:
+    """Erkennt GamerPower-Einträge, die reine PC-Spiegelungen der offiziellen Epic-Store-API sind."""
+    plat = str((item or {}).get("platform") or "").lower()
+    if "epic games" not in plat:
+        return False
+    other_markers = (
+        "android", "ios", "mobile", "ps4", "ps5", "xbox", "switch",
+        "steam", "gog", "itch", "ubisoft", "origin", "ea ", "prime", "battle.net",
+    )
+    return not any(tok in plat for tok in other_markers)
+
+
+def _prune_free_game_seen_titles(raw_map, now_ts: float) -> dict:
+    """Behält nur gültige normalisierte Spieletitel der letzten 30 Tage (max. 300 Einträge)."""
+    if not isinstance(raw_map, dict):
+        return {}
+    cutoff = float(now_ts) - FREE_GAME_TITLE_DEDUP_TTL_SEC
+    kept = []
+    for k, v in raw_map.items():
+        key = str(k or "").strip()
+        if len(key) < 2:
+            continue
+        try:
+            ts = int(float(v))
+        except Exception:
+            continue
+        if ts >= cutoff:
+            kept.append((key, ts))
+    kept.sort(key=lambda kv: kv[1], reverse=True)
+    return dict(kept[:300])
+
+
+def _is_free_game_already_seen(game: dict, seen_ids: set, seen_titles: dict) -> bool:
+    if not isinstance(game, dict):
+        return True
+    gid = str(game.get("id") or "").strip()
+    if gid and gid in seen_ids:
+        return True
+    norm_title = _normalize_free_game_title(game.get("title") or "")
+    if len(norm_title) >= 2 and norm_title in seen_titles:
+        return True
+    return False
+
+
+def _record_free_game_state(state_key: str, games: list, now_ts: float):
+    prev = social_alerts_state.get(state_key)
+    prev_ids = list(prev.get("seen_ids", [])) if isinstance(prev, dict) else []
+    prev_titles = _prune_free_game_seen_titles(
+        prev.get("seen_titles", {}) if isinstance(prev, dict) else {},
+        now_ts,
+    )
+    new_ids = []
+    now_int = int(now_ts)
+    for g in (games or []):
+        if not isinstance(g, dict):
+            continue
+        gid = str(g.get("id") or "").strip()
+        if gid:
+            new_ids.append(gid)
+        norm_title = _normalize_free_game_title(g.get("title") or "")
+        if len(norm_title) >= 2:
+            prev_titles[norm_title] = now_int
+    dedup_ids = list(dict.fromkeys(prev_ids + new_ids))[-200:]
+    social_alerts_state[state_key] = {
+        "seen_ids": dedup_ids,
+        "seen_titles": _prune_free_game_seen_titles(prev_titles, now_ts),
+    }
+
+
+async def fetch_epic_free_games(session, return_status: bool = False):
     """Ruft aktuell auf 0 € reduzierte Spiele direkt von der offiziellen Epic Games Store API ab."""
     url = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=de&country=DE&allowCountries=DE"
     headers = {"User-Agent": "MorgensDiscordBot/2.16 (+https://discord.com)"}
     items = []
+    fetch_ok = False
     try:
         async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
             if resp.status != 200:
-                return []
+                return (items, False) if return_status else items
             payload = await resp.json()
+            fetch_ok = True
     except Exception as e:
         print(f"Epic Free-Games Abruf fehlgeschlagen: {e}")
-        return []
+        return (items, False) if return_status else items
 
     elements = (((payload.get("data") or {}).get("Catalog") or {}).get("searchStore") or {}).get("elements") or []
     now_utc = datetime.now(timezone.utc)
@@ -8749,7 +8862,7 @@ async def fetch_epic_free_games(session):
                 "thumbnail": img_url,
             }
         )
-    return items
+    return (items, fetch_ok) if return_status else items
 
 
 async def fetch_gamerpower_free_games(session, platform_param=""):
@@ -8787,6 +8900,13 @@ async def fetch_gamerpower_free_games(session, platform_param=""):
         end_raw = str(g.get("end_date") or "").strip()
         if end_raw.upper() == "N/A":
             end_raw = ""
+        elif end_raw:
+            try:
+                end_dt = datetime.strptime(end_raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                if end_dt < datetime.now(timezone.utc) - timedelta(hours=6):
+                    continue
+            except Exception:
+                pass
         items.append(
             {
                 "id": f"gp:{gid}",
@@ -8810,7 +8930,7 @@ async def fetch_free_games_list(session, mode="free:all"):
 
     def _append_unique(entries):
         for item in entries:
-            norm_title = re.sub(r"[^a-z0-9]", "", str(item.get("title") or "").lower())
+            norm_title = _normalize_free_game_title(item.get("title") or "")
             if norm_title and norm_title in seen_titles:
                 continue
             if norm_title:
@@ -8822,13 +8942,21 @@ async def fetch_free_games_list(session, mode="free:all"):
     elif m == "free:steam":
         _append_unique(await fetch_gamerpower_free_games(session, "steam"))
     elif m == "free:pc":
-        _append_unique(await fetch_epic_free_games(session))
-        _append_unique(await fetch_gamerpower_free_games(session, "pc"))
+        epic_items, epic_ok = await fetch_epic_free_games(session, return_status=True)
+        _append_unique(epic_items)
+        gp_items = await fetch_gamerpower_free_games(session, "pc")
+        if epic_ok:
+            gp_items = [it for it in gp_items if not _is_gamerpower_pc_epic_mirror(it)]
+        _append_unique(gp_items)
     elif m == "free:console":
         _append_unique(await fetch_gamerpower_free_games(session, "ps4.ps5.xbox-one.xbox-series-xs"))
     else:
-        _append_unique(await fetch_epic_free_games(session))
-        _append_unique(await fetch_gamerpower_free_games(session, ""))
+        epic_items, epic_ok = await fetch_epic_free_games(session, return_status=True)
+        _append_unique(epic_items)
+        gp_items = await fetch_gamerpower_free_games(session, "")
+        if epic_ok:
+            gp_items = [it for it in gp_items if not _is_gamerpower_pc_epic_mirror(it)]
+        _append_unique(gp_items)
 
     return results
 
@@ -9182,29 +9310,56 @@ async def check_social_alerts():
                     continue
 
                 for guild, item in guild_items:
-                    alert_id = str(item.get("id") or f"{platform}:{item.get('target')}")
-                    state_key = f"{guild.id}:{alert_id}"
-                    prev_state = social_alerts_state.get(state_key)
-                    seen_ids = list(prev_state.get("seen_ids", [])) if isinstance(prev_state, dict) else []
-
-                    if prev_state is None:
-                        # Beim ersten Lauf die neuesten 2 aktiven Gratis-Spiele sofort posten & alle merken
-                        to_post = free_games[:2]
-                        all_ids = [str(g["id"]) for g in free_games if g.get("id")]
-                    else:
-                        seen_set = set(seen_ids)
-                        to_post = [g for g in free_games if g.get("id") and str(g["id"]) not in seen_set][:5]
-                        all_ids = seen_ids + [str(g["id"]) for g in to_post if g.get("id")]
-
-                    if not to_post:
-                        if prev_state is None:
-                            social_alerts_state[state_key] = {"seen_ids": all_ids[-150:]}
-                            state_changed = True
-                        continue
-
                     ch_id_int = parse_int(item.get("alert_channel_id"))
                     if not ch_id_int:
                         continue
+                    alert_id = str(item.get("id") or f"{platform}:{item.get('target')}")
+                    state_key = f"{guild.id}:{alert_id}"
+                    ch_state_key = f"{guild.id}:free_ch:{ch_id_int}"
+                    now_ts = time.time()
+                    prev_state = social_alerts_state.get(state_key)
+                    ch_state = social_alerts_state.get(ch_state_key)
+
+                    alert_seen_ids = set(prev_state.get("seen_ids", [])) if isinstance(prev_state, dict) else set()
+                    ch_seen_ids = set(ch_state.get("seen_ids", [])) if isinstance(ch_state, dict) else set()
+                    combined_seen_ids = alert_seen_ids | ch_seen_ids
+
+                    alert_seen_titles = _prune_free_game_seen_titles(
+                        prev_state.get("seen_titles", {}) if isinstance(prev_state, dict) else {},
+                        now_ts,
+                    )
+                    ch_seen_titles = _prune_free_game_seen_titles(
+                        ch_state.get("seen_titles", {}) if isinstance(ch_state, dict) else {},
+                        now_ts,
+                    )
+                    combined_seen_titles = dict(ch_seen_titles)
+                    combined_seen_titles.update(alert_seen_titles)
+
+                    batch_titles = set()
+                    unseen_games = []
+                    for g in free_games:
+                        if _is_free_game_already_seen(g, combined_seen_ids, combined_seen_titles):
+                            continue
+                        nt = _normalize_free_game_title(g.get("title") or "")
+                        if len(nt) >= 2 and nt in batch_titles:
+                            continue
+                        if len(nt) >= 2:
+                            batch_titles.add(nt)
+                        unseen_games.append(g)
+
+                    if prev_state is None:
+                        # Beim ersten Lauf dieses Alerts bis zu 2 noch nicht im Kanal gepostete Gratis-Spiele posten & Rest merken
+                        to_post = unseen_games[:2]
+                    else:
+                        to_post = unseen_games[:5]
+
+                    if not to_post:
+                        if prev_state is None or (ch_state is None and free_games):
+                            _record_free_game_state(state_key, free_games, now_ts)
+                            _record_free_game_state(ch_state_key, free_games, now_ts)
+                            state_changed = True
+                        continue
+
                     try:
                         discord_channel = await fetch_guild_text_channel(guild, ch_id_int)
                         if not discord_channel:
@@ -9221,9 +9376,7 @@ async def check_social_alerts():
                             else "**Gratis-Spiel (0 €):** **{title}** jetzt kostenlos sichern!"
                         )
                         msg_template = item.get("message") or default_fg_tpl
-                        posted_ids = []
-                        if prev_state is None:
-                            posted_ids = [str(g["id"]) for g in free_games if g.get("id") and g not in to_post]
+                        posted_games = [g for g in free_games if g not in to_post] if prev_state is None else []
                         for g in to_post:
                             g_loc = dict(g)
                             if alert_lang in ("de", "en") and g_loc.get("summary"):
@@ -9241,21 +9394,20 @@ async def check_social_alerts():
                                 embed=emb,
                                 allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
                             )
-                            if g.get("id"):
-                                posted_ids.append(str(g["id"]))
+                            posted_games.append(g)
                             await asyncio.sleep(0.6)
 
-                        if posted_ids:
-                            dedup_ids = list(dict.fromkeys(seen_ids + posted_ids))[-150:]
-                            social_alerts_state[state_key] = {"seen_ids": dedup_ids}
+                        if posted_games:
+                            _record_free_game_state(state_key, posted_games, now_ts)
+                            _record_free_game_state(ch_state_key, posted_games, now_ts)
                             state_changed = True
                         print(f"{len(to_post)} Gratis-Spiel(e) ({sample_target}) auf Server '{guild.name}' gepostet!")
                     except discord.Forbidden:
                         print(f"Fehlende Berechtigung für Gratis-Spiele-Kanal {ch_id_int} auf Server '{guild.name}'.")
                     except Exception as fg_send_err:
-                        if 'posted_ids' in locals() and posted_ids:
-                            dedup_ids = list(dict.fromkeys(seen_ids + posted_ids))[-150:]
-                            social_alerts_state[state_key] = {"seen_ids": dedup_ids}
+                        if 'posted_games' in locals() and posted_games:
+                            _record_free_game_state(state_key, posted_games, now_ts)
+                            _record_free_game_state(ch_state_key, posted_games, now_ts)
                             state_changed = True
                         print(f"Fehler beim Senden von Gratis-Spielen auf '{guild.name}': {fg_send_err}")
                 continue
@@ -10046,6 +10198,8 @@ async def handle_guild_data(request):
     voice_channels = [{"id": str(c.id), "name": c.name} for c in guild.voice_channels]
     voice_channels.sort(key=lambda x: x["name"].lower())
 
+    categories = [{"id": str(c.id), "name": c.name} for c in sorted(guild.categories, key=lambda x: x.position)]
+
     roles = [
         {"id": str(r.id), "name": r.name}
         for r in reversed(guild.roles)
@@ -10114,6 +10268,7 @@ async def handle_guild_data(request):
             "bot_nickname": guild.me.nick or "" if guild.me else "",
             "channels": channels,
             "voice_channels": voice_channels,
+            "categories": categories,
             "roles": roles,
             "emojis": emojis,
             "config": saved_config,
@@ -10575,8 +10730,11 @@ async def handle_save_social_alerts(request):
     if not await save_guild_section(guild.id, "social_alerts", cleaned_alerts):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
 
-    # Entfernte Alerts aus social_state.json bereinigen
+    # Entfernte Alerts aus social_state.json bereinigen (per-Kanal Gratis-Spiele-Dedup behalten)
     valid_ids = {a["id"] for a in cleaned_alerts}
+    for a in cleaned_alerts:
+        if a.get("platform") == "game_updates" and str(a.get("target") or "").strip().lower().startswith("free:"):
+            valid_ids.add(f"free_ch:{a['alert_channel_id']}")
     prefix = f"{guild.id}:"
     removed_any = False
     for key in list(social_alerts_state.keys()):
@@ -11322,22 +11480,45 @@ def _record_guild_analytics(guild_id: int, kind: str, channel=None):
         return
 
     gdata = get_guild_runtime_data(guild_id)
-    an = gdata.setdefault("analytics", {"daily_messages": {}, "daily_joins": {}, "daily_leaves": {}, "top_channels": {}})
+    an = gdata.setdefault(
+        "analytics",
+        {
+            "daily_messages": {},
+            "daily_joins": {},
+            "daily_leaves": {},
+            "top_channels": {},
+            "hourly_messages": {},
+            "daily_channels": {},
+        },
+    )
     day_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     if kind == "message":
         dm = an.setdefault("daily_messages", {})
         dm[day_key] = int(dm.get(day_key, 0) or 0) + 1
+        hm = an.setdefault("hourly_messages", {})
+        hour_key = f"{_get_guild_now(guild_id).hour:02d}"
+        hm[hour_key] = int(hm.get(hour_key, 0) or 0) + 1
         if channel and getattr(channel, "id", None):
+            ch_name = getattr(channel, "name", "kanal")[:60]
             tc = an.setdefault("top_channels", {})
             cid_str = str(channel.id)
-            entry = tc.get(cid_str) if isinstance(tc.get(cid_str), dict) else {"name": channel.name, "count": 0}
-            entry["name"] = getattr(channel, "name", entry.get("name", "kanal"))[:60]
+            entry = tc.get(cid_str) if isinstance(tc.get(cid_str), dict) else {"name": ch_name, "count": 0}
+            entry["name"] = ch_name or entry.get("name", "kanal")
             entry["count"] = int(entry.get("count", 0) or 0) + 1
             tc[cid_str] = entry
             if len(tc) > 40:
                 sorted_tc = sorted(tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:30]
                 an["top_channels"] = dict(sorted_tc)
+            dc = an.setdefault("daily_channels", {})
+            day_tc = dc.setdefault(day_key, {})
+            d_entry = day_tc.get(cid_str) if isinstance(day_tc.get(cid_str), dict) else {"name": ch_name, "count": 0}
+            d_entry["name"] = ch_name or d_entry.get("name", "kanal")
+            d_entry["count"] = int(d_entry.get("count", 0) or 0) + 1
+            day_tc[cid_str] = d_entry
+            if len(day_tc) > 20:
+                sorted_dtc = sorted(day_tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:15]
+                dc[day_key] = dict(sorted_dtc)
     elif kind == "join":
         dj = an.setdefault("daily_joins", {})
         dj[day_key] = int(dj.get(day_key, 0) or 0) + 1
@@ -11347,7 +11528,7 @@ def _record_guild_analytics(guild_id: int, kind: str, channel=None):
 
     # Älter als 35 Tage bereinigen
     cutoff = (datetime.now(timezone.utc) - timedelta(days=35)).strftime("%Y-%m-%d")
-    for bucket in ("daily_messages", "daily_joins", "daily_leaves"):
+    for bucket in ("daily_messages", "daily_joins", "daily_leaves", "daily_channels"):
         bdict = an.get(bucket)
         if isinstance(bdict, dict):
             for k in [dk for dk in bdict.keys() if dk < cutoff]:
@@ -11387,53 +11568,171 @@ async def handle_guild_analytics(request):
     if not guild:
         return json_response({"error": "Server nicht gefunden."}, status=404)
 
+    raw_days = parse_int(request.query.get("days"))
+    period_days = raw_days if raw_days in (7, 14, 30) else 14
+
     an_cfg = get_guild_config(guild.id).get("analytics", {})
     enabled = bool(isinstance(an_cfg, dict) and an_cfg.get("enabled"))
+    tz_name = str(get_guild_config(guild.id).get("timezone") or "Europe/Berlin")
     gdata = get_guild_runtime_data(guild.id)
     an = gdata.get("analytics") if isinstance(gdata.get("analytics"), dict) else {}
     dm = an.get("daily_messages") or {}
     dj = an.get("daily_joins") or {}
     dl = an.get("daily_leaves") or {}
     tc = an.get("top_channels") or {}
+    hm = an.get("hourly_messages") or {}
+    dc = an.get("daily_channels") or {}
 
+    weekdays_de = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     today = datetime.now(timezone.utc).date()
     days = []
-    for offset in range(13, -1, -1):
+    for offset in range(period_days - 1, -1, -1):
         d = today - timedelta(days=offset)
         dk = d.strftime("%Y-%m-%d")
+        msgs = int(dm.get(dk, 0) or 0)
+        joins = int(dj.get(dk, 0) or 0)
+        leaves = int(dl.get(dk, 0) or 0)
+        day_ch_raw = dc.get(dk) if isinstance(dc.get(dk), dict) else {}
+        day_top_ch = []
+        for cid_s, info in sorted(day_ch_raw.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:5]:
+            if isinstance(info, dict) and int(info.get("count", 0) or 0) > 0:
+                ch_obj = guild.get_channel(parse_int(cid_s))
+                day_top_ch.append(
+                    {
+                        "id": cid_s,
+                        "name": ch_obj.name if ch_obj else str(info.get("name") or cid_s),
+                        "count": int(info.get("count", 0) or 0),
+                    }
+                )
         days.append(
             {
                 "date": dk,
                 "label": d.strftime("%d.%m."),
-                "messages": int(dm.get(dk, 0) or 0),
-                "joins": int(dj.get(dk, 0) or 0),
-                "leaves": int(dl.get(dk, 0) or 0),
+                "weekday": weekdays_de[d.weekday()],
+                "messages": msgs,
+                "joins": joins,
+                "leaves": leaves,
+                "net": joins - leaves,
+                "top_channels": day_top_ch,
             }
         )
 
+    prev_messages = 0
+    prev_joins = 0
+    prev_leaves = 0
+    for offset in range(period_days * 2 - 1, period_days - 1, -1):
+        dk = (today - timedelta(days=offset)).strftime("%Y-%m-%d")
+        prev_messages += int(dm.get(dk, 0) or 0)
+        prev_joins += int(dj.get(dk, 0) or 0)
+        prev_leaves += int(dl.get(dk, 0) or 0)
+
+    messages_14d = 0
+    joins_14d = 0
+    leaves_14d = 0
+    for offset in range(13, -1, -1):
+        dk = (today - timedelta(days=offset)).strftime("%Y-%m-%d")
+        messages_14d += int(dm.get(dk, 0) or 0)
+        joins_14d += int(dj.get(dk, 0) or 0)
+        leaves_14d += int(dl.get(dk, 0) or 0)
+
+    period_msgs = sum(x["messages"] for x in days)
+    period_joins = sum(x["joins"] for x in days)
+    period_leaves = sum(x["leaves"] for x in days)
+    peak_entry = max(days, key=lambda x: x["messages"], default=None)
+    peak_day = (
+        {
+            "label": peak_entry["label"],
+            "date": peak_entry["date"],
+            "weekday": peak_entry["weekday"],
+            "messages": peak_entry["messages"],
+        }
+        if peak_entry and peak_entry["messages"] > 0
+        else None
+    )
+
+    total_tc_msgs = sum(int((info or {}).get("count", 0) or 0) for info in tc.values() if isinstance(info, dict))
     top_channels = []
-    for cid_str, info in sorted(tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:8]:
+    for cid_str, info in sorted(tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:12]:
         if isinstance(info, dict) and int(info.get("count", 0) or 0) > 0:
+            cnt = int(info.get("count", 0) or 0)
             ch = guild.get_channel(parse_int(cid_str))
             top_channels.append(
                 {
                     "id": cid_str,
                     "name": ch.name if ch else str(info.get("name") or cid_str),
-                    "count": int(info.get("count", 0) or 0),
+                    "count": cnt,
+                    "share_pct": round((cnt / total_tc_msgs) * 100, 1) if total_tc_msgs > 0 else 0.0,
+                    "category": ch.category.name if (ch and getattr(ch, "category", None)) else "",
+                    "guild_id": str(guild.id),
                 }
             )
 
+    hourly = [
+        {"hour": h, "label": f"{h:02d}:00", "count": int(hm.get(f"{h:02d}", 0) or 0)}
+        for h in range(24)
+    ]
+
+    members_list = list(guild.members)
+    total_members = guild.member_count or len(members_list)
+    bots_count = sum(1 for m in members_list if getattr(m, "bot", False))
+    humans_count = max(0, total_members - bots_count)
+    online_count = sum(
+        1
+        for m in members_list
+        if not getattr(m, "bot", False) and str(getattr(m, "status", "offline")) != "offline"
+    )
+    recent_members = sorted(
+        (m for m in members_list if not getattr(m, "bot", False) and getattr(m, "joined_at", None)),
+        key=lambda m: m.joined_at,
+        reverse=True,
+    )[:6]
+    recent_joins = [
+        {
+            "name": m.display_name,
+            "username": m.name,
+            "joined_at": m.joined_at.strftime("%d.%m.%Y %H:%M"),
+        }
+        for m in recent_members
+    ]
+
     return json_response(
         {
+            "guild_id": str(guild.id),
+            "period_days": period_days,
+            "timezone": tz_name,
             "enabled": enabled,
             "days": days,
+            "prev_period": {
+                "messages": prev_messages,
+                "joins": prev_joins,
+                "leaves": prev_leaves,
+                "complete": period_days <= 14,
+            },
+            "hourly": hourly,
             "top_channels": top_channels,
+            "recent_joins": recent_joins,
             "totals": {
-                "messages_14d": sum(x["messages"] for x in days),
-                "joins_14d": sum(x["joins"] for x in days),
-                "leaves_14d": sum(x["leaves"] for x in days),
-                "members": guild.member_count or len(guild.members),
+                "messages": period_msgs,
+                "joins": period_joins,
+                "leaves": period_leaves,
+                "net_growth": period_joins - period_leaves,
+                "avg_messages_per_day": round(period_msgs / period_days, 1),
+                "today_messages": days[-1]["messages"] if days else 0,
+                "peak_day": peak_day,
+                "messages_14d": messages_14d,
+                "joins_14d": joins_14d,
+                "leaves_14d": leaves_14d,
+                "members": total_members,
+                "bots": bots_count,
+                "humans": humans_count,
+                "online": online_count,
                 "boosts": guild.premium_subscription_count or 0,
+                "boost_tier": int(getattr(guild, "premium_tier", 0) or 0),
+                "text_channels": len(guild.text_channels),
+                "voice_channels": len(guild.voice_channels),
+                "categories": len(guild.categories),
+                "roles": max(0, len(guild.roles) - 1),
+                "created_at": guild.created_at.strftime("%d.%m.%Y") if getattr(guild, "created_at", None) else "",
             },
         }
     )
@@ -18011,6 +18310,61 @@ async def handle_lock_channel(request):
         return safe_internal_error("lock_channel", e)
 
 
+async def handle_rename_channel(request):
+    """Benennt einen Text-, Sprach-, Stage-, Forum-Kanal oder eine Kategorie über das Dashboard um."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    guild, err = await resolve_authorized_guild(request, data)
+    if err:
+        return err
+
+    cid = parse_int(data.get("channel_id"))
+    raw_name = str(data.get("name") or "")
+    new_name = re.sub(r"[\x00-\x1f\x7f]", "", raw_name).strip()
+    if not (1 <= len(new_name) <= 100):
+        return json_response({"error": "Kanalname muss zwischen 1 und 100 Zeichen lang sein."}, status=400)
+
+    ch = guild.get_channel(cid) if cid else None
+    if not isinstance(
+        ch,
+        (
+            discord.TextChannel,
+            discord.VoiceChannel,
+            discord.StageChannel,
+            discord.CategoryChannel,
+            discord.ForumChannel,
+        ),
+    ):
+        return json_response({"error": "Ungültiger Kanal ausgewählt."}, status=400)
+
+    old_name = ch.name
+    try:
+        await ch.edit(name=new_name, reason="Kanal-Schriftart über Dashboard geändert")
+        asyncio.create_task(
+            _log_dashboard_change(request, guild, "Kanal umbenannt", f"'{old_name}' → '{ch.name}'")
+        )
+        return json_response(
+            {"success": True, "channel_id": str(ch.id), "old_name": old_name, "new_name": ch.name}
+        )
+    except discord.Forbidden:
+        return json_response({"error": "Dem Bot fehlt die Berechtigung „Kanäle verwalten“!"}, status=403)
+    except discord.HTTPException as he:
+        if getattr(he, "status", None) == 429:
+            return json_response(
+                {"error": "Discord erlaubt max. 2 Kanal-Umbenennungen alle 10 Minuten. Bitte warte kurz!"},
+                status=429,
+            )
+        return json_response(
+            {"error": "Discord hat diesen Kanalnamen abgelehnt (bitte prüfe Sonderzeichen oder Länge)."},
+            status=400,
+        )
+    except Exception as e:
+        return safe_internal_error("rename_channel", e)
+
+
 async def handle_twitch_chatbot_test_alert(request):
     """Sendet eine Beispiel-Chat-Benachrichtigung (Follow, Sub, Resub, Gift, Raid, Bits) zum Testen in den Twitch-Chat."""
     if request.method == "OPTIONS":
@@ -18146,6 +18500,8 @@ async def handle_post_free_games_now(request):
             content=header_txt,
             embeds=embeds,
         )
+        _record_free_game_state(f"{guild.id}:free_ch:{channel_id}", selected, time.time())
+        save_social_state()
         return json_response({"success": True, "count": len(embeds)})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
@@ -18293,6 +18649,8 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/utilities/save", handle_save_utilities)
     app.router.add_route("POST", "/api/utilities/lock-channel", handle_lock_channel)
     app.router.add_route("OPTIONS", "/api/utilities/lock-channel", handle_lock_channel)
+    app.router.add_route("POST", "/api/channels/rename", handle_rename_channel)
+    app.router.add_route("OPTIONS", "/api/channels/rename", handle_rename_channel)
     app.router.add_route("POST", "/api/emojis/steal", handle_steal_emoji)
     app.router.add_route("OPTIONS", "/api/emojis/steal", handle_steal_emoji)
     app.router.add_route("POST", "/api/emojis/7tv-search", handle_search_7tv)

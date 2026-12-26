@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.52.0">
+  <meta name="dashboard-version" content="2.54.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -2313,6 +2313,533 @@
     }
     @media (max-width: 960px) { .lp-hero { grid-template-columns: 1fr; padding-top: 36px; gap: 32px; } }
     @media (max-width: 640px) { .lp-dc-win { grid-template-columns: 1fr; } .lp-dc-chs { display: none; } .lp-grid { grid-template-columns: 1fr; } }
+
+    /* Server-Statistiken / Analytics (Dark Studio Interactive) */
+    .an-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .an-range-group {
+      display: inline-flex;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .an-range-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .an-range-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .an-range-btn.is-active {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+    .an-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .an-kpi-card {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 15px 16px;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+      font-variant-numeric: tabular-nums;
+    }
+    .an-kpi-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .an-kpi-card:focus-visible,
+    .an-bar-col:focus-visible,
+    .an-ch-head:focus-visible,
+    .an-range-btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    .an-kpi-card.is-active {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+      box-shadow: inset 0 2px 0 0 var(--an-accent, var(--primary));
+    }
+    .an-kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .an-kpi-value {
+      font-size: 1.65rem;
+      font-weight: 600;
+      line-height: 1.15;
+      color: var(--an-accent, var(--text-main));
+      font-variant-numeric: tabular-nums;
+    }
+    .an-kpi-meta {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .an-kpi-hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: color 0.14s ease;
+    }
+    .an-kpi-card.is-active .an-kpi-hint {
+      color: var(--text-main);
+    }
+    .an-kpi-card.is-active .an-kpi-chevron {
+      transform: rotate(180deg);
+    }
+    .an-kpi-chevron {
+      font-size: 0.65rem;
+      transition: transform 0.16s ease;
+    }
+    .an-detail-drawer {
+      margin-bottom: 16px;
+      border-color: var(--border-strong);
+      border-radius: 8px;
+      padding: 16px 18px;
+    }
+    .an-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .an-drawer-title {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .an-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .an-mini-stat {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .an-mini-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .an-mini-val {
+      font-size: 1.02rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .an-chart-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 178px;
+      padding-top: 20px;
+      overflow-x: auto;
+    }
+    .an-bar-col {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 4px 2px;
+      flex: 1 0 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      height: 100%;
+      justify-content: flex-end;
+      min-width: 0;
+      cursor: pointer;
+      color: inherit;
+      transition: background 0.12s ease, border-color 0.12s ease;
+      font-variant-numeric: tabular-nums;
+    }
+    .an-bar-col:hover {
+      background: rgba(255, 255, 255, 0.035);
+      border-color: var(--border-color);
+    }
+    .an-bar-col.is-selected {
+      background: rgba(110, 123, 242, 0.1);
+      border-color: var(--border-strong);
+    }
+    .an-bar-fill {
+      width: 100%;
+      max-width: 24px;
+      min-height: 2px;
+      border-radius: 4px 4px 2px 2px;
+      transition: height 0.18s ease, opacity 0.14s ease;
+    }
+    .an-bar-col.is-zero .an-bar-fill {
+      opacity: 0.35;
+    }
+    .an-day-banner {
+      margin-bottom: 16px;
+      border-color: var(--border-strong);
+      border-radius: 8px;
+      padding: 14px 18px;
+    }
+    .an-hourly-chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 76px;
+      padding: 8px 6px 4px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
+    .an-hour-col {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      min-width: 0;
+    }
+    .an-hour-bar {
+      width: 100%;
+      max-width: 14px;
+      min-height: 2px;
+      border-radius: 3px 3px 1px 1px;
+      background: #60a5fa;
+    }
+    .an-ch-item {
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--bg-dark);
+      overflow: hidden;
+      transition: border-color 0.14s ease;
+    }
+    .an-ch-item.is-open {
+      border-color: var(--border-strong);
+    }
+    .an-ch-head {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 10px 12px;
+      cursor: pointer;
+      color: inherit;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .an-ch-head:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .an-ch-detail {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.015);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .an-btn-subtle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .an-btn-subtle:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .an-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.76rem;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+    }
+    .an-list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      font-size: 0.82rem;
+    }
+    .an-close-btn {
+      background: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      border-radius: 6px;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .an-close-btn:hover {
+      color: var(--text-main);
+      border-color: var(--border-strong);
+    }
+    @media (max-width: 960px) {
+      .an-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .an-kpi-grid { grid-template-columns: 1fr; }
+      .an-range-btn { padding: 5px 8px; font-size: 0.75rem; }
+    }
+
+    /* Discord Schriftarten-Generator (Dark Studio) */
+    .fg-controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .fg-ctrl-label {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: block;
+    }
+    .fg-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .fg-chip {
+      appearance: none;
+      -webkit-appearance: none;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .fg-chip:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .fg-chip.is-active {
+      background: var(--bg-card-hover);
+      border-color: var(--primary);
+      color: var(--text-main);
+    }
+    .fg-seg-group {
+      display: inline-flex;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+    .fg-seg-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .fg-seg-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .fg-seg-btn.is-active {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+    .fg-preview-box {
+      background: #141417;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 440px;
+      width: 100%;
+    }
+    .fg-preview-cat {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .fg-preview-ch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 0.96rem;
+      color: #e4e4e7;
+      background: rgba(255, 255, 255, 0.03);
+      overflow: hidden;
+    }
+    .fg-preview-ch.is-active {
+      background: rgba(255, 255, 255, 0.07);
+      color: #fff;
+    }
+    .fg-preview-ch i {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      width: 16px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .fg-preview-ch span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fg-apply-bar {
+      display: grid;
+      grid-template-columns: minmax(200px, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-color);
+    }
+    .fg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .fg-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .fg-card:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+    .fg-card.is-selected {
+      background: var(--bg-card-hover);
+      border-color: var(--primary);
+    }
+    .fg-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .fg-card-output {
+      font-size: 1.08rem;
+      line-height: 1.45;
+      color: var(--text-main);
+      word-break: break-word;
+      min-height: 1.55em;
+    }
+    .fg-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .fg-chip:focus-visible,
+    .fg-seg-btn:focus-visible,
+    .fg-card:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    @media (max-width: 820px) {
+      .fg-grid { grid-template-columns: 1fr; }
+      .fg-apply-bar { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -2602,6 +3129,9 @@
  </li>
  <li class="nav-item" id="btn-tab-emojis" onclick="switchTab('emojis')">
  <i class="fa-regular fa-face-laugh-beam"></i><span data-i18n="nav_emojis">Emojis</span>
+ </li>
+ <li class="nav-item" id="btn-tab-fonts" onclick="switchTab('fonts'); initFontGenerator();">
+ <i class="fa-solid fa-font"></i><span>Schriftarten</span>
  </li>
  <li class="nav-item" id="btn-tab-settings" onclick="switchTab('settings')">
  <i class="fa-solid fa-gear"></i><span data-i18n="nav_settings">Einstellungen</span>
@@ -3105,7 +3635,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.52.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.54.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -4335,6 +4865,155 @@
  <div id="serverEmojisGrid" class="emoji-grid">
  <span style="color: var(--text-muted); font-size: 0.9rem;">Bitte wähle oben zuerst einen Server aus.</span>
  </div>
+ </div>
+ </div>
+
+ <!-- SCHRIFTARTEN-GENERATOR TAB -->
+ <div id="tab-fonts" class="tab-pane" style="display: none;">
+ <div class="card" style="margin-bottom: 16px;">
+ <div class="card-title">
+ <span><i class="fa-solid fa-font" style="color: var(--primary);"></i> Discord Schriftarten-Generator</span>
+ </div>
+ <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+ Wandle beliebige Texte in 16 Unicode-Schriftarten für Discord-Textkanäle, Sprachkanäle, Kategorien, Rollen oder deine Bio um. Einfach kopieren oder unten direkt auf einen Kanal anwenden.
+ </p>
+
+ <div class="form-group" style="margin-bottom: 10px;">
+ <label for="fontGenInput">Dein Text / Kanalname</label>
+ <input type="text" id="fontGenInput" value="Raucherecke" maxlength="80" placeholder="z. B. Chat, Raucherecke, Gaming Talk, Ankündigungen..." oninput="renderFontGenerator()">
+ </div>
+
+ <div class="fg-chip-row" style="margin-bottom: 4px;">
+ <span style="font-size: 0.74rem; color: var(--text-muted); margin-right: 2px;">Beispiele:</span>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Chat')">Chat</button>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Raucherecke')">Raucherecke</button>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Ankündigungen')">Ankündigungen</button>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Gaming Talk')">Gaming Talk</button>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Regeln')">Regeln</button>
+ <button type="button" class="fg-chip" onclick="setFontGenText('Support')">Support</button>
+ </div>
+
+ <div class="fg-controls-grid">
+ <div>
+ <span class="fg-ctrl-label">Groß-/Kleinschreibung</span>
+ <div class="fg-seg-group" role="group" aria-label="Groß- und Kleinschreibung">
+ <button type="button" class="fg-seg-btn is-active" data-fgcase="orig" onclick="setFontGenCase('orig')">Original</button>
+ <button type="button" class="fg-seg-btn" data-fgcase="upper" onclick="setFontGenCase('upper')">GROSS</button>
+ <button type="button" class="fg-seg-btn" data-fgcase="lower" onclick="setFontGenCase('lower')">klein</button>
+ </div>
+ </div>
+ <div>
+ <span class="fg-ctrl-label">Leerzeichen ersetzen</span>
+ <div class="fg-seg-group" role="group" aria-label="Leerzeichen ersetzen">
+ <button type="button" class="fg-seg-btn is-active" data-fgspace=" " onclick="setFontGenSpace(' ')">Leerzeichen</button>
+ <button type="button" class="fg-seg-btn" data-fgspace="・" onclick="setFontGenSpace('・')">・</button>
+ <button type="button" class="fg-seg-btn" data-fgspace="┃" onclick="setFontGenSpace('┃')">┃</button>
+ <button type="button" class="fg-seg-btn" data-fgspace="-" onclick="setFontGenSpace('-')">-</button>
+ </div>
+ </div>
+ <div>
+ <span class="fg-ctrl-label">Deutsche Umlaute</span>
+ <label class="toggle-row" style="margin: 0; padding: 7px 10px; cursor: pointer;">
+ <span style="font-size: 0.8rem;">ä/ö/ü → ae/oe/ue</span>
+ <span class="se-switch" style="flex-shrink: 0;">
+ <input type="checkbox" id="fontGenTranslitUmlauts" checked onchange="renderFontGenerator()">
+ <span class="se-slider"></span>
+ </span>
+ </label>
+ </div>
+ </div>
+
+ <div class="fg-controls-grid" style="margin-top: 14px;">
+ <div>
+ <span class="fg-ctrl-label">Emoji / Symbol davor (optional)</span>
+ <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+ <input type="text" id="fontGenEmoji" placeholder="z. B. 💬 oder 🔊" maxlength="8" style="max-width: 150px;" oninput="renderFontGenerator()">
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('')">Keins</button>
+ </div>
+ <div class="fg-chip-row">
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('💬')">💬</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('🔊')">🔊</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('🎮')">🎮</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('📢')">📢</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('🛡️')">🛡️</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('📌')">📌</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('🎵')">🎵</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('🔥')">🔥</button>
+ <button type="button" class="fg-chip" onclick="setFontGenEmoji('⭐')">⭐</button>
+ </div>
+ </div>
+ <div>
+ <span class="fg-ctrl-label">Kanal-Rahmen / Präfix</span>
+ <div class="fg-chip-row" id="fontGenFrameRow">
+ <button type="button" class="fg-chip is-active" data-fgframe="0" onclick="setFontGenFrame(0)">Ohne</button>
+ <button type="button" class="fg-chip" data-fgframe="1" onclick="setFontGenFrame(1)">『 …</button>
+ <button type="button" class="fg-chip" data-fgframe="2" onclick="setFontGenFrame(2)">╠ …</button>
+ <button type="button" class="fg-chip" data-fgframe="3" onclick="setFontGenFrame(3)">┃ …</button>
+ <button type="button" class="fg-chip" data-fgframe="4" onclick="setFontGenFrame(4)">╭・ …</button>
+ <button type="button" class="fg-chip" data-fgframe="5" onclick="setFontGenFrame(5)">╰・ …</button>
+ <button type="button" class="fg-chip" data-fgframe="6" onclick="setFontGenFrame(6)">「 … 」</button>
+ <button type="button" class="fg-chip" data-fgframe="7" onclick="setFontGenFrame(7)">【 … 】</button>
+ <button type="button" class="fg-chip" data-fgframe="8" onclick="setFontGenFrame(8)">✦ … ✦</button>
+ <button type="button" class="fg-chip" data-fgframe="9" onclick="setFontGenFrame(9)">» … «</button>
+ </div>
+ </div>
+ </div>
+ </div>
+
+ <div class="card" style="margin-bottom: 16px;">
+ <div class="card-title" style="flex-wrap: wrap; gap: 10px;">
+ <span><i class="fa-solid fa-eye" style="color: var(--success);"></i> Live Discord-Kanal-Vorschau</span>
+ <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+ <span id="fontGenCharCount" style="font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums;">0 / 100 Zeichen</span>
+ <button type="button" class="btn btn-primary" style="padding: 7px 14px; font-size: 0.84rem;" onclick="copySelectedFontOutput()">
+ <i class="fa-regular fa-copy"></i> Kopieren
+ </button>
+ </div>
+ </div>
+
+ <div style="display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap;">
+ <div class="fg-preview-box">
+ <div class="fg-preview-cat"><i class="fa-solid fa-chevron-down" style="font-size: 0.58rem;"></i> COMMUNITY</div>
+ <div class="fg-preview-ch is-active">
+ <i class="fa-solid fa-hashtag"></i>
+ <span id="fontGenPreviewText">Raucherecke</span>
+ </div>
+ <div class="fg-preview-ch">
+ <i class="fa-solid fa-volume-high"></i>
+ <span id="fontGenPreviewVoice">Raucherecke</span>
+ </div>
+ </div>
+ <div style="flex: 1; min-width: 220px; font-size: 0.82rem; color: var(--text-muted); line-height: 1.55;">
+ <strong style="color: var(--text-main); display: block; margin-bottom: 4px;">Ausgewählter Stil: <span id="fontGenSelectedLabel">Fett &amp; Kursiv (Serif)</span></strong>
+ Klicke unten eine Schriftart an, um sie hier live als Text- &amp; Sprachkanal zu testen. In Discord kannst du das Ergebnis direkt einfügen – oder unten automatisch per Bot umbenennen lassen.
+ </div>
+ </div>
+
+ <div class="fg-apply-bar">
+ <div>
+ <label for="fontApplyChannelSelect" class="fg-ctrl-label" style="margin-bottom: 5px;">Direkt auf einen Discord-Kanal anwenden (benötigt „Kanäle verwalten“)</label>
+ <select id="fontApplyChannelSelect" style="width: 100%;">
+ <option value="">-- Erst Server wählen --</option>
+ </select>
+ </div>
+ <div style="display: flex; align-items: flex-end; gap: 8px; height: 100%;">
+ <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); white-space: nowrap; height: 42px;" onclick="applyFontToDiscordChannel()">
+ <i class="fa-solid fa-wand-magic-sparkles"></i> Auf Kanal anwenden
+ </button>
+ </div>
+ </div>
+ <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+ <span id="fontApplyStatus" style="font-size: 0.84rem;"></span>
+ <span style="font-size: 0.74rem; color: var(--text-muted);">Hinweis: Discord erlaubt max. 2 Kanal-Umbenennungen alle 10 Minuten pro Kanal.</span>
+ </div>
+ </div>
+
+ <div class="card">
+ <div class="card-title">
+ <span>Schriftarten auswählen (16 Stile)</span>
+ <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 400;">Klicke eine Karte für die Vorschau oder direkt auf „Kopieren“</span>
+ </div>
+ <div id="fontGenGrid" class="fg-grid"></div>
  </div>
  </div>
 
@@ -5929,60 +6608,104 @@
 
  <!-- SERVER-STATISTIKEN / ANALYTICS TAB -->
  <div id="tab-analytics" class="tab-pane" style="display: none;">
- <div class="card" style="margin-bottom: 18px;">
- <div class="card-title">
+ <div class="card" style="margin-bottom: 16px;">
+ <div class="card-title" style="flex-wrap: wrap; gap: 10px;">
  <span><i class="fa-solid fa-chart-column" style="color: #60a5fa;"></i> Server-Statistiken &amp; Aktivitäts-Charts</span>
- <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 6px 12px; font-size: 0.82rem;" onclick="loadGuildAnalytics()">
+ <div class="an-toolbar">
+ <div class="an-range-group" role="group" aria-label="Zeitraum wählen">
+ <button type="button" class="an-range-btn" data-range="7" onclick="setAnalyticsRange(7)">7 Tage</button>
+ <button type="button" class="an-range-btn is-active" data-range="14" onclick="setAnalyticsRange(14)">14 Tage</button>
+ <button type="button" class="an-range-btn" data-range="30" onclick="setAnalyticsRange(30)">30 Tage</button>
+ </div>
+ <button type="button" class="an-btn-subtle" onclick="exportAnalyticsCsv()" title="Tageswerte als CSV herunterladen">
+ <i class="fa-solid fa-download"></i> CSV
+ </button>
+ <button type="button" class="an-btn-subtle" onclick="loadGuildAnalytics()">
  <i class="fa-solid fa-rotate"></i> Aktualisieren
  </button>
  </div>
- <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 14px;">
- Sieh dir die tägliche Nachrichten-Aktivität, Mitglieder-Beitritte vs. Austritte der letzten 14 Tage sowie deine aktivsten Kanäle an – komplett optional ein- und ausschaltbar
+ </div>
+ <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
+ Klicke auf einen der 4 Reiter, auf einen Tag im Chart oder auf einen Kanal unten, um genauere Details einzublenden.
  </p>
 
  <div class="toggle-row">
  <div>
  <strong>Server-Statistiken für diesen Server aktivieren</strong>
- <div style="font-size: 0.82rem; color: var(--text-muted);">Zählt anonymisierte Tageswerte (Nachrichten, Beitritte, Austritte &amp; aktive Kanäle). Aus = keinerlei Erfassung.</div>
+ <div style="font-size: 0.81rem; color: var(--text-muted);">Zählt anonymisierte Tages-, Stunden- &amp; Kanalwerte. Aus = keinerlei Erfassung.</div>
  </div>
+ <label class="se-switch" title="Server-Statistiken ein-/ausschalten">
  <input type="checkbox" id="analyticsEnabled" onchange="saveAnalyticsSettings()">
+ <span class="se-slider"></span>
+ </label>
  </div>
- <div id="analyticsSaveStatus" style="font-size: 0.85rem; margin-top: 6px;"></div>
- </div>
-
- <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px;">
- <div class="card" style="padding: 16px; text-align: center;">
- <div style="font-size: 1.7rem; font-weight: 500; color: #60a5fa;" id="anKpiMsgs">0</div>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Nachrichten (14 Tage)</div>
- </div>
- <div class="card" style="padding: 16px; text-align: center;">
- <div style="font-size: 1.7rem; font-weight: 500; color: #4ade80;" id="anKpiJoins">0</div>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Beitritte (14 Tage)</div>
- </div>
- <div class="card" style="padding: 16px; text-align: center;">
- <div style="font-size: 1.7rem; font-weight: 500; color: #f87171;" id="anKpiLeaves">0</div>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Austritte (14 Tage)</div>
- </div>
- <div class="card" style="padding: 16px; text-align: center;">
- <div style="font-size: 1.7rem; font-weight: 500; color: #c084fc;" id="anKpiMembers">–</div>
- <div style="font-size: 0.8rem; color: var(--text-muted);">Mitglieder gesamt</div>
- </div>
+ <div id="analyticsSaveStatus" style="font-size: 0.84rem; margin-top: 6px;"></div>
  </div>
 
- <div class="dashboard-grid" style="margin-bottom: 18px;">
+ <div class="an-kpi-grid">
+ <button type="button" class="an-kpi-card" data-kpi="messages" style="--an-accent: #60a5fa;" aria-expanded="false" onclick="toggleAnalyticsKpi('messages')">
+ <div class="an-kpi-top">
+ <span id="anKpiMsgsLabel">Nachrichten (14 Tage)</span>
+ <span class="an-kpi-hint">Details <i class="fa-solid fa-chevron-down an-kpi-chevron"></i></span>
+ </div>
+ <div class="an-kpi-value" id="anKpiMsgs">0</div>
+ <div class="an-kpi-meta" id="anKpiMsgsMeta">Ø 0 / Tag</div>
+ </button>
+ <button type="button" class="an-kpi-card" data-kpi="joins" style="--an-accent: #3ecf8e;" aria-expanded="false" onclick="toggleAnalyticsKpi('joins')">
+ <div class="an-kpi-top">
+ <span id="anKpiJoinsLabel">Beitritte (14 Tage)</span>
+ <span class="an-kpi-hint">Details <i class="fa-solid fa-chevron-down an-kpi-chevron"></i></span>
+ </div>
+ <div class="an-kpi-value" id="anKpiJoins">0</div>
+ <div class="an-kpi-meta" id="anKpiJoinsMeta">Netto 0</div>
+ </button>
+ <button type="button" class="an-kpi-card" data-kpi="leaves" style="--an-accent: #e55353;" aria-expanded="false" onclick="toggleAnalyticsKpi('leaves')">
+ <div class="an-kpi-top">
+ <span id="anKpiLeavesLabel">Austritte (14 Tage)</span>
+ <span class="an-kpi-hint">Details <i class="fa-solid fa-chevron-down an-kpi-chevron"></i></span>
+ </div>
+ <div class="an-kpi-value" id="anKpiLeaves">0</div>
+ <div class="an-kpi-meta" id="anKpiLeavesMeta">Bilanz 0</div>
+ </button>
+ <button type="button" class="an-kpi-card" data-kpi="members" style="--an-accent: #a78bfa;" aria-expanded="false" onclick="toggleAnalyticsKpi('members')">
+ <div class="an-kpi-top">
+ <span>Mitglieder gesamt</span>
+ <span class="an-kpi-hint">Details <i class="fa-solid fa-chevron-down an-kpi-chevron"></i></span>
+ </div>
+ <div class="an-kpi-value" id="anKpiMembers">–</div>
+ <div class="an-kpi-meta" id="anKpiMembersMeta">Menschen &amp; Bots</div>
+ </button>
+ </div>
+
+ <div id="anKpiDetailDrawer" class="card an-detail-drawer" style="display: none;"></div>
+
+ <div class="dashboard-grid" style="margin-bottom: 16px;">
  <div class="card">
- <div class="card-title"><span>Nachrichten pro Tag (14 Tage)</span></div>
- <div id="anMsgsChart" style="display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 22px;"></div>
+ <div class="card-title" style="flex-wrap: wrap; gap: 6px;">
+ <span id="anMsgsChartTitle">Nachrichten pro Tag (14 Tage)</span>
+ <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 400;">Klicke auf einen Tag für Details</span>
+ </div>
+ <div id="anMsgsChart" class="an-chart-wrap"></div>
  </div>
  <div class="card">
- <div class="card-title"><span>Beitritte (Grün) vs. Austritte (Rot)</span></div>
- <div id="anMembersChart" style="display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 22px;"></div>
+ <div class="card-title" style="flex-wrap: wrap; gap: 6px;">
+ <span id="anMembersChartTitle">Beitritte vs. Austritte (14 Tage)</span>
+ <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 400;">
+ <span style="color: #3ecf8e;">●</span> Beitritte &nbsp;<span style="color: #e55353;">●</span> Austritte
+ </span>
+ </div>
+ <div id="anMembersChart" class="an-chart-wrap"></div>
  </div>
  </div>
 
+ <div id="anDayDetailBanner" class="card an-day-banner" style="display: none;"></div>
+
  <div class="card">
- <div class="card-title"><span>Aktivste Kanäle (Top 8)</span></div>
- <div id="anTopChannelsList" style="display: flex; flex-direction: column; gap: 10px;">
+ <div class="card-title" style="flex-wrap: wrap; gap: 6px;">
+ <span>Aktivste Kanäle (Top 12)</span>
+ <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 400;">Klicke auf einen Kanal für Details &amp; Discord-Link</span>
+ </div>
+ <div id="anTopChannelsList" style="display: flex; flex-direction: column; gap: 8px;">
  <span style="color: var(--text-muted); font-size: 0.86rem;">Aktiviere oben die Server-Statistiken, um Live-Daten zu sammeln.</span>
  </div>
  </div>
@@ -9470,10 +10193,309 @@
       { id: 'reminders', cat: 'tools', dot: 'dot-reminders', title: 'Geplante Erinnerungen', icon: 'fa-stopwatch', desc: 'Wiederkehrende Server-Nachrichten planen oder persönliche Erinnerungen per /remind.', action: () => switchTab('reminders') },
       { id: 'stats', cat: 'tools', dot: 'dot-stats', title: 'Statistikkanäle', icon: 'fa-chart-line', desc: 'Automatische Zählerkanäle für Mitglieder, Bots, Kanäle und Server-Boosts.', action: () => switchTab('stats') },
       { id: 'emojis', cat: 'tools', title: '7TV & Server-Emojis', icon: 'fa-face-laugh-beam', desc: '7TV-, BetterTTV- und Discord-Emotes suchen und direkt auf deinen Server hochladen.', action: () => switchTab('emojis') },
+      { id: 'fonts', cat: 'tools', title: 'Schriftarten-Generator', icon: 'fa-font', desc: 'Text in 16 Discord-Schriftarten & Kanal-Deko umwandeln – kopieren oder direkt auf Kanäle anwenden.', action: () => { switchTab('fonts'); initFontGenerator(); } },
       { id: 'utilities', cat: 'tools', dot: 'dot-utilities', title: 'Hilfsprogramme & Spotify-Rolle', icon: 'fa-screwdriver-wrench', desc: 'Automatische Spotify-Hörer-Rolle, Kanal sperren (/lock), /clear, /google und /wetter.', action: () => switchTab('utilities') },
       { id: 'personalizer', cat: 'tools', title: 'Bot Personalizer', icon: 'fa-face-smile', desc: 'Bot-Spitzname auf diesem Server und individuelle Darstellung anpassen.', action: () => switchTab('personalizer') },
       { id: 'settings', cat: 'tools', title: 'Server-Einstellungen', icon: 'fa-gear', desc: 'Präfix, Sprache (10 Sprachen), Zeitzone und Standard-Embed-Farbe festlegen.', action: () => switchTab('settings') }
     ];
+
+    // --- DISCORD SCHRIFTARTEN-GENERATOR ---
+    const FONT_GEN_FRAMES = [
+      { label: 'Ohne', prefix: '', suffix: '' },
+      { label: '『 …', prefix: '『', suffix: '' },
+      { label: '╠ …', prefix: '╠', suffix: '' },
+      { label: '┃ …', prefix: '┃ ', suffix: '' },
+      { label: '╭・ …', prefix: '╭・', suffix: '' },
+      { label: '╰・ …', prefix: '╰・', suffix: '' },
+      { label: '「 … 」', prefix: '「', suffix: '」' },
+      { label: '【 … 】', prefix: '【', suffix: '】' },
+      { label: '✦ … ✦', prefix: '✦ ', suffix: ' ✦' },
+      { label: '» … «', prefix: '» ', suffix: ' «' }
+    ];
+
+    const FONT_GEN_SMALL_CAPS = {
+      a:'ᴀ', b:'ʙ', c:'ᴄ', d:'ᴅ', e:'ᴇ', f:'ꜰ', g:'ɢ', h:'ʜ', i:'ɪ', j:'ᴊ',
+      k:'ᴋ', l:'ʟ', m:'ᴍ', n:'ɴ', o:'ᴏ', p:'ᴘ', q:'ǫ', r:'ʀ', s:'ꜱ', t:'ᴛ',
+      u:'ᴜ', v:'ᴠ', w:'ᴡ', x:'x', y:'ʏ', z:'ᴢ'
+    };
+
+    const FONT_GEN_STYLES = [
+      { id: 'bold_italic_serif', label: 'Fett & Kursiv (Serif)', upper: 0x1D468, lower: 0x1D482 },
+      { id: 'italic_serif', label: 'Kursiv (Serif)', upper: 0x1D434, lower: 0x1D44E, overrides: { h: '\u210E' } },
+      { id: 'bold_serif', label: 'Fett (Serif)', upper: 0x1D400, lower: 0x1D41A, digits: 0x1D7CE },
+      { id: 'bold_sans', label: 'Fett (Sans)', upper: 0x1D5D4, lower: 0x1D5EE, digits: 0x1D7EC },
+      { id: 'italic_sans', label: 'Kursiv (Sans)', upper: 0x1D608, lower: 0x1D622 },
+      { id: 'bold_italic_sans', label: 'Fett & Kursiv (Sans)', upper: 0x1D63C, lower: 0x1D656 },
+      { id: 'small_caps', label: 'Kapitälchen (Small Caps)', map: FONT_GEN_SMALL_CAPS, forceLower: true },
+      { id: 'monospace', label: 'Schreibmaschine (Mono)', upper: 0x1D670, lower: 0x1D68A, digits: 0x1D7F6 },
+      { id: 'double_struck', label: 'Doppelstrich (Outline)', upper: 0x1D538, lower: 0x1D552, digits: 0x1D7D8, overrides: { C: '\u2102', H: '\u210D', N: '\u2115', P: '\u2119', Q: '\u211A', R: '\u211D', Z: '\u2124' } },
+      { id: 'fraktur', label: 'Fraktur (Gothic)', upper: 0x1D504, lower: 0x1D51E, overrides: { C: '\u212D', H: '\u210C', I: '\u2111', R: '\u211C', Z: '\u2128' } },
+      { id: 'bold_fraktur', label: 'Fraktur Fett', upper: 0x1D56C, lower: 0x1D586 },
+      { id: 'script', label: 'Schreibschrift (Script)', upper: 0x1D49C, lower: 0x1D4B6, overrides: { B: '\u212C', E: '\u2130', F: '\u2131', H: '\u210B', I: '\u2110', L: '\u2112', M: '\u2133', R: '\u211B', e: '\u212F', g: '\u210A', o: '\u2134' } },
+      { id: 'bold_script', label: 'Schreibschrift Fett', upper: 0x1D4D0, lower: 0x1D4EA },
+      { id: 'fullwidth', label: 'Breit (Fullwidth)', fullwidth: true },
+      { id: 'circled', label: 'Kreisbuchstaben', upper: 0x24B6, lower: 0x24D0, circledDigits: true },
+      { id: 'squared', label: 'Quadrate (Block)', upper: 0x1F170, forceUpper: true }
+    ];
+
+    const _fontGenState = {
+      styleId: 'bold_italic_serif',
+      textCase: 'orig',
+      spaceChar: ' ',
+      frameIdx: 0,
+      initialized: false
+    };
+
+    function _fgTransliterateGerman(str) {
+      return String(str || '')
+        .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue')
+        .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+        .replace(/ß/g, 'ss');
+    }
+
+    function transformUnicodeFont(rawText, style) {
+      let text = String(rawText || '');
+      if (!style) return text;
+      const out = [];
+      for (const ch of text) {
+        if (style.overrides && Object.prototype.hasOwnProperty.call(style.overrides, ch)) {
+          out.push(style.overrides[ch]);
+          continue;
+        }
+        const cp = ch.codePointAt(0);
+        if (style.map) {
+          const key = style.forceLower ? ch.toLowerCase() : ch;
+          out.push(style.map[key] || ch);
+          continue;
+        }
+        if (style.fullwidth) {
+          if (cp >= 0x21 && cp <= 0x7E) out.push(String.fromCodePoint(cp + 0xFEE0));
+          else out.push(ch);
+          continue;
+        }
+        if (style.forceUpper && cp >= 97 && cp <= 122 && style.upper) {
+          out.push(String.fromCodePoint(style.upper + (cp - 97)));
+          continue;
+        }
+        if (cp >= 65 && cp <= 90 && style.upper) {
+          out.push(String.fromCodePoint(style.upper + (cp - 65)));
+          continue;
+        }
+        if (cp >= 97 && cp <= 122 && style.lower) {
+          out.push(String.fromCodePoint(style.lower + (cp - 97)));
+          continue;
+        }
+        if (cp >= 48 && cp <= 57) {
+          if (style.circledDigits) {
+            out.push(cp === 48 ? '\u24EA' : String.fromCodePoint(0x2460 + (cp - 49)));
+            continue;
+          }
+          if (style.digits) {
+            out.push(String.fromCodePoint(style.digits + (cp - 48)));
+            continue;
+          }
+        }
+        out.push(ch);
+      }
+      return out.join('');
+    }
+
+    function _fgBuildOutputForStyle(style) {
+      const inputEl = document.getElementById('fontGenInput');
+      let text = String(inputEl?.value ?? '');
+      if (!text.trim()) text = 'Kanalname';
+      const translit = Boolean(document.getElementById('fontGenTranslitUmlauts')?.checked);
+      if (translit) text = _fgTransliterateGerman(text);
+      if (_fontGenState.textCase === 'upper') text = text.toUpperCase();
+      else if (_fontGenState.textCase === 'lower') text = text.toLowerCase();
+      if (_fontGenState.spaceChar !== ' ') {
+        text = text.replace(/ +/g, _fontGenState.spaceChar);
+      }
+      const styled = transformUnicodeFont(text, style);
+      const frame = FONT_GEN_FRAMES[_fontGenState.frameIdx] || FONT_GEN_FRAMES[0];
+      const emoji = String(document.getElementById('fontGenEmoji')?.value || '').trim();
+      const emojiPart = emoji ? `${emoji} ` : '';
+      return `${frame.prefix}${emojiPart}${styled}${frame.suffix}`;
+    }
+
+    function initFontGenerator() {
+      _fontGenState.initialized = true;
+      renderFontGenerator();
+    }
+
+    function setFontGenText(val) {
+      const el = document.getElementById('fontGenInput');
+      if (el) el.value = String(val || '');
+      renderFontGenerator();
+    }
+
+    function setFontGenCase(mode) {
+      _fontGenState.textCase = (mode === 'upper' || mode === 'lower') ? mode : 'orig';
+      document.querySelectorAll('.fg-seg-btn[data-fgcase]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-fgcase') === _fontGenState.textCase);
+      });
+      renderFontGenerator();
+    }
+
+    function setFontGenSpace(ch) {
+      _fontGenState.spaceChar = (typeof ch === 'string' && ch.length) ? ch : ' ';
+      document.querySelectorAll('.fg-seg-btn[data-fgspace]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-fgspace') === _fontGenState.spaceChar);
+      });
+      renderFontGenerator();
+    }
+
+    function setFontGenEmoji(emoji) {
+      const el = document.getElementById('fontGenEmoji');
+      if (el) el.value = String(emoji || '');
+      renderFontGenerator();
+    }
+
+    function setFontGenFrame(idx) {
+      const n = Number(idx);
+      _fontGenState.frameIdx = (n >= 0 && n < FONT_GEN_FRAMES.length) ? n : 0;
+      document.querySelectorAll('#fontGenFrameRow .fg-chip[data-fgframe]').forEach(btn => {
+        btn.classList.toggle('is-active', Number(btn.getAttribute('data-fgframe')) === _fontGenState.frameIdx);
+      });
+      renderFontGenerator();
+    }
+
+    function selectFontGenStyle(styleId) {
+      _fontGenState.styleId = String(styleId || 'bold_italic_serif');
+      renderFontGenerator();
+    }
+
+    function copyFontGenText(text) {
+      const val = String(text || '');
+      if (!val) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(
+          () => showStudioToast('Schriftart kopiert', 'ok'),
+          () => uiNotify('Kopieren fehlgeschlagen – bitte manuell markieren.', 'err')
+        );
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showStudioToast('Schriftart kopiert', 'ok');
+        } catch (_) {
+          uiNotify('Kopieren fehlgeschlagen.', 'err');
+        }
+        ta.remove();
+      }
+    }
+
+    function copySelectedFontOutput() {
+      const style = FONT_GEN_STYLES.find(s => s.id === _fontGenState.styleId) || FONT_GEN_STYLES[0];
+      copyFontGenText(_fgBuildOutputForStyle(style));
+    }
+
+    function renderFontGenerator() {
+      const selectedStyle = FONT_GEN_STYLES.find(s => s.id === _fontGenState.styleId) || FONT_GEN_STYLES[0];
+      const selectedOut = _fgBuildOutputForStyle(selectedStyle);
+      const prevTxt = document.getElementById('fontGenPreviewText');
+      const prevVoice = document.getElementById('fontGenPreviewVoice');
+      const selLbl = document.getElementById('fontGenSelectedLabel');
+      const charEl = document.getElementById('fontGenCharCount');
+      const len = Array.from(selectedOut).length;
+
+      if (prevTxt) prevTxt.textContent = selectedOut;
+      if (prevVoice) prevVoice.textContent = selectedOut;
+      if (selLbl) selLbl.textContent = selectedStyle.label;
+      if (charEl) {
+        charEl.textContent = `${len} / 100 Zeichen`;
+        charEl.style.color = len > 100 ? 'var(--danger)' : 'var(--text-muted)';
+      }
+
+      const grid = document.getElementById('fontGenGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      FONT_GEN_STYLES.forEach(style => {
+        const out = _fgBuildOutputForStyle(style);
+        const isSel = style.id === selectedStyle.id;
+        const card = document.createElement('div');
+        card.className = 'fg-card' + (isSel ? ' is-selected' : '');
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        card.onclick = () => selectFontGenStyle(style.id);
+        card.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectFontGenStyle(style.id);
+          }
+        };
+
+        const top = document.createElement('div');
+        top.className = 'fg-card-top';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = style.label;
+        const badgeSpan = document.createElement('span');
+        badgeSpan.textContent = isSel ? 'Ausgewählt' : `${Array.from(out).length} Z.`;
+        if (isSel) badgeSpan.style.color = 'var(--primary)';
+        top.append(nameSpan, badgeSpan);
+
+        const outputDiv = document.createElement('div');
+        outputDiv.className = 'fg-card-output';
+        outputDiv.textContent = out;
+
+        const actions = document.createElement('div');
+        actions.className = 'fg-card-actions';
+        const hint = document.createElement('span');
+        hint.style.cssText = 'font-size: 0.72rem; color: var(--text-muted);';
+        hint.textContent = isSel ? 'Aktiv in der Vorschau' : 'Klicken für Vorschau';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'fg-chip';
+        copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Kopieren';
+        copyBtn.onclick = (e) => {
+          e.stopPropagation();
+          selectFontGenStyle(style.id);
+          copyFontGenText(out);
+        };
+        actions.append(hint, copyBtn);
+
+        card.append(top, outputDiv, actions);
+        grid.appendChild(card);
+      });
+    }
+
+    async function applyFontToDiscordChannel() {
+      const guildId = document.getElementById('serverSelect')?.value;
+      const chId = document.getElementById('fontApplyChannelSelect')?.value;
+      const st = document.getElementById('fontApplyStatus');
+      if (!guildId) return uiNotify('Bitte wähle zuerst oben einen Server aus.', 'warn');
+      if (!chId) return uiNotify('Bitte wähle zuerst einen Kanal oder eine Kategorie aus.', 'warn');
+      const style = FONT_GEN_STYLES.find(s => s.id === _fontGenState.styleId) || FONT_GEN_STYLES[0];
+      const newName = _fgBuildOutputForStyle(style);
+      if (Array.from(newName).length > 100) {
+        return uiNotify('Der Name ist länger als 100 Zeichen (Discord-Limit).', 'warn');
+      }
+      if (st) { st.textContent = 'Benenne Kanal um...'; st.style.color = 'var(--text-muted)'; }
+      try {
+        const resp = await apiFetch('/api/channels/rename', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guild_id: guildId, channel_id: chId, name: newName })
+        });
+        if (!resp.ok) throw new Error(await extractApiError(resp, 'Umbenennen fehlgeschlagen'));
+        const data = await resp.json();
+        const msg = `Kanal umbenannt: ${data.old_name} → ${data.new_name}`;
+        if (st) { st.textContent = msg; st.style.color = 'var(--success)'; }
+        showStudioToast('Kanalname aktualisiert', 'ok');
+        await onServerChange();
+        setTimeout(() => { if (st && st.textContent === msg) st.textContent = ''; }, 6000);
+      } catch (e) {
+        if (st) { st.textContent = e.message; st.style.color = 'var(--danger)'; }
+        uiNotify(e.message, 'error');
+      }
+    }
 
     function setDashHubCategory(cat) {
       activeDashHubCategory = cat || 'all';
@@ -9888,106 +10910,658 @@
       }, 'tempVoiceSaveStatus', 'Temporäre Kanäle gespeichert!');
     }
 
+    const _analyticsState = {
+      days: 14,
+      data: null,
+      activeKpi: null,
+      selectedDayDate: null,
+      expandedChannelId: null
+    };
+
+    function _anFormatTrend(curr, prev, complete) {
+      if (!complete) return "Vergleich nur für 7 / 14 Tage";
+      const c = Number(curr) || 0;
+      const p = Number(prev) || 0;
+      if (p === 0 && c === 0) return "±0 vs. Vorzeitraum";
+      if (p === 0) return `+${c} (neu)`;
+      const diff = c - p;
+      const pct = Math.round((diff / p) * 100);
+      const sign = diff > 0 ? "+" : "";
+      return `${sign}${diff} (${sign}${pct} %) vs. Vorzeitraum`;
+    }
+
+    function _anCreateMiniStat(label, value, color = '') {
+      const box = document.createElement('div');
+      box.className = 'an-mini-stat';
+      const lbl = document.createElement('div');
+      lbl.className = 'an-mini-label';
+      lbl.textContent = label;
+      const val = document.createElement('div');
+      val.className = 'an-mini-val';
+      if (color) val.style.color = color;
+      val.textContent = value;
+      box.append(lbl, val);
+      return box;
+    }
+
+    function setAnalyticsRange(days) {
+      const allowed = [7, 14, 30];
+      const next = allowed.includes(Number(days)) ? Number(days) : 14;
+      _analyticsState.days = next;
+      _analyticsState.selectedDayDate = null;
+      document.querySelectorAll('.an-range-btn').forEach(btn => {
+        btn.classList.toggle('is-active', Number(btn.getAttribute('data-range')) === next);
+      });
+      loadGuildAnalytics(next);
+    }
+
     async function saveAnalyticsSettings() {
       const enabled = Boolean(document.getElementById('analyticsEnabled')?.checked);
-      await saveSimpleModule('/api/analytics/save', { enabled }, 'analyticsSaveStatus', enabled ? 'Server-Statistiken aktiviert!' : 'ℹ️ Server-Statistiken deaktiviert.');
+      await saveSimpleModule('/api/analytics/save', { enabled }, 'analyticsSaveStatus', enabled ? 'Server-Statistiken aktiviert!' : 'Server-Statistiken deaktiviert.');
       updateAllSidebarDots();
       if (enabled) loadGuildAnalytics();
     }
 
-    async function loadGuildAnalytics() {
+    function toggleAnalyticsKpi(kpiKey) {
+      if (!kpiKey) return;
+      _analyticsState.activeKpi = (_analyticsState.activeKpi === kpiKey) ? null : kpiKey;
+      document.querySelectorAll('.an-kpi-card').forEach(card => {
+        const isOn = card.getAttribute('data-kpi') === _analyticsState.activeKpi;
+        card.classList.toggle('is-active', isOn);
+        card.setAttribute('aria-expanded', isOn ? 'true' : 'false');
+      });
+      renderAnalyticsKpiDrawer();
+    }
+
+    function renderAnalyticsKpiDrawer() {
+      const drawer = document.getElementById('anKpiDetailDrawer');
+      if (!drawer) return;
+      const key = _analyticsState.activeKpi;
+      const data = _analyticsState.data;
+      if (!key || !data) {
+        drawer.style.display = 'none';
+        drawer.innerHTML = '';
+        return;
+      }
+
+      const tot = data.totals || {};
+      const prev = data.prev_period || {};
+      const days = Array.isArray(data.days) ? data.days : [];
+      const periodDays = Number(data.period_days || _analyticsState.days || 14);
+      const guildId = String(data.guild_id || document.getElementById('serverSelect')?.value || '');
+
+      drawer.innerHTML = '';
+      drawer.style.display = 'block';
+
+      const head = document.createElement('div');
+      head.className = 'an-drawer-head';
+      const title = document.createElement('div');
+      title.className = 'an-drawer-title';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'an-close-btn';
+      closeBtn.title = 'Schließen';
+      closeBtn.setAttribute('aria-label', 'Detailansicht schließen');
+      closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+      closeBtn.onclick = () => toggleAnalyticsKpi(key);
+      head.append(title, closeBtn);
+      drawer.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'an-mini-grid';
+
+      if (key === 'messages') {
+        title.innerHTML = '<i class="fa-solid fa-message" style="color: #60a5fa;"></i> ';
+        title.appendChild(document.createTextNode(`Nachrichten-Details (${periodDays} Tage)`));
+        const peakTxt = tot.peak_day ? `${tot.peak_day.weekday} ${tot.peak_day.label} (${tot.peak_day.messages})` : '–';
+        grid.append(
+          _anCreateMiniStat('Ø pro Tag', String(tot.avg_messages_per_day ?? 0), '#60a5fa'),
+          _anCreateMiniStat('Heute (UTC)', String(tot.today_messages ?? 0)),
+          _anCreateMiniStat('Spitzentag', peakTxt),
+          _anCreateMiniStat('Trend', _anFormatTrend(tot.messages, prev.messages, Boolean(prev.complete)))
+        );
+        drawer.appendChild(grid);
+
+        const hourly = Array.isArray(data.hourly) ? data.hourly : [];
+        const totalHourly = hourly.reduce((sum, h) => sum + (Number(h.count) || 0), 0);
+        const maxH = Math.max(1, ...hourly.map(h => Number(h.count) || 0));
+        const peakH = hourly.reduce((best, h) => ((Number(h.count) || 0) > (Number(best?.count) || 0) ? h : best), null);
+        const hHeader = document.createElement('div');
+        hHeader.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 6px;';
+        const hLeft = document.createElement('span');
+        hLeft.textContent = `Aktivste Uhrzeiten (Zeitzone: ${data.timezone || 'Europe/Berlin'})`;
+        const hRight = document.createElement('span');
+        hRight.textContent = (peakH && totalHourly > 0) ? `Spitzenstunde: ${peakH.label} (${peakH.count})` : 'Noch keine Stundendaten erfasst';
+        hHeader.append(hLeft, hRight);
+        drawer.appendChild(hHeader);
+
+        const hWrap = document.createElement('div');
+        hWrap.className = 'an-hourly-chart';
+        hourly.forEach(h => {
+          const cnt = Number(h.count) || 0;
+          const col = document.createElement('div');
+          col.className = 'an-hour-col';
+          col.title = `${h.label}: ${cnt} Nachrichten`;
+          const bar = document.createElement('div');
+          bar.className = 'an-hour-bar';
+          bar.style.height = cnt > 0 ? `${Math.max(10, Math.round((cnt / maxH) * 100))}%` : '2px';
+          bar.style.opacity = cnt > 0 ? '1' : '0.22';
+          col.appendChild(bar);
+          hWrap.appendChild(col);
+        });
+        drawer.appendChild(hWrap);
+
+        const hLabels = document.createElement('div');
+        hLabels.style.cssText = 'display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--text-muted); margin: 4px 2px 12px;';
+        ['00:00', '06:00', '12:00', '18:00', '23:00'].forEach(lbl => {
+          const sp = document.createElement('span');
+          sp.textContent = lbl;
+          hLabels.appendChild(sp);
+        });
+        drawer.appendChild(hLabels);
+
+        const tops3 = (Array.isArray(data.top_channels) ? data.top_channels : []).slice(0, 3);
+        if (tops3.length) {
+          const chStrip = document.createElement('div');
+          chStrip.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap; align-items: center;';
+          const lbl = document.createElement('span');
+          lbl.style.cssText = 'font-size: 0.76rem; color: var(--text-muted);';
+          lbl.textContent = 'Top-Kanäle:';
+          chStrip.appendChild(lbl);
+          tops3.forEach(ch => {
+            const chip = document.createElement('span');
+            chip.className = 'an-chip';
+            chip.textContent = `#${ch.name} (${ch.count})`;
+            chStrip.appendChild(chip);
+          });
+          drawer.appendChild(chStrip);
+        }
+      } else if (key === 'joins') {
+        title.innerHTML = '<i class="fa-solid fa-user-plus" style="color: #3ecf8e;"></i> ';
+        title.appendChild(document.createTextNode(`Beitritts-Details (${periodDays} Tage)`));
+        const net = Number(tot.net_growth ?? 0);
+        const netStr = `${net > 0 ? '+' : ''}${net}`;
+        const bestJoin = days.reduce((best, d) => ((Number(d.joins) || 0) > (Number(best?.joins) || 0) ? d : best), null);
+        const bestTxt = (bestJoin && bestJoin.joins > 0) ? `${bestJoin.weekday} ${bestJoin.label} (+${bestJoin.joins})` : '–';
+        grid.append(
+          _anCreateMiniStat('Beitritte', String(tot.joins ?? 0), '#3ecf8e'),
+          _anCreateMiniStat('Netto-Wachstum', netStr, net > 0 ? '#3ecf8e' : (net < 0 ? '#e55353' : '')),
+          _anCreateMiniStat('Bester Tag', bestTxt),
+          _anCreateMiniStat('Trend', _anFormatTrend(tot.joins, prev.joins, Boolean(prev.complete)))
+        );
+        drawer.appendChild(grid);
+
+        const recent = Array.isArray(data.recent_joins) ? data.recent_joins : [];
+        const rHead = document.createElement('div');
+        rHead.style.cssText = 'font-size: 0.78rem; color: var(--text-muted); margin-bottom: 6px;';
+        rHead.textContent = 'Zuletzt beigetretene Mitglieder';
+        drawer.appendChild(rHead);
+        if (!recent.length) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'font-size: 0.82rem; color: var(--text-muted);';
+          empty.textContent = 'Keine aktuellen Beitrittsdaten verfügbar.';
+          drawer.appendChild(empty);
+        } else {
+          const list = document.createElement('div');
+          list.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px;';
+          recent.forEach(m => {
+            const row = document.createElement('div');
+            row.className = 'an-list-row';
+            const left = document.createElement('div');
+            left.style.cssText = 'min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+            const strong = document.createElement('strong');
+            strong.textContent = String(m.name || m.username || 'Mitglied');
+            left.appendChild(strong);
+            if (m.username && m.username !== m.name) {
+              const handle = document.createElement('span');
+              handle.style.cssText = 'color: var(--text-muted); font-size: 0.76rem; margin-left: 6px;';
+              handle.textContent = `@${m.username}`;
+              left.appendChild(handle);
+            }
+            const right = document.createElement('span');
+            right.style.cssText = 'color: var(--text-muted); font-size: 0.74rem; white-space: nowrap; font-variant-numeric: tabular-nums;';
+            right.textContent = String(m.joined_at || '');
+            row.append(left, right);
+            list.appendChild(row);
+          });
+          drawer.appendChild(list);
+        }
+      } else if (key === 'leaves') {
+        title.innerHTML = '<i class="fa-solid fa-user-minus" style="color: #e55353;"></i> ';
+        title.appendChild(document.createTextNode(`Austritts-Details (${periodDays} Tage)`));
+        const leaves = Number(tot.leaves ?? 0);
+        const membersTotal = Number(tot.members ?? 0);
+        const churnPct = membersTotal > 0 ? `${((leaves / membersTotal) * 100).toFixed(1)} %` : '–';
+        const net = Number(tot.net_growth ?? 0);
+        const netStr = `${net > 0 ? '+' : ''}${net}`;
+        const peakLeave = days.reduce((best, d) => ((Number(d.leaves) || 0) > (Number(best?.leaves) || 0) ? d : best), null);
+        const peakLTxt = (peakLeave && peakLeave.leaves > 0) ? `${peakLeave.weekday} ${peakLeave.label} (-${peakLeave.leaves})` : '–';
+        grid.append(
+          _anCreateMiniStat('Austritte', String(leaves), '#e55353'),
+          _anCreateMiniStat('Netto-Bilanz', netStr, net >= 0 ? '#3ecf8e' : '#e55353'),
+          _anCreateMiniStat('Abgangsquote', churnPct),
+          _anCreateMiniStat('Höchster Tag', peakLTxt)
+        );
+        drawer.appendChild(grid);
+
+        const foot = document.createElement('div');
+        foot.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 0.81rem; color: var(--text-muted);';
+        const note = document.createElement('span');
+        note.textContent = 'Einzelne Austritte und Kicks kannst du im Server- & Join/Leave-Log nachverfolgen.';
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'an-btn-subtle';
+        jumpBtn.innerHTML = '<i class="fa-solid fa-arrow-right"></i> Server- &amp; Join/Leave-Log öffnen';
+        jumpBtn.onclick = () => switchTab('auditlog');
+        foot.append(note, jumpBtn);
+        drawer.appendChild(foot);
+      } else if (key === 'members') {
+        title.innerHTML = '<i class="fa-solid fa-users" style="color: #a78bfa;"></i> ';
+        title.appendChild(document.createTextNode('Live-Server-Struktur & Mitglieder'));
+        const humans = Number(tot.humans ?? 0);
+        const bots = Number(tot.bots ?? 0);
+        const sumHB = Math.max(1, humans + bots);
+        const humanPct = Math.round((humans / sumHB) * 100);
+        const botPct = 100 - humanPct;
+
+        grid.append(
+          _anCreateMiniStat('Menschen', String(humans), '#a78bfa'),
+          _anCreateMiniStat('Bots', String(bots)),
+          _anCreateMiniStat('Gerade online', String(tot.online ?? 0), '#3ecf8e'),
+          _anCreateMiniStat('Boosts', `${tot.boosts ?? 0} (Level ${tot.boost_tier ?? 0})`),
+          _anCreateMiniStat('Textkanäle', String(tot.text_channels ?? 0)),
+          _anCreateMiniStat('Sprachkanäle', String(tot.voice_channels ?? 0)),
+          _anCreateMiniStat('Kategorien', String(tot.categories ?? 0)),
+          _anCreateMiniStat('Rollen', String(tot.roles ?? 0))
+        );
+        drawer.appendChild(grid);
+
+        const ratioWrap = document.createElement('div');
+        ratioWrap.style.cssText = 'display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px;';
+        const rHead = document.createElement('div');
+        rHead.style.cssText = 'display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--text-muted); font-variant-numeric: tabular-nums;';
+        const rLeft = document.createElement('span');
+        rLeft.textContent = `Menschen ${humanPct} % (${humans})`;
+        const rRight = document.createElement('span');
+        rRight.textContent = `Bots ${botPct} % (${bots})`;
+        rHead.append(rLeft, rRight);
+        const rBar = document.createElement('div');
+        rBar.style.cssText = 'height: 8px; background: var(--bg-dark); border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; display: flex;';
+        const segH = document.createElement('div');
+        segH.style.cssText = `height: 100%; width: ${humanPct}%; background: #a78bfa;`;
+        const segB = document.createElement('div');
+        segB.style.cssText = `height: 100%; width: ${botPct}%; background: #52525b;`;
+        rBar.append(segH, segB);
+        ratioWrap.append(rHead, rBar);
+        drawer.appendChild(ratioWrap);
+
+        const metaRow = document.createElement('div');
+        metaRow.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted);';
+        const infoSpan = document.createElement('span');
+        infoSpan.textContent = `Server erstellt: ${tot.created_at || '–'} • ID: ${guildId || '–'}`;
+        metaRow.appendChild(infoSpan);
+        if (guildId) {
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'an-btn-subtle';
+          copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Server-ID kopieren';
+          copyBtn.onclick = () => {
+            navigator.clipboard?.writeText(guildId).then(
+              () => showStudioToast('Server-ID kopiert', 'ok'),
+              () => showStudioToast('Kopieren fehlgeschlagen', 'err')
+            );
+          };
+          metaRow.appendChild(copyBtn);
+        }
+        drawer.appendChild(metaRow);
+      }
+    }
+
+    function selectAnalyticsDay(dateStr) {
+      if (!dateStr) return;
+      _analyticsState.selectedDayDate = (_analyticsState.selectedDayDate === dateStr) ? null : dateStr;
+      document.querySelectorAll('.an-bar-col').forEach(col => {
+        const isSel = col.getAttribute('data-date') === _analyticsState.selectedDayDate;
+        col.classList.toggle('is-selected', isSel);
+        col.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      });
+      renderAnalyticsDayBanner();
+    }
+
+    function renderAnalyticsDayBanner() {
+      const banner = document.getElementById('anDayDetailBanner');
+      if (!banner) return;
+      const dateStr = _analyticsState.selectedDayDate;
+      const data = _analyticsState.data;
+      if (!dateStr || !data || !Array.isArray(data.days)) {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+        return;
+      }
+      const day = data.days.find(d => d.date === dateStr);
+      if (!day) {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+        return;
+      }
+
+      banner.innerHTML = '';
+      banner.style.display = 'block';
+
+      const head = document.createElement('div');
+      head.className = 'an-drawer-head';
+      head.style.marginBottom = '10px';
+      const title = document.createElement('div');
+      title.className = 'an-drawer-title';
+      title.innerHTML = '<i class="fa-regular fa-calendar" style="color: #60a5fa;"></i> ';
+      title.appendChild(document.createTextNode(`${day.weekday || ''}, ${day.label || day.date} (${day.date})`));
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'an-close-btn';
+      closeBtn.title = 'Tagesansicht schließen';
+      closeBtn.setAttribute('aria-label', 'Tagesansicht schließen');
+      closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+      closeBtn.onclick = () => selectAnalyticsDay(dateStr);
+      head.append(title, closeBtn);
+      banner.appendChild(head);
+
+      const net = Number(day.net ?? ((Number(day.joins) || 0) - (Number(day.leaves) || 0)));
+      const grid = document.createElement('div');
+      grid.className = 'an-mini-grid';
+      grid.style.marginBottom = (Array.isArray(day.top_channels) && day.top_channels.length) ? '10px' : '0';
+      grid.append(
+        _anCreateMiniStat('Nachrichten', String(day.messages ?? 0), '#60a5fa'),
+        _anCreateMiniStat('Beitritte', `+${day.joins ?? 0}`, '#3ecf8e'),
+        _anCreateMiniStat('Austritte', `-${day.leaves ?? 0}`, '#e55353'),
+        _anCreateMiniStat('Netto', `${net > 0 ? '+' : ''}${net}`, net > 0 ? '#3ecf8e' : (net < 0 ? '#e55353' : ''))
+      );
+      banner.appendChild(grid);
+
+      const dTops = Array.isArray(day.top_channels) ? day.top_channels : [];
+      if (dTops.length) {
+        const chWrap = document.createElement('div');
+        chWrap.style.cssText = 'display: flex; gap: 6px; flex-wrap: wrap; align-items: center;';
+        const lbl = document.createElement('span');
+        lbl.style.cssText = 'font-size: 0.76rem; color: var(--text-muted);';
+        lbl.textContent = 'Aktive Kanäle an diesem Tag:';
+        chWrap.appendChild(lbl);
+        dTops.forEach(ch => {
+          const chip = document.createElement('span');
+          chip.className = 'an-chip';
+          chip.textContent = `#${ch.name} (${ch.count})`;
+          chWrap.appendChild(chip);
+        });
+        banner.appendChild(chWrap);
+      } else if (Number(day.messages || 0) > 0) {
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size: 0.76rem; color: var(--text-muted);';
+        note.textContent = 'Für diesen älteren Tag wurden noch keine einzelnen Kanalwerte getrennt erfasst (ab v2.53.0 verfügbar).';
+        banner.appendChild(note);
+      }
+    }
+
+    function toggleAnalyticsChannel(chId) {
+      const idStr = String(chId || '');
+      _analyticsState.expandedChannelId = (_analyticsState.expandedChannelId === idStr) ? null : idStr;
+      renderAnalyticsTopChannels();
+    }
+
+    function renderAnalyticsTopChannels() {
+      const topBox = document.getElementById('anTopChannelsList');
+      if (!topBox) return;
+      const data = _analyticsState.data;
+      topBox.innerHTML = '';
+      if (!data) return;
+
+      const tops = Array.isArray(data.top_channels) ? data.top_channels : [];
+      if (!tops.length) {
+        const empty = document.createElement('span');
+        empty.style.cssText = 'color: var(--text-muted); font-size: 0.86rem;';
+        empty.textContent = data.enabled
+          ? 'Noch keine Kanal-Daten gesammelt – schreibe ein paar Nachrichten in Discord!'
+          : 'Server-Statistiken sind aktuell ausgeschaltet. Schalte sie oben ein, um Live-Charts zu sammeln.';
+        topBox.appendChild(empty);
+        return;
+      }
+
+      const maxC = Math.max(1, tops[0].count || 1);
+      const guildId = String(data.guild_id || document.getElementById('serverSelect')?.value || '');
+      tops.forEach((ch, idx) => {
+        const cid = String(ch.id || '');
+        const isOpen = Boolean(cid && _analyticsState.expandedChannelId === cid);
+        const item = document.createElement('div');
+        item.className = 'an-ch-item' + (isOpen ? ' is-open' : '');
+
+        const headBtn = document.createElement('button');
+        headBtn.type = 'button';
+        headBtn.className = 'an-ch-head';
+        headBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        headBtn.onclick = () => toggleAnalyticsChannel(cid);
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.86rem; width: 100%;';
+        const left = document.createElement('strong');
+        left.style.cssText = 'min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+        left.textContent = `#${idx + 1}  #${ch.name}`;
+        const right = document.createElement('span');
+        right.style.cssText = 'color: var(--text-muted); font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 8px;';
+        const shareTxt = (typeof ch.share_pct === 'number' && ch.share_pct > 0) ? ` · ${ch.share_pct} %` : '';
+        right.textContent = `${ch.count} Nachr.${shareTxt}`;
+        const chev = document.createElement('i');
+        chev.className = 'fa-solid fa-chevron-down';
+        chev.style.cssText = `font-size: 0.65rem; transition: transform 0.14s ease; transform: rotate(${isOpen ? 180 : 0}deg);`;
+        right.appendChild(chev);
+        row.append(left, right);
+
+        const barWrap = document.createElement('div');
+        barWrap.style.cssText = 'height: 6px; width: 100%; background: var(--bg-card); border-radius: 4px; overflow: hidden;';
+        const pct = Math.max(4, Math.round(((ch.count || 0) / maxC) * 100));
+        const bar = document.createElement('div');
+        bar.style.cssText = `height: 100%; width: ${pct}%; background: #60a5fa; border-radius: 4px;`;
+        barWrap.appendChild(bar);
+
+        headBtn.append(row, barWrap);
+        item.appendChild(headBtn);
+
+        if (isOpen) {
+          const detail = document.createElement('div');
+          detail.className = 'an-ch-detail';
+          const info = document.createElement('div');
+          info.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap; align-items: center;';
+          const catSpan = document.createElement('span');
+          catSpan.className = 'an-chip';
+          catSpan.textContent = ch.category ? `Kategorie: ${ch.category}` : 'Ohne Kategorie';
+          const idSpan = document.createElement('span');
+          idSpan.className = 'an-chip';
+          idSpan.textContent = `ID: ${cid}`;
+          info.append(catSpan, idSpan);
+
+          const actions = document.createElement('div');
+          actions.style.cssText = 'display: flex; gap: 6px; flex-wrap: wrap;';
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'an-btn-subtle';
+          copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> ID kopieren';
+          copyBtn.onclick = () => {
+            navigator.clipboard?.writeText(cid).then(
+              () => showStudioToast('Kanal-ID kopiert', 'ok'),
+              () => showStudioToast('Kopieren fehlgeschlagen', 'err')
+            );
+          };
+          actions.appendChild(copyBtn);
+          if (guildId && cid) {
+            const openLink = document.createElement('a');
+            openLink.className = 'an-btn-subtle';
+            openLink.href = `https://discord.com/channels/${encodeURIComponent(guildId)}/${encodeURIComponent(cid)}`;
+            openLink.target = '_blank';
+            openLink.rel = 'noopener noreferrer';
+            openLink.innerHTML = '<i class="fa-brands fa-discord"></i> In Discord öffnen';
+            actions.appendChild(openLink);
+          }
+          detail.append(info, actions);
+          item.appendChild(detail);
+        }
+
+        topBox.appendChild(item);
+      });
+    }
+
+    function exportAnalyticsCsv() {
+      const data = _analyticsState.data;
+      const days = Array.isArray(data?.days) ? data.days : [];
+      if (!days.length) return uiNotify('Bitte warte kurz, bis die Statistik-Daten geladen sind.', 'warn');
+      const lines = ['Datum;Wochentag;Nachrichten;Beitritte;Austritte;Netto'];
+      days.forEach(d => {
+        const net = Number(d.net ?? ((Number(d.joins) || 0) - (Number(d.leaves) || 0)));
+        lines.push(`${d.date};${d.weekday || ''};${Number(d.messages) || 0};${Number(d.joins) || 0};${Number(d.leaves) || 0};${net}`);
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `server-statistiken-${data.period_days || _analyticsState.days}t.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showStudioToast('CSV-Export gestartet', 'ok');
+    }
+
+    async function loadGuildAnalytics(daysOverride = null) {
       const guildId = document.getElementById('serverSelect')?.value;
       if (!guildId) return;
+      const reqDays = [7, 14, 30].includes(Number(daysOverride)) ? Number(daysOverride) : _analyticsState.days;
+      _analyticsState.days = reqDays;
+      document.querySelectorAll('.an-range-btn').forEach(btn => {
+        btn.classList.toggle('is-active', Number(btn.getAttribute('data-range')) === reqDays);
+      });
       try {
-        const resp = await apiFetch(`/api/guild/${guildId}/analytics`);
+        const resp = await apiFetch(`/api/guild/${guildId}/analytics?days=${reqDays}`);
         if (!resp.ok) return;
         const data = await resp.json();
         if (document.getElementById('serverSelect')?.value !== guildId) return;
+        _analyticsState.data = data;
         if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = Boolean(data.enabled);
         updateAllSidebarDots();
 
+        const pDays = Number(data.period_days || reqDays);
         const tot = data.totals || {};
         const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
-        setT('anKpiMsgs', tot.messages_14d ?? 0);
-        setT('anKpiJoins', tot.joins_14d ?? 0);
-        setT('anKpiLeaves', tot.leaves_14d ?? 0);
+        setT('anKpiMsgsLabel', `Nachrichten (${pDays} Tage)`);
+        setT('anKpiJoinsLabel', `Beitritte (${pDays} Tage)`);
+        setT('anKpiLeavesLabel', `Austritte (${pDays} Tage)`);
+        setT('anMsgsChartTitle', `Nachrichten pro Tag (${pDays} Tage)`);
+        setT('anMembersChartTitle', `Beitritte vs. Austritte (${pDays} Tage)`);
+
+        const periodMsgs = Number(tot.messages ?? tot.messages_14d ?? 0);
+        const periodJoins = Number(tot.joins ?? tot.joins_14d ?? 0);
+        const periodLeaves = Number(tot.leaves ?? tot.leaves_14d ?? 0);
+        const net = Number(tot.net_growth ?? (periodJoins - periodLeaves));
+        const netTxt = `${net > 0 ? '+' : ''}${net}`;
+        setT('anKpiMsgs', periodMsgs);
+        setT('anKpiJoins', periodJoins);
+        setT('anKpiLeaves', periodLeaves);
         setT('anKpiMembers', tot.members ?? '–');
 
+        const peakShort = tot.peak_day ? ` · Peak ${tot.peak_day.label}` : '';
+        setT('anKpiMsgsMeta', `Ø ${tot.avg_messages_per_day ?? (periodMsgs / pDays).toFixed(1)} / Tag${peakShort}`);
+        const recentJoinCnt = Array.isArray(data.recent_joins) ? data.recent_joins.length : 0;
+        setT('anKpiJoinsMeta', recentJoinCnt > 0 ? `Netto ${netTxt} · ${recentJoinCnt} aktuell` : `Netto ${netTxt}`);
+        const churnMeta = (Number(tot.members || 0) > 0) ? ` · ${((periodLeaves / tot.members) * 100).toFixed(1)} %` : '';
+        setT('anKpiLeavesMeta', `Bilanz ${netTxt}${churnMeta}`);
+        if (tot.humans !== undefined) {
+          setT('anKpiMembersMeta', `${tot.humans} Menschen · ${tot.bots ?? 0} Bots · ${tot.online ?? 0} online`);
+        } else {
+          setT('anKpiMembersMeta', 'Menschen & Bots');
+        }
+
         const days = Array.isArray(data.days) ? data.days : [];
+        const showEvery = pDays >= 30 ? 3 : (pDays >= 14 ? 2 : 1);
+
         const msgBox = document.getElementById('anMsgsChart');
         if (msgBox) {
-          msgBox.innerHTML = "";
+          msgBox.innerHTML = '';
           const maxM = Math.max(1, ...days.map(d => Number(d.messages) || 0));
-          days.forEach(d => {
-            const col = document.createElement('div');
-            col.style.cssText = 'flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; min-width: 0;';
+          days.forEach((d, idx) => {
             const msgCount = Number(d.messages) || 0;
-            const pct = Math.max(4, Math.round((msgCount / maxM) * 100));
-            const safeLabel = escapeHtml(String(d.label || ''));
-            col.title = `${String(d.label || '')}: ${msgCount} Nachrichten`;
-            col.innerHTML = `
-              <span style="font-size: 0.68rem; color: var(--text-muted);">${msgCount}</span>
-              <div style="width: 100%; max-width: 28px; height: ${pct}%; background: linear-gradient(180deg, #60a5fa, #5865F2); border-radius: 5px 5px 2px 2px;"></div>
-              <span style="font-size: 0.65rem; color: var(--text-muted); white-space: nowrap;">${safeLabel}</span>
-            `;
+            const dateStr = String(d.date || '');
+            const isSel = _analyticsState.selectedDayDate === dateStr;
+            const col = document.createElement('button');
+            col.type = 'button';
+            col.className = 'an-bar-col' + (isSel ? ' is-selected' : '') + (msgCount === 0 ? ' is-zero' : '');
+            col.setAttribute('data-date', dateStr);
+            col.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+            col.title = `${d.weekday ? d.weekday + ' ' : ''}${d.label || ''}: ${msgCount} Nachrichten – klicken für Details`;
+            col.onclick = () => selectAnalyticsDay(dateStr);
+
+            const valEl = document.createElement('span');
+            valEl.style.cssText = 'font-size: 0.66rem; color: var(--text-muted); line-height: 1;';
+            valEl.textContent = (pDays >= 30 && msgCount === 0) ? '' : String(msgCount);
+
+            const bar = document.createElement('div');
+            bar.className = 'an-bar-fill';
+            bar.style.height = msgCount > 0 ? `${Math.max(8, Math.round((msgCount / maxM) * 100))}%` : '2px';
+            bar.style.background = '#60a5fa';
+
+            const lblEl = document.createElement('span');
+            lblEl.style.cssText = 'font-size: 0.64rem; color: var(--text-muted); white-space: nowrap;';
+            const showLbl = (idx % showEvery === 0) || (idx === days.length - 1) || isSel;
+            lblEl.textContent = showLbl ? String(d.label || '') : '\u00a0';
+
+            col.append(valEl, bar, lblEl);
             msgBox.appendChild(col);
           });
         }
 
         const memBox = document.getElementById('anMembersChart');
         if (memBox) {
-          memBox.innerHTML = "";
+          memBox.innerHTML = '';
           const maxJ = Math.max(1, ...days.map(d => Math.max(Number(d.joins) || 0, Number(d.leaves) || 0)));
-          days.forEach(d => {
-            const col = document.createElement('div');
-            col.style.cssText = 'flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; min-width: 0;';
+          days.forEach((d, idx) => {
             const joinsCount = Number(d.joins) || 0;
             const leavesCount = Number(d.leaves) || 0;
-            const jPct = Math.max(4, Math.round((joinsCount / maxJ) * 100));
-            const lPct = Math.max(4, Math.round((leavesCount / maxJ) * 100));
-            const safeLabel = escapeHtml(String(d.label || ''));
-            col.title = `${String(d.label || '')}: +${joinsCount} Beitritte / -${leavesCount} Austritte`;
-            col.innerHTML = `
-              <div style="display: flex; align-items: flex-end; gap: 2px; height: 100%; width: 100%; justify-content: center;">
-                <div style="width: 42%; max-width: 12px; height: ${jPct}%; background: #4ade80; border-radius: 4px 4px 2px 2px;"></div>
-                <div style="width: 42%; max-width: 12px; height: ${lPct}%; background: #f87171; border-radius: 4px 4px 2px 2px;"></div>
-              </div>
-              <span style="font-size: 0.65rem; color: var(--text-muted); white-space: nowrap;">${safeLabel}</span>
-            `;
+            const dateStr = String(d.date || '');
+            const isSel = _analyticsState.selectedDayDate === dateStr;
+            const col = document.createElement('button');
+            col.type = 'button';
+            col.className = 'an-bar-col' + (isSel ? ' is-selected' : '');
+            col.setAttribute('data-date', dateStr);
+            col.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+            col.title = `${d.weekday ? d.weekday + ' ' : ''}${d.label || ''}: +${joinsCount} Beitritte / -${leavesCount} Austritte – klicken für Details`;
+            col.onclick = () => selectAnalyticsDay(dateStr);
+
+            const pair = document.createElement('div');
+            pair.style.cssText = 'display: flex; align-items: flex-end; gap: 2px; height: 100%; width: 100%; justify-content: center;';
+            const jBar = document.createElement('div');
+            jBar.className = 'an-bar-fill';
+            jBar.style.width = '42%';
+            jBar.style.maxWidth = '11px';
+            jBar.style.height = joinsCount > 0 ? `${Math.max(8, Math.round((joinsCount / maxJ) * 100))}%` : '2px';
+            jBar.style.background = '#3ecf8e';
+            jBar.style.opacity = joinsCount > 0 ? '1' : '0.28';
+
+            const lBar = document.createElement('div');
+            lBar.className = 'an-bar-fill';
+            lBar.style.width = '42%';
+            lBar.style.maxWidth = '11px';
+            lBar.style.height = leavesCount > 0 ? `${Math.max(8, Math.round((leavesCount / maxJ) * 100))}%` : '2px';
+            lBar.style.background = '#e55353';
+            lBar.style.opacity = leavesCount > 0 ? '1' : '0.28';
+            pair.append(jBar, lBar);
+
+            const lblEl = document.createElement('span');
+            lblEl.style.cssText = 'font-size: 0.64rem; color: var(--text-muted); white-space: nowrap;';
+            const showLbl = (idx % showEvery === 0) || (idx === days.length - 1) || isSel;
+            lblEl.textContent = showLbl ? String(d.label || '') : '\u00a0';
+
+            col.append(pair, lblEl);
             memBox.appendChild(col);
           });
         }
 
-        const topBox = document.getElementById('anTopChannelsList');
-        if (topBox) {
-          topBox.innerHTML = "";
-          const tops = Array.isArray(data.top_channels) ? data.top_channels : [];
-          if (!tops.length) {
-            topBox.innerHTML = `<span style="color: var(--text-muted); font-size: 0.86rem;">${data.enabled ? 'Noch keine Kanal-Daten gesammelt – schreibe ein paar Nachrichten in Discord!' : 'Server-Statistiken sind aktuell ausgeschaltet. Schalte sie oben ein, um Live-Charts zu sammeln.'}</span>`;
-          } else {
-            const maxC = Math.max(1, tops[0].count || 1);
-            tops.forEach((ch, idx) => {
-              const row = document.createElement('div');
-              row.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
-              const pct = Math.max(4, Math.round(((ch.count || 0) / maxC) * 100));
-              const head = document.createElement('div');
-              head.style.cssText = 'display: flex; justify-content: space-between; font-size: 0.86rem;';
-              const left = document.createElement('strong');
-              left.textContent = `#${idx + 1}  #${ch.name}`;
-              const right = document.createElement('span');
-              right.style.color = 'var(--text-muted)';
-              right.textContent = `${ch.count} Nachrichten`;
-              head.append(left, right);
-              const barWrap = document.createElement('div');
-              barWrap.style.cssText = 'height: 8px; background: var(--bg-dark); border-radius: 6px; overflow: hidden;';
-              const bar = document.createElement('div');
-              bar.style.cssText = `height: 100%; width: ${pct}%; background: linear-gradient(90deg, #5865F2, #9146FF); border-radius: 6px;`;
-              barWrap.appendChild(bar);
-              row.append(head, barWrap);
-              topBox.appendChild(row);
-            });
-          }
-        }
+        renderAnalyticsTopChannels();
+        renderAnalyticsKpiDrawer();
+        renderAnalyticsDayBanner();
       } catch (e) {
         console.warn("Konnte Analytics nicht laden:", e);
       }
@@ -13424,6 +14998,18 @@
       document.getElementById('tempVoiceUserLimit').value = 0;
       if (document.getElementById('tempVoiceControlPanel')) document.getElementById('tempVoiceControlPanel').checked = false;
       if (document.getElementById('analyticsEnabled')) document.getElementById('analyticsEnabled').checked = false;
+      _analyticsState.data = null;
+      _analyticsState.activeKpi = null;
+      _analyticsState.selectedDayDate = null;
+      _analyticsState.expandedChannelId = null;
+      document.querySelectorAll('.an-kpi-card').forEach(card => {
+        card.classList.remove('is-active');
+        card.setAttribute('aria-expanded', 'false');
+      });
+      const anDrawer = document.getElementById('anKpiDetailDrawer');
+      if (anDrawer) { anDrawer.style.display = 'none'; anDrawer.innerHTML = ''; }
+      const anDayBanner = document.getElementById('anDayDetailBanner');
+      if (anDayBanner) { anDayBanner.style.display = 'none'; anDayBanner.innerHTML = ''; }
       if (document.getElementById('appEnabled')) document.getElementById('appEnabled').checked = false;
       if (document.getElementById('appTitleInput')) document.getElementById('appTitleInput').value = "Team-Bewerbung";
       if (document.getElementById('appDescInput')) document.getElementById('appDescInput').value = "Du möchtest Teil unseres Teams werden? Klicke unten auf den Button und beantworte kurz unsere Fragen!";
@@ -15317,6 +16903,7 @@
       updateTicketPreview();
       updateMessagePreview();
       updatePollPreview();
+      initFontGenerator();
 
       const savedDiscordId = localStorage.getItem("discord_client_id");
       if (savedDiscordId) {
@@ -15740,6 +17327,7 @@
         document.getElementById('statsChannelsChannelSelect'),
         document.getElementById('statsBoostsChannelSelect')
       ];
+      const fontApplySelect = document.getElementById('fontApplyChannelSelect');
       const roleSelects = [
         document.getElementById('rrRoleSelect'),
         document.getElementById('welcomeRoleSelect'),
@@ -15759,6 +17347,7 @@
         allChannelSelects.forEach(sel => { if (sel) sel.innerHTML = '<option value="">-- Erst Server wählen --</option>'; });
         voiceChannelSelects.forEach(sel => { if (sel) sel.innerHTML = '<option value="">-- Erst Server wählen --</option>'; });
         statChannelSelects.forEach(sel => { if (sel) sel.innerHTML = '<option value="">-- Nicht genutzt --</option>'; });
+        if (fontApplySelect) fontApplySelect.innerHTML = '<option value="">-- Erst Server wählen --</option>';
         roleSelects.forEach(sel => { if (sel) sel.innerHTML = '<option value="">-- Erst Server wählen --</option>'; });
         return;
       }
@@ -15774,6 +17363,7 @@
       statChannelSelects.forEach(sel => {
         if (sel) sel.innerHTML = '<option value="">Kanäle werden geladen...</option>';
       });
+      if (fontApplySelect) fontApplySelect.innerHTML = '<option value="">Kanäle werden geladen...</option>';
       roleSelects.forEach(sel => {
         if (sel) sel.innerHTML = '<option value="">Rollen werden geladen...</option>';
       });
@@ -15802,6 +17392,7 @@
             statChannelSelects.forEach(sel => {
               if (sel) sel.innerHTML = '<option value="">Bot zuerst auf diesen Server einladen</option>';
             });
+            if (fontApplySelect) fontApplySelect.innerHTML = '<option value="">Bot zuerst auf diesen Server einladen</option>';
             roleSelects.forEach(sel => {
               if (sel) sel.innerHTML = '<option value="">Bot zuerst auf diesen Server einladen</option>';
             });
@@ -15850,6 +17441,27 @@
             sel.appendChild(opt);
           });
         });
+
+        if (fontApplySelect) {
+          const prevVal = fontApplySelect.value;
+          fontApplySelect.innerHTML = '<option value="">-- Kanal oder Kategorie wählen --</option>';
+          const addOptGroup = (label, list, prefix) => {
+            if (!Array.isArray(list) || !list.length) return;
+            const grp = document.createElement('optgroup');
+            grp.label = label;
+            list.forEach(item => {
+              const opt = document.createElement('option');
+              opt.value = String(item.id);
+              opt.textContent = `${prefix}${item.name}`;
+              grp.appendChild(opt);
+            });
+            fontApplySelect.appendChild(grp);
+          };
+          addOptGroup('Textkanäle', data.channels || [], '# ');
+          addOptGroup('Sprachkanäle', data.voice_channels || [], '🔊 ');
+          addOptGroup('Kategorien', data.categories || [], '📁 ');
+          if (prevVal) fontApplySelect.value = prevVal;
+        }
 
         currentGuildRolesMap = {};
         currentGuildRolesList = Array.isArray(data.roles) ? data.roles.slice() : [];
@@ -16223,7 +17835,7 @@
         if (seq !== _serverChangeSeq || document.getElementById('serverSelect')?.value !== guildId) return;
         console.warn("Konnte Daten nicht vom Bot abrufen:", e);
         const errLabel = e.message || "Bot offline / Port prüfen";
-        [allChannelSelects, voiceChannelSelects, statChannelSelects, roleSelects].forEach(group => {
+        [allChannelSelects, voiceChannelSelects, statChannelSelects, roleSelects, [fontApplySelect]].forEach(group => {
           group.forEach(sel => {
             if (sel) {
               sel.innerHTML = "";
