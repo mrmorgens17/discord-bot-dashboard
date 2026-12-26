@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.47.0">
+  <meta name="dashboard-version" content="2.49.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -33,8 +33,8 @@
       --bg-dark: #111113;
       --bg-card: #18181a;
       --bg-card-hover: #202024;
-      --border-color: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
+      --border-color: #26262a;
+      --border-strong: #35353c;
       --primary: #6e7bf2;
       --primary-hover: #5b69e4;
       --twitch: #8e5ef5;
@@ -50,7 +50,7 @@
       --sidebar-bg: #0c0c0e;
       --card-surface: #18181a;
       --active-surface: #232327;
-      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease: cubic-bezier(0.2, 0, 0, 1);
       --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
     }
@@ -172,7 +172,7 @@
     .overview-kpi-card {
       background: var(--card-surface);
       border: 1px solid var(--border-color);
-      border-radius: 12px;
+      border-radius: 8px;
       padding: 20px;
       display: flex;
       flex-direction: column;
@@ -457,7 +457,7 @@
     }
     .hub-cat-pill {
       padding: 6px 12px;
-      border-radius: 8px;
+      border-radius: 6px;
       border: 1px solid var(--border-color);
       background: transparent;
       color: var(--text-muted);
@@ -485,7 +485,7 @@
     .hub-card {
       background: var(--bg-dark);
       border: 1px solid var(--border-color);
-      border-radius: 10px;
+      border-radius: 6px;
       padding: 12px 14px;
       display: flex;
       flex-direction: row;
@@ -961,7 +961,7 @@
     .card {
       background: var(--card-surface);
       border: 1px solid var(--border-color);
-      border-radius: 12px;
+      border-radius: 8px;
       padding: 20px 24px;
     }
 
@@ -1009,7 +1009,7 @@
       border: 1px solid var(--border-color);
       color: var(--text-main);
       padding: 8px 12px;
-      border-radius: 8px;
+      border-radius: 6px;
       font-size: 14px;
       outline: none;
       transition: border-color 150ms var(--ease);
@@ -1022,7 +1022,7 @@
     .btn {
       height: 36px;
       padding: 0 16px;
-      border-radius: 8px;
+      border-radius: 6px;
       font-weight: 500;
       cursor: pointer;
       display: inline-flex;
@@ -1667,7 +1667,284 @@
       .overview-kpi-value { font-size: 1.25rem !important; }
       .status-box { flex-wrap: wrap; gap: 10px; }
       .topbar { padding: 10px 14px !important; gap: 8px !important; }
-      table:not(.tc-cmd-table) { display: block; overflow-x: auto; white-space: nowrap; }
+      table:not(.tc-cmd-table):not(.admin-table) { display: block; overflow-x: auto; white-space: nowrap; }
+    }
+
+    /* ADMIN-SICHT (NUR FÜR BOT-BETREIBER) */
+    .admin-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--bg-dark);
+    }
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .admin-table th {
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+    .admin-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-main);
+      vertical-align: middle;
+    }
+    .admin-table tr:last-child td { border-bottom: none; }
+    .admin-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    .admin-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+    .admin-chip.ok { color: var(--success); border-color: rgba(76, 195, 138, 0.25); }
+    .admin-chip.warn { color: var(--warning); border-color: rgba(229, 169, 60, 0.25); }
+    .admin-chip.bad { color: var(--danger); border-color: rgba(229, 72, 77, 0.25); }
+    .admin-event-row {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 13px;
+    }
+    .admin-event-row:last-child { border-bottom: none; }
+    .admin-kv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 13px;
+    }
+    .admin-kv-row:last-child { border-bottom: none; }
+    .admin-table tbody tr.is-clickable { cursor: pointer; }
+    .admin-table-wrap { border-radius: 8px; }
+    .copyable-code {
+      cursor: pointer;
+      border-radius: 4px;
+      padding: 1px 5px;
+      transition: background-color 120ms var(--ease), color 120ms var(--ease);
+    }
+    .copyable-code:hover { background: var(--bg-card-hover); color: var(--text-main); }
+    .live-dot-pulse {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      margin-right: 6px;
+      vertical-align: middle;
+      animation: studioLivePulse 2.2s ease-in-out infinite;
+    }
+    @keyframes studioLivePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* ZULETZT BESUCHT (DASHBOARD HUB) */
+    .dash-recent-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .dash-recent-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .dash-recent-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 120ms var(--ease), color 120ms var(--ease), background-color 120ms var(--ease);
+    }
+    .dash-recent-chip:hover {
+      border-color: var(--border-strong);
+      color: var(--text-main);
+      background: var(--bg-card-hover);
+    }
+
+    /* BEFEHLSPALETTE (STRG+K) */
+    .cmdk-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 12000;
+      background: rgba(8, 8, 10, 0.72);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 12vh 16px 24px;
+    }
+    .cmdk-backdrop.open { display: flex; }
+    .cmdk-modal {
+      width: 100%;
+      max-width: 580px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+    .cmdk-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .cmdk-input-row i { color: var(--text-muted); font-size: 14px; }
+    .cmdk-input-row input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 0;
+      font-size: 15px;
+      color: var(--text-main);
+    }
+    .cmdk-input-row input:focus { outline: none; }
+    .cmdk-list {
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .cmdk-group-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 8px 10px 4px;
+    }
+    .cmdk-item {
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .cmdk-item-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .cmdk-item-left i { width: 16px; text-align: center; color: var(--text-muted); font-size: 13px; flex-shrink: 0; }
+    .cmdk-item-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cmdk-hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cmdk-item.is-selected, .cmdk-item:hover { background: var(--bg-card-hover); }
+    .cmdk-item.is-selected .cmdk-item-left i { color: var(--text-main); }
+    .cmdk-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-dark);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ADMIN SERVER-DETAIL MODAL */
+    .admin-modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 11500;
+      background: rgba(8, 8, 10, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .admin-modal-bg.open { display: flex; }
+    .admin-modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 20px 24px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    /* COPY / STATUS TOAST */
+    .studio-toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 13000;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      font-size: 13px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+    }
+    .studio-toast.visible { opacity: 1; transform: translateY(0); }
+
+    /* BARRIEREFREIHEIT: FOCUS-VISIBLE & REDUCED MOTION */
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
 
     /* OBS Alert Box (Warnfeld) Editor & Live-Vorschau */
@@ -2281,6 +2558,9 @@
  <li class="nav-item" id="btn-tab-overview" onclick="switchTab('overview'); refreshOverviewDashboard();">
  <i class="fa-solid fa-gauge-high"></i><span>Server-Übersicht</span>
  </li>
+ <li class="nav-item" id="btn-tab-admin" data-owner-only="1" style="display: none;" onclick="switchTab('admin'); loadAdminOverview();">
+ <i class="fa-solid fa-terminal"></i><span>Admin-Sicht</span>
+ </li>
  <li class="nav-item" id="btn-tab-leaderboard" onclick="switchTab('leaderboard'); loadLeaderboard();">
  <i class="fa-solid fa-trophy"></i><span data-i18n="nav_leaderboard">Bestenliste</span>
  </li>
@@ -2607,6 +2887,9 @@
  </div>
 
  <div style="display: flex; gap: 8px; align-items: center;">
+ <button type="button" class="btn btn-subtle" style="height: 34px; padding: 0 10px; font-size: 12px; color: var(--text-secondary);" onclick="openCommandPalette()" title="Befehlspalette öffnen (Strg+K)">
+ <i class="fa-solid fa-magnifying-glass"></i><span>Suche</span><kbd>Strg</kbd><kbd>K</kbd>
+ </button>
  <details class="topbar-menu" id="topbarToolsMenu">
  <summary class="btn btn-subtle" style="height: 34px; padding: 0 12px; font-size: 13px;">
  <i class="fa-solid fa-sliders"></i><span>Aktionen</span>
@@ -2725,9 +3008,12 @@
        <input type="text" id="dashHubSearchInput" placeholder="Bereich filtern..." oninput="renderDashHubCards()" style="padding: 7px 12px; font-size: 13px; min-width: 220px;">
      </div>
 
+     <div id="dashRecentTabsBar" class="dash-recent-strip" style="display: none;"></div>
+
      <div class="hub-toolbar">
        <div class="hub-cat-pills" id="dashHubCatPills">
          <button type="button" class="hub-cat-pill active" data-hubcat="all" onclick="setDashHubCategory('all')">Alle Bereiche</button>
+         <button type="button" class="hub-cat-pill" data-hubcat="active" onclick="setDashHubCategory('active')">Nur aktive</button>
          <button type="button" class="hub-cat-pill" data-hubcat="community" onclick="setDashHubCategory('community')">Community &amp; Rollen</button>
          <button type="button" class="hub-cat-pill" data-hubcat="admin" onclick="setDashHubCategory('admin')">Verwaltung &amp; Support</button>
          <button type="button" class="hub-cat-pill" data-hubcat="security" onclick="setDashHubCategory('security')">Sicherheit &amp; Log</button>
@@ -2786,7 +3072,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.47.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.49.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -4785,9 +5071,14 @@
  <div class="card" id="ownerDiagnosticsCard" style="display: none;">
  <div class="card-title">
  <span><i class="fa-solid fa-microchip" style="color: var(--text-muted);"></i> System-Diagnose (Bot-Betreiber)</span>
- <button type="button" class="btn btn-subtle" style="padding: 5px 11px; font-size: 0.8rem;" onclick="loadBotDiagnostics()">
+ <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+ <button type="button" class="btn btn-subtle" style="height: 32px; padding: 0 12px; font-size: 13px;" onclick="switchTab('admin'); loadAdminOverview();">
+ <i class="fa-solid fa-terminal"></i> Admin-Sicht öffnen
+ </button>
+ <button type="button" class="btn btn-subtle" style="height: 32px; padding: 0 12px; font-size: 13px;" onclick="loadBotDiagnostics()">
  <i class="fa-solid fa-rotate"></i> Neu laden
  </button>
+ </div>
  </div>
  <div class="overview-kpi-grid" style="margin-bottom: 0;">
  <div class="overview-kpi-card">
@@ -4815,6 +5106,111 @@
  <div class="overview-kpi-value" id="diagSockets" style="font-size: 1.15rem; margin-top: 4px; color: #c4b5fd;">—</div>
  <small style="color: var(--text-muted);">Twitch IRC &amp; OBS Overlays</small>
  </div>
+ </div>
+ </div>
+ </div>
+
+ <!-- ADMIN-SICHT TAB (NUR FÜR BOT-BETREIBER) -->
+ <div id="tab-admin" class="tab-pane" style="display: none;">
+ <div class="card" style="padding: 18px 24px;">
+ <div style="display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+ <div>
+ <div style="font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--text-main);">Admin-Sicht</div>
+ <div style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-top: 2px;" id="adminLastUpdated">Noch nicht geladen</div>
+ </div>
+ <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+ <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-secondary); cursor: pointer; margin: 0;">
+ <input type="checkbox" id="adminAutoRefreshToggle" onchange="toggleAdminAutoRefresh(this.checked)" style="width: 15px; height: 15px; accent-color: var(--primary);">
+ <span>Auto (15s)</span>
+ </label>
+ <button type="button" class="btn btn-subtle" style="height: 34px; padding: 0 12px; font-size: 13px;" onclick="loadAdminOverview()">
+ <i class="fa-solid fa-rotate" id="adminRefreshIcon"></i> Aktualisieren
+ </button>
+ <button type="button" class="btn btn-primary" style="height: 34px; padding: 0 14px; font-size: 13px;" onclick="manualCheckForUpdates()">
+ <i class="fa-solid fa-cloud-arrow-down"></i> Nach Update suchen
+ </button>
+ </div>
+ </div>
+ </div>
+
+ <div class="overview-kpi-grid" style="margin-bottom: 0;">
+ <div class="overview-kpi-card">
+ <div class="overview-kpi-label">Bot-Status &amp; Ping</div>
+ <div class="overview-kpi-value" id="adminKpiPing">—</div>
+ <div class="kpi-meta-mono" id="adminKpiVersions">—</div>
+ </div>
+ <div class="overview-kpi-card">
+ <div class="overview-kpi-label">Laufzeit &amp; Speicher</div>
+ <div class="overview-kpi-value" id="adminKpiUptime">—</div>
+ <div class="kpi-meta-mono" id="adminKpiMemory">—</div>
+ </div>
+ <div class="overview-kpi-card">
+ <div class="overview-kpi-label">Server &amp; Mitglieder</div>
+ <div class="overview-kpi-value" id="adminKpiGuilds">—</div>
+ <div class="kpi-meta-mono" id="adminKpiReach">—</div>
+ </div>
+ <div class="overview-kpi-card">
+ <div class="overview-kpi-label">Aktive Live-Dienste</div>
+ <div class="overview-kpi-value" id="adminKpiLiveServices">—</div>
+ <div class="kpi-meta-mono" id="adminKpiAutomation">—</div>
+ </div>
+ </div>
+
+ <div class="card">
+ <div class="card-title">
+ <span>Alle Server <span class="admin-chip" id="adminGuildsCountMeta" style="margin-left: 6px;">0</span></span>
+ <input type="text" id="adminGuildSearchInput" placeholder="Servername oder ID filtern..." oninput="renderAdminGuildsTable()" style="padding: 6px 12px; font-size: 13px; min-width: 240px;">
+ </div>
+ <div class="admin-table-wrap">
+ <table class="admin-table">
+ <thead>
+ <tr>
+ <th>Server</th>
+ <th>Mitglieder</th>
+ <th>Aktive Module</th>
+ <th>Live-Status</th>
+ <th style="text-align: right;">Aktion</th>
+ </tr>
+ </thead>
+ <tbody id="adminGuildsTableBody">
+ <tr><td colspan="5" style="color: var(--text-muted); padding: 18px 14px;">Lade Server-Übersicht...</td></tr>
+ </tbody>
+ </table>
+ </div>
+ </div>
+
+ <div class="dashboard-grid" style="grid-template-columns: 1fr 1fr;">
+ <div class="card">
+ <div class="card-title">
+ <span>Live-Dienste &amp; Integrationen</span>
+ </div>
+ <div id="adminLiveServicesList" style="margin-bottom: 16px;">
+ <div style="color: var(--text-muted); font-size: 13px;">Lade Live-Dienste...</div>
+ </div>
+ <div style="height: 1px; background: var(--border-color); margin: 14px 0;"></div>
+ <div style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">System-Integrationen</div>
+ <div id="adminIntegrationsList"></div>
+ </div>
+
+ <div class="card">
+ <div class="card-title">
+ <span>Sicherheit &amp; Fail2Ban</span>
+ <button type="button" class="btn btn-subtle" id="adminUnbanAllBtn" style="display: none; height: 30px; padding: 0 10px; font-size: 12px;" onclick="unbanFail2banIp('*')">Alle entsperren</button>
+ </div>
+ <div style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-bottom: 12px;" id="adminFail2banSummary">—</div>
+ <div id="adminFail2banList" style="border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-dark); overflow: hidden;">
+ <div style="color: var(--text-muted); font-size: 13px; padding: 14px;">Keine aktiven IP-Sperren.</div>
+ </div>
+ </div>
+ </div>
+
+ <div class="card">
+ <div class="card-title">
+ <span>System- &amp; Admin-Ereignisse</span>
+ <span class="admin-chip" id="adminEventsCount">0</span>
+ </div>
+ <div id="adminEventsList" style="border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-dark); max-height: 360px; overflow-y: auto;">
+ <div style="color: var(--text-muted); font-size: 13px; padding: 14px;">Noch keine Ereignisse erfasst.</div>
  </div>
  </div>
  </div>
@@ -7312,6 +7708,43 @@
  </div>
  </div>
 
+ <!-- BEFEHLSPALETTE (STRG+K) -->
+ <div id="cmdPaletteBackdrop" class="cmdk-backdrop" role="dialog" aria-modal="true" aria-label="Befehlspalette" onclick="if(event.target===this) closeCommandPalette();">
+ <div class="cmdk-modal">
+ <div class="cmdk-input-row">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <input type="text" id="cmdPaletteInput" placeholder="Bereich, Server oder Aktion suchen..." oninput="renderCommandPalette()" onkeydown="handleCommandPaletteKey(event)" autocomplete="off">
+ <kbd>Esc</kbd>
+ </div>
+ <div id="cmdPaletteList" class="cmdk-list"></div>
+ <div class="cmdk-footer">
+ <span>↑↓ navigieren · Enter öffnen</span>
+ <span>Morgens Bot Studio</span>
+ </div>
+ </div>
+ </div>
+
+ <!-- ADMIN SERVER-DETAIL MODAL -->
+ <div id="adminGuildModalBg" class="admin-modal-bg" role="dialog" aria-modal="true" aria-labelledby="adminGuildModalTitle" onclick="if(event.target===this) closeAdminGuildDetail();">
+ <div class="admin-modal">
+ <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;">
+ <div style="min-width:0;">
+ <h2 id="adminGuildModalTitle" style="font-size:18px;font-weight:500;color:var(--text-main);margin-bottom:4px;">Server-Details</h2>
+ <div id="adminGuildModalSub" style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);"></div>
+ </div>
+ <button type="button" class="btn btn-subtle" style="height:30px;padding:0 10px;" onclick="closeAdminGuildDetail()" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
+ </div>
+ <div id="adminGuildModalBody"></div>
+ <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border-color);flex-wrap:wrap;">
+ <button type="button" class="btn btn-subtle" id="adminGuildCopyIdBtn" style="height:32px;padding:0 12px;font-size:13px;"><i class="fa-regular fa-copy"></i> ID kopieren</button>
+ <button type="button" class="btn btn-primary" id="adminGuildOpenBtn" style="height:32px;padding:0 14px;font-size:13px;">Im Dashboard öffnen</button>
+ </div>
+ </div>
+ </div>
+
+ <!-- STUDIO COPY / STATUS TOAST -->
+ <div id="studioCopyToast" class="studio-toast" role="status" aria-live="polite"></div>
+
  <script>
     let currentConfig = {
       bot_token: "DEIN_BOT_TOKEN",
@@ -7626,6 +8059,15 @@
     };
 
     function switchTab(tabId) {
+      if (tabId === 'admin' && !isCurrentUserBotOwner()) {
+        tabId = 'discord';
+      }
+      if (tabId !== 'admin' && typeof _adminAutoRefreshTimer !== 'undefined' && _adminAutoRefreshTimer) {
+        clearInterval(_adminAutoRefreshTimer);
+        _adminAutoRefreshTimer = null;
+        const autoChk = document.getElementById('adminAutoRefreshToggle');
+        if (autoChk) autoChk.checked = false;
+      }
       if (SEC_ACCORDION_TAB_MAP[tabId]) {
         openSecurityAccordionSection(SEC_ACCORDION_TAB_MAP[tabId], tabId === 'warnings' ? 'warnings' : null);
         return;
@@ -7641,6 +8083,7 @@
 
       if (targetPane) targetPane.style.display = 'block';
       if (targetBtn) targetBtn.classList.add('active');
+      if (typeof recordRecentTab === 'function') recordRecentTab(tabId);
       if (tabId === 'security' && typeof activeSecAuditId === 'string' && activeSecAuditId && typeof toggleSecAuditAccordion === 'function') {
         const existingItem = document.querySelector(`#secAuditChecksList .sec-acc-item[data-sec-check="${activeSecAuditId}"]`);
         if (existingItem && !existingItem.classList.contains('is-open')) {
@@ -8096,6 +8539,7 @@
 
     async function apiFetch(path, options = {}) {
       const headers = Object.assign({}, options.headers || {});
+      headers["X-Requested-With"] = "Dashboard";
       const discordToken = sessionStorage.getItem("discord_token");
       if (discordToken) {
         headers["Authorization"] = `Bearer ${discordToken}`;
@@ -8163,6 +8607,14 @@
       if (cbGoogleBox) cbGoogleBox.style.display = isOwner ? 'block' : 'none';
       const diagCard = document.getElementById('ownerDiagnosticsCard');
       if (diagCard) diagCard.style.display = isOwner ? 'block' : 'none';
+      const adminBtn = document.getElementById('btn-tab-admin');
+      if (adminBtn) adminBtn.style.display = isOwner ? '' : 'none';
+      if (!isOwner) {
+        const adminPane = document.getElementById('tab-admin');
+        if (adminPane && adminPane.style.display !== 'none') {
+          switchTab('discord');
+        }
+      }
 
       ['botPresenceMode', 'botPresenceStatus', 'botActivityType', 'botStatusText'].forEach(id => {
         const el = document.getElementById(id);
@@ -8967,7 +9419,11 @@
       const q = (document.getElementById('dashHubSearchInput')?.value || '').trim().toLowerCase();
       grid.innerHTML = '';
       const filtered = DASH_HUB_ITEMS.filter(item => {
-        if (activeDashHubCategory !== 'all' && item.cat !== activeDashHubCategory) return false;
+        if (activeDashHubCategory === 'active') {
+          if (!item.dot || !document.getElementById(item.dot)?.classList.contains('active')) return false;
+        } else if (activeDashHubCategory !== 'all' && item.cat !== activeDashHubCategory) {
+          return false;
+        }
         if (!q) return true;
         return item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q);
       });
@@ -9039,6 +9495,7 @@
       const aEl = document.getElementById('hubKpiActiveMods');
       if (aEl) aEl.textContent = `${activeDots} / ${totalDots}`;
       renderDashHubCards();
+      if (typeof renderDashRecentTabs === 'function') renderDashRecentTabs();
     }
 
     let currentLevelRewards = [];
@@ -10877,7 +11334,9 @@
       const topItems = document.querySelectorAll('.sidebar .nav-tabs > .nav-item');
 
       if (!q) {
-        topItems.forEach(el => { el.style.display = ''; });
+        topItems.forEach(el => {
+          el.style.display = (el.dataset.ownerOnly === '1' && !isCurrentUserBotOwner()) ? 'none' : '';
+        });
         groups.forEach(grp => {
           grp.style.display = '';
           grp.querySelectorAll('.social-nav-item, .twitch-tree-item').forEach(item => { item.style.display = ''; });
@@ -10897,6 +11356,10 @@
       }
 
       topItems.forEach(el => {
+        if (el.dataset.ownerOnly === '1' && !isCurrentUserBotOwner()) {
+          el.style.display = 'none';
+          return;
+        }
         const txt = (el.textContent || "").toLowerCase();
         el.style.display = txt.includes(q) ? '' : 'none';
       });
@@ -10925,14 +11388,221 @@
 
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === 'k') {
-        const inp = document.getElementById('sidebarSearchInput');
-        if (inp) {
-          e.preventDefault();
-          inp.focus();
-          inp.select();
+        if (document.body.classList.contains('logged-out')) return;
+        e.preventDefault();
+        const bg = document.getElementById('cmdPaletteBackdrop');
+        if (bg && bg.classList.contains('open')) {
+          closeCommandPalette();
+        } else {
+          openCommandPalette();
         }
       }
     });
+
+    let _studioToastTimer = null;
+    function showStudioToast(msg) {
+      const el = document.getElementById('studioCopyToast');
+      if (!el) return;
+      el.textContent = String(msg || '');
+      el.classList.add('visible');
+      if (_studioToastTimer) clearTimeout(_studioToastTimer);
+      _studioToastTimer = setTimeout(() => { el.classList.remove('visible'); }, 2200);
+    }
+
+    async function copyWithToast(text, label = 'Wert') {
+      try {
+        await navigator.clipboard.writeText(String(text || ''));
+        showStudioToast(`${label} kopiert`);
+      } catch (_) {
+        showStudioToast(`Kopieren fehlgeschlagen`);
+      }
+    }
+
+    const RECENT_TABS_KEY = 'morgens_recent_tabs';
+    function recordRecentTab(tabId) {
+      if (!tabId || tabId === 'discord' || tabId === 'social') return;
+      if (tabId === 'admin' && !isCurrentUserBotOwner()) return;
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_TABS_KEY) || '[]');
+        const list = Array.isArray(raw) ? raw.filter(x => x !== tabId) : [];
+        list.unshift(tabId);
+        localStorage.setItem(RECENT_TABS_KEY, JSON.stringify(list.slice(0, 4)));
+      } catch (_) {}
+      renderDashRecentTabs();
+    }
+
+    function renderDashRecentTabs() {
+      const bar = document.getElementById('dashRecentTabsBar');
+      if (!bar) return;
+      let list = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_TABS_KEY) || '[]');
+        if (Array.isArray(raw)) list = raw;
+      } catch (_) {}
+      const valid = list
+        .filter(id => id !== 'admin' || isCurrentUserBotOwner())
+        .map(id => {
+          if (id === 'admin') return { id: 'admin', title: 'Admin-Sicht', icon: 'fa-terminal', action: () => { switchTab('admin'); loadAdminOverview(); } };
+          return DASH_HUB_ITEMS.find(x => x.id === id) || null;
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+      if (!valid.length) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+      }
+      bar.style.display = 'flex';
+      bar.innerHTML = '';
+      const lbl = document.createElement('span');
+      lbl.className = 'dash-recent-label';
+      lbl.textContent = 'Zuletzt:';
+      bar.appendChild(lbl);
+      valid.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dash-recent-chip';
+        const ico = document.createElement('i');
+        ico.className = item.icon.includes('fa-brands') ? item.icon : `fa-solid ${item.icon}`;
+        ico.style.fontSize = '11px';
+        const txt = document.createElement('span');
+        txt.textContent = item.title;
+        btn.append(ico, txt);
+        btn.onclick = () => item.action();
+        bar.appendChild(btn);
+      });
+    }
+
+    let _cmdkItems = [];
+    let _cmdkIndex = 0;
+
+    function _buildCommandPaletteItems() {
+      const items = [];
+      items.push({ group: 'Bereiche', title: 'Dashboard', hint: 'Start', icon: 'fa-table-cells-large', run: () => switchTab('discord') });
+      if (isCurrentUserBotOwner()) {
+        items.push({ group: 'Bereiche', title: 'Admin-Sicht', hint: 'Owner', icon: 'fa-terminal', run: () => { switchTab('admin'); loadAdminOverview(); } });
+      }
+      DASH_HUB_ITEMS.forEach(h => {
+        items.push({ group: 'Bereiche', title: h.title, hint: h.desc, icon: h.icon, run: () => h.action() });
+      });
+      const sel = document.getElementById('serverSelect');
+      if (sel) {
+        Array.from(sel.options).forEach(o => {
+          if (!o.value) return;
+          items.push({
+            group: 'Server wechseln',
+            title: o.textContent || o.value,
+            hint: o.value,
+            icon: 'fa-brands fa-discord',
+            run: () => { sel.value = o.value; onServerChange(); }
+          });
+        });
+      }
+      [
+        ['Midnight', 'midnight'],
+        ['Twitch Purple', 'twitch'],
+        ['AMOLED', 'amoled'],
+        ['Ocean Blue', 'ocean']
+      ].forEach(([label, val]) => {
+        items.push({ group: 'Aktionen', title: `Farbschema: ${label}`, hint: 'Theme', icon: 'fa-palette', run: () => applyDashboardTheme(val) });
+      });
+      items.push({ group: 'Aktionen', title: 'Nach Update suchen', hint: 'GitHub', icon: 'fa-arrows-rotate', run: () => manualCheckForUpdates() });
+      items.push({ group: 'Aktionen', title: 'Server-Backup exportieren', hint: 'JSON', icon: 'fa-download', run: () => exportConfig() });
+      items.push({ group: 'Aktionen', title: 'App installieren', hint: 'PWA', icon: 'fa-mobile-screen-button', run: () => openInstallAppModal() });
+      if (sessionStorage.getItem('discord_token')) {
+        items.push({ group: 'Aktionen', title: 'Abmelden', hint: 'Logout', icon: 'fa-right-from-bracket', run: () => logoutDiscord() });
+      }
+      return items;
+    }
+
+    function openCommandPalette() {
+      const bg = document.getElementById('cmdPaletteBackdrop');
+      const inp = document.getElementById('cmdPaletteInput');
+      if (!bg || !inp) return;
+      bg.classList.add('open');
+      inp.value = '';
+      _cmdkIndex = 0;
+      renderCommandPalette();
+      setTimeout(() => inp.focus(), 10);
+    }
+
+    function closeCommandPalette() {
+      const bg = document.getElementById('cmdPaletteBackdrop');
+      if (bg) bg.classList.remove('open');
+    }
+
+    function renderCommandPalette() {
+      const listEl = document.getElementById('cmdPaletteList');
+      if (!listEl) return;
+      const q = (document.getElementById('cmdPaletteInput')?.value || '').trim().toLowerCase();
+      const all = _buildCommandPaletteItems();
+      _cmdkItems = all.filter(it => !q || it.title.toLowerCase().includes(q) || String(it.hint || '').toLowerCase().includes(q) || it.group.toLowerCase().includes(q));
+      if (_cmdkIndex >= _cmdkItems.length) _cmdkIndex = 0;
+      listEl.innerHTML = '';
+      if (!_cmdkItems.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:18px;color:var(--text-muted);font-size:13px;text-align:center;';
+        empty.textContent = 'Kein Treffer gefunden.';
+        listEl.appendChild(empty);
+        return;
+      }
+      let lastGroup = '';
+      _cmdkItems.forEach((it, idx) => {
+        if (it.group !== lastGroup) {
+          lastGroup = it.group;
+          const gl = document.createElement('div');
+          gl.className = 'cmdk-group-label';
+          gl.textContent = it.group;
+          listEl.appendChild(gl);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cmdk-item' + (idx === _cmdkIndex ? ' is-selected' : '');
+        btn.dataset.cmdkIdx = String(idx);
+        const left = document.createElement('span');
+        left.className = 'cmdk-item-left';
+        const ico = document.createElement('i');
+        ico.className = it.icon.includes('fa-brands') ? it.icon : `fa-solid ${it.icon}`;
+        const t = document.createElement('span');
+        t.className = 'cmdk-item-title';
+        t.textContent = it.title;
+        left.append(ico, t);
+        const h = document.createElement('span');
+        h.className = 'cmdk-hint';
+        h.textContent = it.group === 'Bereiche' && String(it.hint || '').length > 18 ? 'Öffnen' : String(it.hint || '');
+        btn.append(left, h);
+        btn.onmouseenter = () => { _cmdkIndex = idx; _syncCmdkActive(); };
+        btn.onclick = () => { closeCommandPalette(); it.run(); };
+        listEl.appendChild(btn);
+      });
+    }
+
+    function _syncCmdkActive() {
+      const listEl = document.getElementById('cmdPaletteList');
+      if (!listEl) return;
+      listEl.querySelectorAll('.cmdk-item').forEach(el => {
+        const active = Number(el.dataset.cmdkIdx) === _cmdkIndex;
+        el.classList.toggle('is-selected', active);
+        if (active) el.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    function handleCommandPaletteKey(e) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (_cmdkItems.length) { _cmdkIndex = (_cmdkIndex + 1) % _cmdkItems.length; _syncCmdkActive(); }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (_cmdkItems.length) { _cmdkIndex = (_cmdkIndex - 1 + _cmdkItems.length) % _cmdkItems.length; _syncCmdkActive(); }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const chosen = _cmdkItems[_cmdkIndex];
+        if (chosen) { closeCommandPalette(); chosen.run(); }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCommandPalette();
+      }
+    }
 
     let activeSecAuditId = null;
     const SEC_PANEL_MAP = {
@@ -11505,8 +12175,399 @@
         setTxt('diagRamMb', d.ram_mb ? `${d.ram_mb} MB` : 'n/v');
         setTxt('diagGuilds', `${d.guilds_count ?? 0} Server`);
         setTxt('diagTotalMembers', `${d.total_members ?? 0} Mitglieder gesamt`);
-        setTxt('diagSockets', `🟣 ${d.active_twitch_chatbots ?? 0} Twitch • 🎬 ${(d.active_obs_alert_clients ?? 0) + (d.active_obs_chat_clients ?? 0)} OBS`);
+        setTxt('diagSockets', `${d.active_twitch_chatbots ?? 0} Twitch · ${(d.active_obs_alert_clients ?? 0) + (d.active_obs_chat_clients ?? 0)} OBS`);
       } catch (_) {}
+    }
+
+    let _adminOverviewData = null;
+    let _adminAutoRefreshTimer = null;
+
+    function toggleAdminAutoRefresh(enabled) {
+      if (_adminAutoRefreshTimer) {
+        clearInterval(_adminAutoRefreshTimer);
+        _adminAutoRefreshTimer = null;
+      }
+      if (enabled && isCurrentUserBotOwner()) {
+        _adminAutoRefreshTimer = setInterval(() => {
+          const pane = document.getElementById('tab-admin');
+          if (pane && pane.style.display !== 'none' && isCurrentUserBotOwner()) {
+            loadAdminOverview();
+          } else {
+            toggleAdminAutoRefresh(false);
+          }
+        }, 15000);
+      }
+    }
+
+    function _formatAdminBytes(bytes) {
+      const b = Number(bytes || 0);
+      if (b < 1024) return `${b} B`;
+      if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+      return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    async function loadAdminOverview() {
+      if (!isCurrentUserBotOwner()) return;
+      const icon = document.getElementById('adminRefreshIcon');
+      const upd = document.getElementById('adminLastUpdated');
+      if (icon) icon.classList.add('fa-spin');
+      try {
+        const resp = await apiFetch('/api/bot/admin-overview');
+        if (!resp.ok) {
+          const errMsg = await extractApiError(resp, 'Admin-Übersicht konnte nicht geladen werden.');
+          if (upd) upd.textContent = errMsg;
+          return;
+        }
+        const data = await resp.json();
+        _adminOverviewData = data;
+        const sys = data.system || {};
+        const tot = data.totals || {};
+        const live = data.live_services || {};
+        const sec = data.security || {};
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+        setTxt('adminKpiPing', `${sys.ping_ms ?? 0} ms`);
+        setTxt('adminKpiVersions', `v${sys.bot_version || '?'} · Py ${sys.python_version || '?'} · d.py ${sys.discord_py_version || '?'}`);
+        setTxt('adminKpiUptime', sys.uptime_text || '—');
+        setTxt('adminKpiMemory', `RAM ${sys.ram_mb ? sys.ram_mb + ' MB' : 'n/v'} · cfg ${_formatAdminBytes(sys.config_bytes)} · data ${_formatAdminBytes(sys.server_data_bytes)}`);
+        setTxt('adminKpiGuilds', `${tot.guilds_count ?? 0} Server`);
+        setTxt('adminKpiReach', `${Number(tot.total_members || 0).toLocaleString('de-DE')} Mitglieder · ${tot.total_channels ?? 0} Kanäle · ${tot.total_roles ?? 0} Rollen`);
+        const liveSum = (tot.active_twitch_chatbots || 0) + (tot.active_obs_alert_clients || 0) + (tot.active_obs_chat_clients || 0) + (tot.active_music_players || 0);
+        setTxt('adminKpiLiveServices', String(liveSum));
+        setTxt('adminKpiAutomation', `${tot.active_twitch_chatbots ?? 0} Twitch · ${(tot.active_obs_alert_clients ?? 0) + (tot.active_obs_chat_clients ?? 0)} OBS · ${tot.active_music_players ?? 0} Musik · ${tot.active_giveaways ?? 0} GW`);
+
+        renderAdminGuildsTable();
+
+        // Live-Dienste
+        const liveBox = document.getElementById('adminLiveServicesList');
+        if (liveBox) {
+          const rows = [];
+          (live.twitch_bots || []).forEach(tb => {
+            const dot = tb.connected ? '<span class="live-dot-pulse" aria-hidden="true"></span>' : '';
+            rows.push(`<div class="admin-kv-row"><span>${dot}Twitch IRC · <strong>${escapeHtml(tb.guild_name)}</strong> <span style="color:var(--text-muted);font-family:var(--font-mono);font-size:12px;">#${escapeHtml(tb.channel || '—')}</span></span><span class="admin-chip ${tb.connected ? 'ok' : 'warn'}">${tb.connected ? 'Verbunden' : 'Offline'}</span></div>`);
+          });
+          (live.obs_connections || []).forEach(oc => {
+            const bKeys = Object.keys(oc.bridges || {});
+            const bTxt = bKeys.length ? ` · ${bKeys.length} Brücke(n)` : '';
+            rows.push(`<div class="admin-kv-row"><span><span class="live-dot-pulse" aria-hidden="true"></span>OBS Overlays · <strong>${escapeHtml(oc.guild_name)}</strong></span><span class="admin-chip ok">${oc.alert_ws} Alerts · ${oc.chat_ws} Chat${escapeHtml(bTxt)}</span></div>`);
+          });
+          (live.music_sessions || []).forEach(ms => {
+            const state = ms.playing ? 'Läuft' : (ms.paused ? 'Pausiert' : 'Bereit');
+            const dot = ms.playing ? '<span class="live-dot-pulse" aria-hidden="true"></span>' : '';
+            const extra = ms.current_title ? ` · ${ms.current_title}` : '';
+            rows.push(`<div class="admin-kv-row"><span>${dot}Musik · <strong>${escapeHtml(ms.guild_name)}</strong><span style="color:var(--text-muted);font-size:12px;">${escapeHtml(extra)}</span></span><span class="admin-chip ok">${state} (${ms.queue_len})</span></div>`);
+          });
+          liveBox.innerHTML = rows.length ? rows.join('') : '<div style="color:var(--text-muted);font-size:13px;">Aktuell keine aktiven Live-Verbindungen (Twitch, OBS oder Musik).</div>';
+        }
+
+        // System-Integrationen
+        const intBox = document.getElementById('adminIntegrationsList');
+        if (intBox) {
+          const items = [
+            ['Discord Bot', `${sys.bot_name || 'Morgens Bot'} (${sys.owner_ids_count || 0} Owner)`, true],
+            ['GitHub Auto-Update', `${sys.auto_update_repo || '—'} @ ${sys.auto_update_branch || 'main'}`, true],
+            ['Twitch OAuth', sys.has_twitch_client_id ? 'Client-ID gesetzt' : 'Fehlt', Boolean(sys.has_twitch_client_id)],
+            ['Google / YouTube OAuth', sys.has_google_client_id ? 'Konfiguriert' : 'Nicht gesetzt', Boolean(sys.has_google_client_id)],
+            ['KI-Assistent (Gemini)', sys.has_gemini_key ? 'API-Key aktiv' : 'Lokale Wissensbasis', Boolean(sys.has_gemini_key)],
+            ['Monitore & Regeln', `${tot.total_twitch_monitors ?? 0} Twitch · ${tot.total_social_alerts ?? 0} Social · ${tot.total_reaction_roles ?? 0} Rollen · ${tot.total_custom_commands ?? 0} Befehle · ${tot.active_reminders ?? 0} Erinnerungen`, true]
+          ];
+          intBox.innerHTML = items.map(([k, v, ok]) =>
+            `<div class="admin-kv-row"><span style="color:var(--text-secondary);">${escapeHtml(k)}</span><span class="admin-chip ${ok ? 'ok' : ''}">${escapeHtml(v)}</span></div>`
+          ).join('');
+        }
+
+        // Fail2Ban
+        const bans = sec.fail2ban_active_bans || [];
+        const f2bSum = document.getElementById('adminFail2banSummary');
+        const unbanAllBtn = document.getElementById('adminUnbanAllBtn');
+        const f2bList = document.getElementById('adminFail2banList');
+        if (f2bSum) f2bSum.textContent = `${bans.length} aktive Sperre(n) · ${sec.fail2ban_tracked_ips ?? 0} beobachtete IP(s) im Zeitfenster`;
+        if (unbanAllBtn) unbanAllBtn.style.display = bans.length > 0 ? 'inline-flex' : 'none';
+        if (f2bList) {
+          if (!bans.length) {
+            f2bList.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:14px;">Keine aktiven IP-Sperren.</div>';
+          } else {
+            f2bList.innerHTML = '';
+            bans.forEach(b => {
+              const row = document.createElement('div');
+              row.className = 'admin-event-row';
+              row.style.justifyContent = 'space-between';
+              row.style.alignItems = 'center';
+              const left = document.createElement('div');
+              left.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
+              const ipEl = document.createElement('code');
+              ipEl.className = 'copyable-code';
+              ipEl.title = 'Klicken zum Kopieren';
+              ipEl.textContent = b.ip;
+              ipEl.onclick = () => copyWithToast(b.ip, 'IP-Adresse');
+              const remEl = document.createElement('span');
+              remEl.className = 'admin-chip bad';
+              remEl.textContent = `${Math.ceil((b.remaining_seconds || 0) / 60)} Min.`;
+              left.append(ipEl, remEl);
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'btn btn-subtle';
+              btn.style.cssText = 'height:28px;padding:0 10px;font-size:12px;';
+              btn.textContent = 'Entsperren';
+              btn.onclick = () => unbanFail2banIp(b.ip);
+              row.append(left, btn);
+              f2bList.appendChild(row);
+            });
+          }
+        }
+
+        // System-Ereignisse
+        const events = sec.recent_events || [];
+        const evCount = document.getElementById('adminEventsCount');
+        const evBox = document.getElementById('adminEventsList');
+        if (evCount) evCount.textContent = String(events.length);
+        if (evBox) {
+          if (!events.length) {
+            evBox.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:14px;">Noch keine Ereignisse erfasst.</div>';
+          } else {
+            evBox.innerHTML = events.map(ev => {
+              const dt = ev.ts ? new Date(ev.ts * 1000) : null;
+              const tFull = dt ? dt.toLocaleString('de-DE') : '—';
+              const tStr = ev.ts ? _formatRelativeTime(ev.ts) : '—';
+              const cat = String(ev.category || 'system');
+              const cls = cat === 'fail2ban' ? 'bad' : (cat === 'update' ? 'warn' : (cat === 'startup' ? 'ok' : ''));
+              return `<div class="admin-event-row"><span title="${escapeHtml(tFull)}" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);flex-shrink:0;min-width:74px;">${escapeHtml(tStr)}</span><span class="admin-chip ${cls}" style="flex-shrink:0;">${escapeHtml(cat)}</span><span style="color:var(--text-main);word-break:break-word;">${escapeHtml(ev.message || '')}</span></div>`;
+            }).join('');
+          }
+        }
+
+        if (upd) {
+          const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          upd.textContent = `Stand: ${nowStr} · Boot-ID ${sys.boot_id || '—'}`;
+        }
+      } catch (e) {
+        if (upd) upd.textContent = `Fehler beim Laden: ${e.message || e}`;
+      } finally {
+        if (icon) icon.classList.remove('fa-spin');
+      }
+    }
+
+    function _formatRelativeTime(unixSec) {
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(unixSec || 0));
+      if (diff < 45) return 'gerade eben';
+      if (diff < 3600) return `vor ${Math.floor(diff / 60)} Min.`;
+      if (diff < 86400) return `vor ${Math.floor(diff / 3600)} Std.`;
+      return `vor ${Math.floor(diff / 86400)} T.`;
+    }
+
+    function openAdminGuildDetail(guildId) {
+      const allGuilds = (_adminOverviewData && Array.isArray(_adminOverviewData.guilds)) ? _adminOverviewData.guilds : [];
+      const g = allGuilds.find(x => String(x.id) === String(guildId));
+      if (!g) return;
+      const bg = document.getElementById('adminGuildModalBg');
+      const title = document.getElementById('adminGuildModalTitle');
+      const sub = document.getElementById('adminGuildModalSub');
+      const body = document.getElementById('adminGuildModalBody');
+      const copyBtn = document.getElementById('adminGuildCopyIdBtn');
+      const openBtn = document.getElementById('adminGuildOpenBtn');
+      if (!bg || !body) return;
+      if (title) title.textContent = g.name || g.id;
+      if (sub) sub.textContent = `ID ${g.id}`;
+      body.innerHTML = '';
+      const addKv = (k, v) => {
+        const row = document.createElement('div');
+        row.className = 'admin-kv-row';
+        const lk = document.createElement('span');
+        lk.style.color = 'var(--text-secondary)';
+        lk.textContent = k;
+        const lv = document.createElement('span');
+        lv.style.fontFamily = 'var(--font-mono)';
+        lv.textContent = v;
+        row.append(lk, lv);
+        body.appendChild(row);
+      };
+      addKv('Mitglieder', Number(g.members || 0).toLocaleString('de-DE'));
+      addKv('Boosts', String(g.boosts ?? 0));
+      addKv('Kanäle / Rollen', `${g.channels_count ?? 0} Kanäle · ${g.roles_count ?? 0} Rollen`);
+      addKv('Twitch Chatbot', g.twitch_bot_connected ? `Verbunden (#${g.twitch_channel || '—'})` : (g.twitch_channel ? `Offline (#${g.twitch_channel})` : 'Inaktiv'));
+      addKv('OBS Overlays', `${g.obs_clients ?? 0} WebSocket(s)${g.obs_bridge_active ? ' · Brücke aktiv' : ''}`);
+      addKv('Musik', g.music_playing ? 'Wiedergabe aktiv' : 'Inaktiv');
+      addKv('Schutz-System', g.security_enabled ? 'Aktiv' : 'Deaktiviert');
+      const modTitle = document.createElement('div');
+      modTitle.style.cssText = 'font-family:var(--font-mono);font-size:11px;color:var(--text-muted);margin:14px 0 8px;';
+      const mods = Array.isArray(g.active_modules) ? g.active_modules : [];
+      modTitle.textContent = `Aktive Module (${mods.length})`;
+      body.appendChild(modTitle);
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+      if (!mods.length) {
+        const none = document.createElement('span');
+        none.style.cssText = 'font-size:13px;color:var(--text-muted);';
+        none.textContent = 'Keine Module aktiviert.';
+        wrap.appendChild(none);
+      } else {
+        mods.forEach(m => {
+          const ch = document.createElement('span');
+          ch.className = 'admin-chip';
+          ch.textContent = m;
+          wrap.appendChild(ch);
+        });
+      }
+      body.appendChild(wrap);
+      if (copyBtn) copyBtn.onclick = () => copyWithToast(g.id, 'Server-ID');
+      if (openBtn) {
+        const sel = document.getElementById('serverSelect');
+        const canOpen = Boolean(sel && Array.from(sel.options).some(o => o.value === String(g.id)));
+        openBtn.style.display = canOpen ? 'inline-flex' : 'none';
+        openBtn.onclick = () => { closeAdminGuildDetail(); openGuildFromAdmin(g.id); };
+      }
+      bg.classList.add('open');
+    }
+
+    function closeAdminGuildDetail() {
+      const bg = document.getElementById('adminGuildModalBg');
+      if (bg) bg.classList.remove('open');
+    }
+
+    function renderAdminGuildsTable() {
+      const tbody = document.getElementById('adminGuildsTableBody');
+      const countMeta = document.getElementById('adminGuildsCountMeta');
+      if (!tbody) return;
+      const allGuilds = (_adminOverviewData && Array.isArray(_adminOverviewData.guilds)) ? _adminOverviewData.guilds : [];
+      const q = (document.getElementById('adminGuildSearchInput')?.value || '').trim().toLowerCase();
+      const filtered = allGuilds.filter(g => !q || String(g.name || '').toLowerCase().includes(q) || String(g.id || '').includes(q));
+      if (countMeta) countMeta.textContent = q ? `${filtered.length} / ${allGuilds.length}` : String(allGuilds.length);
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);padding:18px 14px;">Keine passenden Server gefunden.</td></tr>';
+        return;
+      }
+      const sel = document.getElementById('serverSelect');
+      const selIds = new Set(sel ? Array.from(sel.options).map(o => o.value) : []);
+      tbody.innerHTML = '';
+      filtered.forEach(g => {
+        const tr = document.createElement('tr');
+        tr.className = 'is-clickable';
+        tr.onclick = () => openAdminGuildDetail(g.id);
+
+        const tdName = document.createElement('td');
+        const nameDiv = document.createElement('div');
+        nameDiv.style.fontWeight = '500';
+        nameDiv.textContent = g.name || g.id;
+        const idDiv = document.createElement('div');
+        idDiv.style.cssText = 'font-family:var(--font-mono);font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+        const idCode = document.createElement('code');
+        idCode.className = 'copyable-code';
+        idCode.title = 'Server-ID kopieren';
+        idCode.textContent = String(g.id);
+        idCode.onclick = (e) => { e.stopPropagation(); copyWithToast(g.id, 'Server-ID'); };
+        const metaTxt = document.createElement('span');
+        metaTxt.textContent = `${g.channels_count ?? 0} Kanäle · ${g.roles_count ?? 0} Rollen`;
+        idDiv.append(idCode, metaTxt);
+        tdName.append(nameDiv, idDiv);
+
+        const tdMem = document.createElement('td');
+        tdMem.style.fontFamily = 'var(--font-mono)';
+        tdMem.textContent = Number(g.members || 0).toLocaleString('de-DE');
+        if (g.boosts) {
+          const boostDiv = document.createElement('div');
+          boostDiv.style.cssText = 'font-size:11px;color:var(--text-muted);';
+          boostDiv.textContent = `${g.boosts} Boost(s)`;
+          tdMem.appendChild(boostDiv);
+        }
+
+        const tdMods = document.createElement('td');
+        const mods = Array.isArray(g.active_modules) ? g.active_modules : [];
+        const shown = mods.slice(0, 4);
+        const modWrap = document.createElement('div');
+        modWrap.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;align-items:center;';
+        if (!shown.length) {
+          const none = document.createElement('span');
+          none.style.color = 'var(--text-muted)';
+          none.style.fontSize = '12px';
+          none.textContent = 'Keine';
+          modWrap.appendChild(none);
+        } else {
+          shown.forEach(m => {
+            const ch = document.createElement('span');
+            ch.className = 'admin-chip';
+            ch.textContent = m;
+            modWrap.appendChild(ch);
+          });
+          if (mods.length > 4) {
+            const more = document.createElement('span');
+            more.className = 'admin-chip';
+            more.textContent = `+${mods.length - 4}`;
+            more.title = mods.join(', ');
+            modWrap.appendChild(more);
+          }
+        }
+        tdMods.appendChild(modWrap);
+
+        const tdLive = document.createElement('td');
+        const liveWrap = document.createElement('div');
+        liveWrap.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+        const addChip = (label, ok) => {
+          const s = document.createElement('span');
+          s.className = ok ? 'admin-chip ok' : 'admin-chip';
+          s.textContent = label;
+          liveWrap.appendChild(s);
+        };
+        if (g.twitch_bot_connected) addChip('Twitch', true);
+        if (g.obs_clients > 0 || g.obs_bridge_active) addChip(`OBS (${Number(g.obs_clients || 0)})`, true);
+        if (g.music_playing) addChip('Musik', true);
+        if (g.security_enabled) addChip('Schutz', false);
+        if (!liveWrap.childNodes.length) {
+          const dash = document.createElement('span');
+          dash.style.cssText = 'color:var(--text-muted);font-size:12px;';
+          dash.textContent = '—';
+          liveWrap.appendChild(dash);
+        }
+        tdLive.appendChild(liveWrap);
+
+        const tdAct = document.createElement('td');
+        tdAct.style.cssText = 'text-align:right;white-space:nowrap;';
+        const detailBtn = document.createElement('button');
+        detailBtn.type = 'button';
+        detailBtn.className = 'btn btn-subtle';
+        detailBtn.style.cssText = 'height:28px;padding:0 10px;font-size:12px;';
+        detailBtn.textContent = selIds.has(String(g.id)) ? 'Öffnen' : 'Details';
+        detailBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (selIds.has(String(g.id))) openGuildFromAdmin(g.id);
+          else openAdminGuildDetail(g.id);
+        };
+        tdAct.appendChild(detailBtn);
+
+        tr.append(tdName, tdMem, tdMods, tdLive, tdAct);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openGuildFromAdmin(guildId) {
+      const sel = document.getElementById('serverSelect');
+      if (!sel) return;
+      const optExists = Array.from(sel.options).some(o => o.value === String(guildId));
+      if (!optExists) {
+        alert('Dieser Server ist in deiner aktuellen Server-Auswahl nicht enthalten (ggf. fehlen dort Verwaltungsrechte).');
+        return;
+      }
+      sel.value = String(guildId);
+      onServerChange();
+      switchTab('overview');
+      refreshOverviewDashboard();
+    }
+
+    async function unbanFail2banIp(ip) {
+      if (!isCurrentUserBotOwner()) return;
+      try {
+        const resp = await apiFetch('/api/bot/fail2ban/unban', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ip: String(ip) })
+        });
+        if (!resp.ok) {
+          alert(await extractApiError(resp, 'IP konnte nicht entsperrt werden.'));
+          return;
+        }
+        loadAdminOverview();
+      } catch (e) {
+        alert(`Fehler: ${e.message || e}`);
+      }
     }
 
     function collectApplicationsPayload() {
@@ -14299,7 +15360,11 @@
       showLpScene('welcome');
     }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeLpDetail();
+      if (e.key === 'Escape') {
+        closeLpDetail();
+        if (typeof closeCommandPalette === 'function') closeCommandPalette();
+        if (typeof closeAdminGuildDetail === 'function') closeAdminGuildDetail();
+      }
     });
 
     function setDiscordConnected(user, token) {

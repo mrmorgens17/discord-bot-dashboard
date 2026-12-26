@@ -45,7 +45,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.47.0"
+BOT_VERSION = "2.49.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -89,7 +89,21 @@ FAIL2BAN_WINDOW_SEC = 300
 FAIL2BAN_MAX_STRIKES = 10
 FAIL2BAN_BAN_SEC = 900
 fail2ban_strikes = {}        # ip -> deque[monotonic_ts]
-fail2ban_banned_until = {}   # ip -> monotonic_ts
+fail2ban_banned_until = {}   # ip -> unix_epoch_ts (persisted in server_data.json)
+admin_activity_log = deque(maxlen=60)
+
+
+def _log_admin_event(category: str, message: str):
+    try:
+        admin_activity_log.appendleft({
+            "ts": int(time.time()),
+            "category": str(category or "system")[:24],
+            "message": str(message or "")[:240],
+        })
+        if "_persist_admin_runtime_state" in globals():
+            _persist_admin_runtime_state()
+    except Exception:
+        pass
 SECRET_KEY_FILE = ".secret.key"
 _cached_master_key = None
 SENSITIVE_RATE_LIMIT_PATHS = {
@@ -272,15 +286,26 @@ INVALID_TWITCH_MARKERS = (
 
 CORS_HEADERS = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, X-Requested-With",
 }
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "SAMEORIGIN",
     "Referrer-Policy": "no-referrer",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()",
 }
+
+DASHBOARD_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
+    "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
+    "img-src 'self' data: blob: https: http:; "
+    "media-src 'self' data: blob: https: http:; "
+    "connect-src 'self' https: http: ws: wss:; "
+    "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
+)
 
 OBS_OVERLAY_CSP = (
     "default-src 'self' https: http: data: blob: ws: wss:; "
@@ -368,6 +393,17 @@ def get_real_client_ip(request) -> str:
             if cand not in trusted_proxies:
                 return cand
     return remote_ip
+
+
+def _is_allowed_ws_origin(request) -> bool:
+    """Blockt fremde Browser-Origins bei OBS-WebSocket-Upgrades (OBS Studio sendet keinen/null Origin)."""
+    origin = (request.headers.get("Origin") or "").strip().rstrip("/")
+    if not origin or origin.lower() == "null":
+        return True
+    allowed_origins = get_allowed_cors_origins()
+    same_origin_http = f"http://{request.host}"
+    same_origin_https = f"https://{request.host}"
+    return origin in allowed_origins or origin in (same_origin_http, same_origin_https)
 
 
 def _verify_uploaded_media_magic(ext: str, raw_bytes: bytes) -> bool:
@@ -582,9 +618,9 @@ def _transform_config_secrets(cfg_dict: dict, encrypt: bool) -> dict:
 def _is_ip_fail2ban_blocked(client_ip: str) -> bool:
     if client_ip in ("127.0.0.1", "::1", "localhost", "unknown"):
         return False
-    now = time.monotonic()
-    until = fail2ban_banned_until.get(client_ip, 0.0)
-    if until > now:
+    now_ts = time.time()
+    until = float(fail2ban_banned_until.get(client_ip, 0.0) or 0.0)
+    if until > now_ts:
         return True
     if until:
         fail2ban_banned_until.pop(client_ip, None)
@@ -595,6 +631,7 @@ def _record_fail2ban_strike(client_ip: str, reason: str = ""):
     if client_ip in ("127.0.0.1", "::1", "localhost", "unknown"):
         return
     now = time.monotonic()
+    now_ts = time.time()
     if len(fail2ban_strikes) > 1000:
         for ip_k in list(fail2ban_strikes.keys()):
             dq_k = fail2ban_strikes[ip_k]
@@ -614,15 +651,16 @@ def _record_fail2ban_strike(client_ip: str, reason: str = ""):
     if len(dq) >= FAIL2BAN_MAX_STRIKES:
         if len(fail2ban_banned_until) > 1000:
             for ip_b, exp_b in list(fail2ban_banned_until.items()):
-                if exp_b <= now:
+                if float(exp_b or 0.0) <= now_ts:
                     fail2ban_banned_until.pop(ip_b, None)
             while len(fail2ban_banned_until) > 5000:
                 oldest_b = next(iter(fail2ban_banned_until), None)
                 if oldest_b is None:
                     break
                 fail2ban_banned_until.pop(oldest_b, None)
-        fail2ban_banned_until[client_ip] = now + FAIL2BAN_BAN_SEC
+        fail2ban_banned_until[client_ip] = now_ts + FAIL2BAN_BAN_SEC
         dq.clear()
+        _log_admin_event("fail2ban", f"IP {client_ip} für {FAIL2BAN_BAN_SEC // 60} Min. gesperrt ({reason or 'Auth-Fehler'})")
         print(f"🚫 Fail2Ban: IP {client_ip} wurde für {FAIL2BAN_BAN_SEC // 60} Min. gesperrt ({reason or 'Auth-Fehler'}).")
 
 
@@ -656,19 +694,23 @@ async def security_and_ratelimit_middleware(request, handler):
             resp.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             resp.headers[hk] = hv
+        resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
         return resp
 
-    # 2) Strenger CSRF-/Origin-Schutz für alle schreibenden Browser-POSTs auf /api/
-    if request.path.startswith("/api/") and request.method == "POST" and origin and not cors_allow:
-        _record_fail2ban_strike(client_ip, f"CSRF/Origin abgelehnt: {origin}")
-        resp = web.json_response(
-            {"error": "Ungültiger Origin-Header (CSRF-Schutz)."},
-            status=403,
-            headers=CORS_HEADERS,
-        )
-        for hk, hv in SECURITY_HEADERS.items():
-            resp.headers[hk] = hv
-        return resp
+    # 2) Strenger CSRF-/Origin-/Sec-Fetch-Site-Schutz für alle schreibenden Browser-POSTs auf /api/
+    sec_fetch_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if request.path.startswith("/api/") and request.method == "POST" and not cors_allow:
+        if origin or sec_fetch_site == "cross-site":
+            _record_fail2ban_strike(client_ip, f"CSRF abgelehnt: origin={origin or '-'} fetch={sec_fetch_site or '-'}")
+            resp = web.json_response(
+                {"error": "Ungültiger Origin-Header (CSRF-Schutz)."},
+                status=403,
+                headers=CORS_HEADERS,
+            )
+            for hk, hv in SECURITY_HEADERS.items():
+                resp.headers[hk] = hv
+            resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
+            return resp
 
     # 3) Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
     if is_protected_path and request.method != "OPTIONS":
@@ -683,6 +725,7 @@ async def security_and_ratelimit_middleware(request, handler):
                 resp.headers["Vary"] = "Origin"
             for hk, hv in SECURITY_HEADERS.items():
                 resp.headers[hk] = hv
+            resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
             return resp
 
     try:
@@ -695,6 +738,7 @@ async def security_and_ratelimit_middleware(request, handler):
             http_ex.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             http_ex.headers[hk] = hv
+        http_ex.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
         raise
 
     if is_protected_path and request.method != "OPTIONS":
@@ -706,6 +750,7 @@ async def security_and_ratelimit_middleware(request, handler):
         resp.headers["Vary"] = "Origin"
     for hk, hv in SECURITY_HEADERS.items():
         resp.headers[hk] = hv
+    resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
     if (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https":
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return resp
@@ -1880,6 +1925,29 @@ def load_server_data():
             data.setdefault("active_reminders", [])
             server_data_cache = data
             _server_data_loaded_ok = True
+            rt = data.get("admin_runtime")
+            if isinstance(rt, dict):
+                now_ts = time.time()
+                raw_bans = rt.get("fail2ban_bans")
+                if isinstance(raw_bans, dict):
+                    fail2ban_banned_until.clear()
+                    for ip_b, exp_b in raw_bans.items():
+                        try:
+                            exp_f = float(exp_b)
+                            if exp_f > now_ts:
+                                fail2ban_banned_until[str(ip_b)[:64]] = exp_f
+                        except (ValueError, TypeError):
+                            pass
+                raw_events = rt.get("admin_events")
+                if isinstance(raw_events, list):
+                    admin_activity_log.clear()
+                    for ev in raw_events[:60]:
+                        if isinstance(ev, dict):
+                            admin_activity_log.append({
+                                "ts": int(ev.get("ts") or 0),
+                                "category": str(ev.get("category") or "system")[:24],
+                                "message": str(ev.get("message") or "")[:240],
+                            })
         else:
             print(f"{SERVER_DATA_FILE} enthält kein JSON-Objekt – Überschreiben blockiert.")
             _server_data_loaded_ok = False
@@ -1937,6 +2005,26 @@ def schedule_server_data_save(delay: float = 5.0):
             print(f"Verzögertes Speichern von {SERVER_DATA_FILE} fehlgeschlagen: {err}")
 
     _pending_server_data_save_task = loop.create_task(_delayed_save())
+
+
+def _persist_admin_runtime_state():
+    """Speichert aktive Fail2Ban-Sperren (Unix-Zeitstempel) und Admin-Ereignisse persistent in server_data.json."""
+    if not _server_data_loaded_ok:
+        return
+    try:
+        now_ts = time.time()
+        active_bans = {
+            str(ip): float(until_ts)
+            for ip, until_ts in list(fail2ban_banned_until.items())
+            if float(until_ts or 0.0) > now_ts
+        }
+        server_data_cache["admin_runtime"] = {
+            "fail2ban_bans": active_bans,
+            "admin_events": list(admin_activity_log)[:60],
+        }
+        schedule_server_data_save(delay=1.5)
+    except Exception:
+        pass
 
 
 def get_guild_runtime_data(guild_id):
@@ -9832,6 +9920,7 @@ async def handle_bot_check_update(request):
         return json_response({"error": "Nur der Bot-Besitzer darf GitHub-Updates direkt auf dem Bot auslösen."}, status=403)
     updated, msg = await perform_github_update_check(trigger_restart=True)
     restarting = bool(updated and "neu" in str(msg).lower())
+    _log_admin_event("update", f"Update-Prüfung: {'Update installiert' if updated else 'aktuell'} (v{BOT_VERSION})")
     return json_response({
         "success": True,
         "updated": bool(updated),
@@ -13509,6 +13598,295 @@ async def handle_bot_diagnostics(request):
     )
 
 
+async def handle_bot_admin_overview(request):
+    """Nur für Bot-Betreiber: Vollständige Admin-Sicht (System, Server, Live-Dienste, Sicherheit, Ereignisse)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf die Admin-Sicht einsehen."}, status=403)
+
+    cfg = get_config() or {}
+    uptime_sec = max(0, int(time.time() - BOT_STARTED_AT))
+    raw_lat = bot.latency if bot.is_ready() else 0.0
+    ping_ms = round(raw_lat * 1000) if (isinstance(raw_lat, (int, float)) and math.isfinite(raw_lat)) else 0
+    obs_alerts_ws = sum(len(s) for s in obs_alert_ws_clients.values())
+    obs_chat_ws = sum(len(s) for s in obs_chatbox_ws_clients.values())
+
+    guilds_out = []
+    total_members = 0
+    total_channels = 0
+    total_roles = 0
+    configured_tc = 0
+    total_twitch_monitors = 0
+    total_social_alerts = 0
+    total_reaction_roles = 0
+    total_custom_commands = 0
+    active_music_players = 0
+
+    for g in bot.guilds:
+        g_members = int(g.member_count or len(g.members) or 0)
+        g_channels = len(getattr(g, "channels", []) or [])
+        g_roles = max(0, len(getattr(g, "roles", []) or []) - 1)
+        total_members += g_members
+        total_channels += g_channels
+        total_roles += g_roles
+
+        gcfg = get_guild_config(g.id) or {}
+        active_mods = []
+        if isinstance(gcfg.get("welcome"), dict) and gcfg["welcome"].get("enabled"):
+            active_mods.append("Willkommen")
+        if isinstance(gcfg.get("tickets"), dict) and gcfg["tickets"].get("enabled"):
+            active_mods.append("Tickets")
+        if isinstance(gcfg.get("applications"), dict) and gcfg["applications"].get("enabled"):
+            active_mods.append("Bewerbungen")
+
+        sec_cfg = gcfg.get("security") if isinstance(gcfg.get("security"), dict) else {}
+        sec_on = bool(
+            sec_cfg.get("anti_nuke_enabled")
+            or sec_cfg.get("anti_raid_enabled")
+            or sec_cfg.get("anti_scam_enabled")
+            or sec_cfg.get("verify_enabled")
+        )
+        if sec_on:
+            active_mods.append("Sicherheit")
+
+        am_cfg = gcfg.get("automod_settings") if isinstance(gcfg.get("automod_settings"), dict) else {}
+        bw_list = gcfg.get("blocked_words") if isinstance(gcfg.get("blocked_words"), list) else []
+        if am_cfg.get("block_links") or am_cfg.get("block_caps") or bw_list:
+            active_mods.append("AutoMod")
+
+        if isinstance(gcfg.get("audit_log"), dict) and gcfg["audit_log"].get("enabled"):
+            active_mods.append("Audit-Log")
+        if isinstance(gcfg.get("levels"), dict) and gcfg["levels"].get("enabled"):
+            active_mods.append("Level")
+        if isinstance(gcfg.get("economy"), dict) and gcfg["economy"].get("enabled"):
+            active_mods.append("Coins")
+        if isinstance(gcfg.get("starboard"), dict) and gcfg["starboard"].get("enabled"):
+            active_mods.append("Starboard")
+        if isinstance(gcfg.get("birthdays"), dict) and gcfg["birthdays"].get("enabled"):
+            active_mods.append("Geburtstage")
+        if isinstance(gcfg.get("auto_responder"), dict) and gcfg["auto_responder"].get("enabled"):
+            active_mods.append("Auto-Responder")
+        if isinstance(gcfg.get("temp_voice"), dict) and gcfg["temp_voice"].get("enabled"):
+            active_mods.append("Temp-Voice")
+        if isinstance(gcfg.get("analytics"), dict) and gcfg["analytics"].get("enabled"):
+            active_mods.append("Statistiken")
+
+        tc_cfg = gcfg.get("twitch_chatbot") if isinstance(gcfg.get("twitch_chatbot"), dict) else {}
+        if tc_cfg.get("enabled"):
+            configured_tc += 1
+            active_mods.append("Twitch-Bot")
+
+        tm_list = gcfg.get("twitch_monitors") if isinstance(gcfg.get("twitch_monitors"), list) else []
+        sa_raw = gcfg.get("social_alerts")
+        sa_count = len(sa_raw) if isinstance(sa_raw, list) else (sum(len(v) for v in sa_raw.values() if isinstance(v, list)) if isinstance(sa_raw, dict) else 0)
+        total_twitch_monitors += len(tm_list)
+        total_social_alerts += sa_count
+        if tm_list or sa_count > 0:
+            active_mods.append("Social-Alerts")
+
+        rr_list = gcfg.get("reaction_roles") if isinstance(gcfg.get("reaction_roles"), list) else []
+        cc_list = gcfg.get("custom_commands") if isinstance(gcfg.get("custom_commands"), list) else []
+        total_reaction_roles += len(rr_list)
+        total_custom_commands += len(cc_list)
+
+        tc_worker = twitch_chatbots.get(g.id)
+        tc_conn = bool(tc_worker and getattr(tc_worker, "connected", False))
+        tc_chan = str(tc_cfg.get("channel") or getattr(tc_worker, "channel", "") or "")
+        a_ws = len(obs_alert_ws_clients.get(g.id, set()))
+        c_ws = len(obs_chatbox_ws_clients.get(g.id, set()))
+        br = obs_multi_bridges.get(g.id)
+        vc = getattr(g, "voice_client", None)
+        music_playing = bool(vc and vc.is_connected() and (vc.is_playing() or vc.is_paused()))
+        if vc and vc.is_connected():
+            active_music_players += 1
+
+        guilds_out.append({
+            "id": str(g.id),
+            "name": str(g.name or g.id),
+            "members": g_members,
+            "boosts": int(getattr(g, "premium_subscription_count", 0) or 0),
+            "channels_count": g_channels,
+            "roles_count": g_roles,
+            "active_modules_count": len(active_mods),
+            "active_modules": active_mods,
+            "twitch_bot_connected": tc_conn,
+            "twitch_channel": tc_chan,
+            "obs_clients": a_ws + c_ws,
+            "obs_bridge_active": br is not None,
+            "music_playing": music_playing,
+            "security_enabled": sec_on,
+        })
+
+    guilds_out.sort(key=lambda x: (-x["members"], x["name"].lower()))
+
+    # Live-Dienste
+    twitch_bots_out = []
+    active_tc = 0
+    for gid, w in list(twitch_chatbots.items()):
+        g_obj = bot.get_guild(gid)
+        is_conn = bool(getattr(w, "connected", False))
+        if is_conn:
+            active_tc += 1
+        gcfg_tc = (get_guild_config(gid) or {}).get("twitch_chatbot") or {}
+        twitch_bots_out.append({
+            "guild_id": str(gid),
+            "guild_name": str(g_obj.name if g_obj else gid),
+            "channel": str(gcfg_tc.get("channel") or getattr(w, "channel", "") or ""),
+            "connected": is_conn,
+        })
+
+    obs_guild_ids = set(obs_alert_ws_clients.keys()) | set(obs_chatbox_ws_clients.keys()) | set(obs_multi_bridges.keys())
+    obs_conns_out = []
+    for gid in obs_guild_ids:
+        a_ws = len(obs_alert_ws_clients.get(gid, set()))
+        c_ws = len(obs_chatbox_ws_clients.get(gid, set()))
+        br = obs_multi_bridges.get(gid)
+        if a_ws == 0 and c_ws == 0 and br is None:
+            continue
+        g_obj = bot.get_guild(gid)
+        raw_status = getattr(br, "status", None) if br is not None else None
+        obs_conns_out.append({
+            "guild_id": str(gid),
+            "guild_name": str(g_obj.name if g_obj else gid),
+            "alert_ws": a_ws,
+            "chat_ws": c_ws,
+            "bridges": {str(k): str(v) for k, v in raw_status.items()} if isinstance(raw_status, dict) else {},
+        })
+
+    music_sessions_out = []
+    for g in bot.guilds:
+        vc = getattr(g, "voice_client", None)
+        if not (vc and vc.is_connected()):
+            continue
+        mp = music_players.get(g.id)
+        cur = getattr(mp, "current", None) if mp else None
+        q = getattr(mp, "queue", None) if mp else None
+        cur_title = ""
+        if isinstance(cur, dict):
+            cur_title = str(cur.get("title") or "")[:80]
+        elif cur is not None:
+            cur_title = str(getattr(cur, "title", "") or "")[:80]
+        music_sessions_out.append({
+            "guild_id": str(g.id),
+            "guild_name": str(g.name or g.id),
+            "playing": bool(vc.is_playing()),
+            "paused": bool(vc.is_paused()),
+            "queue_len": len(q) if q is not None else 0,
+            "current_title": cur_title,
+        })
+
+    # Fail2Ban (abgelaufene Einträge bereinigen — Bans nutzen Unix-Epoch für Persistenz)
+    now_ts = time.time()
+    now_mono = time.monotonic()
+    for ip_b, exp_b in list(fail2ban_banned_until.items()):
+        if float(exp_b or 0.0) <= now_ts:
+            fail2ban_banned_until.pop(ip_b, None)
+    active_bans = [
+        {"ip": ip_b, "remaining_seconds": max(1, int(float(exp_b) - now_ts))}
+        for ip_b, exp_b in sorted(fail2ban_banned_until.items(), key=lambda kv: -float(kv[1]))
+    ]
+    tracked_ips = 0
+    for ip_k, dq_k in list(fail2ban_strikes.items()):
+        while dq_k and (now_mono - dq_k[0]) > FAIL2BAN_WINDOW_SEC:
+            dq_k.popleft()
+        if dq_k:
+            tracked_ips += 1
+        else:
+            fail2ban_strikes.pop(ip_k, None)
+
+    giveaways_list = server_data_cache.get("active_giveaways", []) if isinstance(server_data_cache, dict) else []
+    active_giveaways = sum(1 for gw in giveaways_list if isinstance(gw, dict) and not gw.get("ended"))
+    reminders_list = server_data_cache.get("active_reminders", []) if isinstance(server_data_cache, dict) else []
+
+    try:
+        config_bytes = os.path.getsize(CONFIG_FILE) if os.path.exists(CONFIG_FILE) else 0
+    except OSError:
+        config_bytes = 0
+    try:
+        server_data_bytes = os.path.getsize(SERVER_DATA_FILE) if os.path.exists(SERVER_DATA_FILE) else 0
+    except OSError:
+        server_data_bytes = 0
+
+    return json_response(
+        {
+            "system": {
+                "bot_version": BOT_VERSION,
+                "boot_id": BOT_BOOT_ID,
+                "started_at": int(BOT_STARTED_AT),
+                "uptime_seconds": uptime_sec,
+                "uptime_text": format_duration_dhm(uptime_sec // 60) if uptime_sec >= 60 else f"{uptime_sec}s",
+                "ping_ms": ping_ms,
+                "ram_mb": _get_process_ram_mb(),
+                "python_version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+                "discord_py_version": str(getattr(discord, "__version__", "?")),
+                "bot_name": str(bot.user) if bot.user else "Morgens Bot",
+                "bot_id": str(bot.user.id) if bot.user else "",
+                "owner_ids_count": len(bot_owner_ids),
+                "config_bytes": config_bytes,
+                "server_data_bytes": server_data_bytes,
+                "has_gemini_key": bool(cfg.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY")),
+                "has_twitch_client_id": bool(cfg.get("twitch_client_id") or DEFAULT_TWITCH_CLIENT_ID),
+                "has_google_client_id": bool(cfg.get("google_client_id") or os.environ.get("GOOGLE_CLIENT_ID")),
+                "auto_update_repo": str(cfg.get("github_repo") or DEFAULT_GITHUB_REPO),
+                "auto_update_branch": str(cfg.get("github_branch") or DEFAULT_GITHUB_BRANCH),
+            },
+            "totals": {
+                "guilds_count": len(guilds_out),
+                "total_members": total_members,
+                "total_channels": total_channels,
+                "total_roles": total_roles,
+                "active_twitch_chatbots": active_tc,
+                "configured_twitch_chatbots": configured_tc,
+                "active_obs_alert_clients": obs_alerts_ws,
+                "active_obs_chat_clients": obs_chat_ws,
+                "active_obs_bridges": len(obs_multi_bridges),
+                "active_music_players": active_music_players,
+                "active_giveaways": active_giveaways,
+                "active_reminders": len(reminders_list) if isinstance(reminders_list, list) else 0,
+                "total_twitch_monitors": total_twitch_monitors,
+                "total_social_alerts": total_social_alerts,
+                "total_reaction_roles": total_reaction_roles,
+                "total_custom_commands": total_custom_commands,
+            },
+            "guilds": guilds_out,
+            "live_services": {
+                "twitch_bots": twitch_bots_out,
+                "obs_connections": obs_conns_out,
+                "music_sessions": music_sessions_out,
+            },
+            "security": {
+                "fail2ban_active_bans": active_bans,
+                "fail2ban_tracked_ips": tracked_ips,
+                "recent_events": list(admin_activity_log)[:30],
+            },
+        }
+    )
+
+
+async def handle_bot_fail2ban_unban(request):
+    """Nur für Bot-Betreiber: Hebt eine einzelne oder alle Fail2Ban-IP-Sperren auf."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    if not await is_request_bot_owner(request):
+        return json_response({"error": "Nur der Bot-Besitzer darf Fail2Ban-Sperren aufheben."}, status=403)
+    data, err = await parse_json_body(request)
+    if err:
+        return err
+    target_ip = str(data.get("ip", "") or "").strip()[:64]
+    if not target_ip:
+        return json_response({"error": "Keine IP-Adresse angegeben."}, status=400)
+    if target_ip == "*":
+        fail2ban_banned_until.clear()
+        fail2ban_strikes.clear()
+        _log_admin_event("fail2ban", "Alle Fail2Ban-Sperren manuell aufgehoben")
+    else:
+        fail2ban_banned_until.pop(target_ip, None)
+        fail2ban_strikes.pop(target_ip, None)
+        _log_admin_event("fail2ban", f"IP {target_ip} manuell entsperrt")
+    return json_response({"success": True, "remaining_bans": len(fail2ban_banned_until)})
+
+
 async def handle_save_stat_channels(request):
     if request.method == "OPTIONS":
         return web.Response(headers=CORS_HEADERS)
@@ -15334,6 +15712,9 @@ async def handle_obs_alertbox_page(request):
 
 
 async def handle_obs_alertbox_ws(request):
+    if not _is_allowed_ws_origin(request):
+        _record_fail2ban_strike(get_real_client_ip(request), "WS Alert Origin abgelehnt")
+        return web.Response(status=403, text="Forbidden origin")
     token = str(request.match_info.get("token") or "").strip()
     gid = _find_guild_id_by_obs_token(token)
     if not gid:
@@ -16799,6 +17180,9 @@ async def handle_obs_chatbox_page(request):
 
 
 async def handle_obs_chatbox_ws(request):
+    if not _is_allowed_ws_origin(request):
+        _record_fail2ban_strike(get_real_client_ip(request), "WS Chat Origin abgelehnt")
+        return web.Response(status=403, text="Forbidden origin")
     token = str(request.match_info.get("token") or "").strip()
     gid = _find_guild_id_by_obs_chat_token(token)
     if not gid:
@@ -17723,6 +18107,10 @@ async def start_api_server():
     app.router.add_route("OPTIONS", "/api/schedule/post", handle_post_schedule)
     app.router.add_route("GET", "/api/bot/diagnostics", handle_bot_diagnostics)
     app.router.add_route("OPTIONS", "/api/bot/diagnostics", handle_bot_diagnostics)
+    app.router.add_route("GET", "/api/bot/admin-overview", handle_bot_admin_overview)
+    app.router.add_route("OPTIONS", "/api/bot/admin-overview", handle_bot_admin_overview)
+    app.router.add_route("POST", "/api/bot/fail2ban/unban", handle_bot_fail2ban_unban)
+    app.router.add_route("OPTIONS", "/api/bot/fail2ban/unban", handle_bot_fail2ban_unban)
     app.router.add_route("POST", "/api/backup/import", handle_import_backup)
     app.router.add_route("OPTIONS", "/api/backup/import", handle_import_backup)
     app.router.add_route("POST", "/api/send-message", handle_send_message)
@@ -17881,6 +18269,7 @@ async def start_api_server():
 @bot.event
 async def on_ready():
     print(f"Bot erfolgreich verbunden als: {bot.user} (ID: {bot.user.id}) | Aktiv auf {len(bot.guilds)} Server(n)")
+    _log_admin_event("startup", f"Bot gestartet als {bot.user} auf {len(bot.guilds)} Server(n) (v{BOT_VERSION})")
     try:
         app_info = await bot.application_info()
         bot_owner_ids.clear()
@@ -17931,12 +18320,14 @@ async def on_invite_delete(invite):
 @bot.event
 async def on_guild_join(guild):
     print(f"Bot wurde zu neuem Server hinzugefügt: {guild.name} (ID: {guild.id})")
+    _log_admin_event("guild", f"Beitritt: {guild.name} ({guild.id})")
     await sync_guild_invites_cache(guild)
 
 
 @bot.event
 async def on_guild_remove(guild):
     print(f"Bot wurde von Server entfernt: {guild.name} (ID: {guild.id})")
+    _log_admin_event("guild", f"Entfernt: {guild.name} ({guild.id})")
     player = music_players.pop(guild.id, None)
     if player:
         try:
