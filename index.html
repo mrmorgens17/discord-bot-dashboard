@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.56.0">
+  <meta name="dashboard-version" content="2.56.1">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -3215,6 +3215,32 @@
         min-height: 48px;
       }
     }
+
+    /* === SMART PWA INSTALL BAR (v2.56.1) === */
+    .pwa-quick-bar {
+      display: none;
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      z-index: 980;
+      width: min(460px, calc(100vw - 24px));
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 10px 12px;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    }
+    .pwa-quick-bar.is-visible {
+      display: flex;
+    }
+    @media (max-width: 960px) {
+      body:not(.logged-out) .pwa-quick-bar {
+        bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+      }
+    }
   </style>
 </head>
 <body>
@@ -3270,6 +3296,9 @@
  <a class="btn btn-subtle" style="padding: 11px 18px; font-size: 0.92rem;" href="https://discord.com/oauth2/authorize?client_id=1563209540726431846&permissions=1410178739446&scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">
  <i class="fa-solid fa-plus"></i> Bot für Server einladen
  </a>
+ <button type="button" class="btn btn-subtle" style="padding: 11px 18px; font-size: 0.92rem;" onclick="openInstallAppModal()">
+ <i class="fa-solid fa-mobile-screen-button"></i> Handy-App installieren
+ </button>
  </div>
  <div class="lp-hero-meta">
  <span><i class="fa-solid fa-check"></i> Keine Paywall</span>
@@ -4017,7 +4046,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.56.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.56.1</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -8796,20 +8825,31 @@
  </button>
  </div>
 
- <div id="nativeInstallBox" style="display: none; margin-bottom: 16px;">
- <button class="btn btn-primary" style="width: 100%; padding: 12px;" onclick="triggerNativePwaInstall()">
- <i class="fa-solid fa-download"></i> Jetzt mit 1 Klick installieren (PC / Android)
+ <div id="installInAppWarnBox" class="status-box" style="display: none; flex-direction: column; align-items: flex-start; gap: 8px; border-color: var(--warning); background: rgba(229, 169, 60, 0.08);">
+ <strong style="color: var(--warning);"><i class="fa-solid fa-triangle-exclamation"></i> In-App-Browser erkannt</strong>
+ <div style="font-size: 0.84rem; color: var(--text-main); line-height: 1.5;">
+ Hier kann keine App installiert werden. Öffne diese Seite in <strong>Safari</strong> (iPhone) oder <strong>Chrome</strong> (Android), dann erscheint der Installieren-Button sofort.
+ </div>
+ <button type="button" class="btn btn-secondary" style="width: 100%; font-size: 0.84rem;" onclick="copyInstallQrUrl()">
+ <i class="fa-solid fa-copy"></i> Link kopieren &amp; im Browser öffnen
+ </button>
+ </div>
+
+ <div id="nativeInstallBox" style="display: none; margin-bottom: 14px;">
+ <button class="btn btn-primary" style="width: 100%; padding: 13px; font-size: 0.96rem;" onclick="triggerNativePwaInstall()">
+ <i class="fa-solid fa-download"></i> Jetzt als App installieren (1 Klick)
  </button>
  </div>
 
  <div id="pwaAlreadyInstalledBox" class="status-box" style="display: none; border-color: var(--success);">
- <span style="color: #4ade80; font-weight: 600;">Du nutzt das Dashboard bereits als installierte App</span>
+ <span style="color: var(--success); font-weight: 600;"><i class="fa-solid fa-check"></i> Du nutzt das Dashboard bereits als installierte App</span>
  </div>
 
- <!-- QR-Code zum direkten Scannen mit dem Handy -->
- <div class="status-box" style="flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 18px;">
+ <div id="installGuidesContainer" style="display: flex; flex-direction: column; gap: 10px;">
+ <!-- QR-Code zum direkten Scannen mit dem Handy (nur auf PC/Tablet sichtbar) -->
+ <div id="installQrSection" class="status-box" style="flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 18px; margin-bottom: 0;">
  <div style="font-weight: 500; font-size: 0.95rem;">
- <i class="fa-solid fa-qrcode" style="color: var(--primary);"></i> Mit dem Handy scannen &amp; installieren
+ <i class="fa-solid fa-qrcode" style="color: var(--primary);"></i> Mit dem Handy scannen &amp; direkt installieren
  </div>
  <div id="installQrContainer" style="background: #ffffff; padding: 12px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 194px; min-height: 194px;"></div>
  <div id="installQrUrlLabel" style="font-size: 0.78rem; color: var(--text-muted); word-break: break-all;"></div>
@@ -8818,24 +8858,27 @@
  </button>
  </div>
 
- <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
+ <div id="installAndroidGuide" class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
+ <strong><i class="fa-brands fa-android" style="color: var(--success); margin-right: 6px;"></i>Android (Chrome / Edge / Samsung Internet)</strong>
+ <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+ Falls oben kein 1-Klick-Button erscheint: Tippe oben rechts auf das Menü (<code>⋮</code>) → <strong>App installieren</strong> bzw. <strong>Zum Startbildschirm hinzufügen</strong> → fertig.
+ </div>
+ </div>
+
+ <div id="installIosGuide" class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
+ <strong><i class="fa-brands fa-apple" style="margin-right: 6px;"></i>iPhone &amp; iPad (Safari)</strong>
+ <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.55;">
+ 1. Seite in <strong>Safari</strong> öffnen.<br>
+ 2. Unten auf das <strong>Teilen-Symbol</strong> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) tippen.<br>
+ 3. <strong>Zum Home-Bildschirm</strong> → <strong>Hinzufügen</strong>.
+ </div>
+ </div>
+
+ <div id="installDesktopGuide" class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
  <strong>Windows / Mac / Linux (Chrome oder Edge)</strong>
  <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Klicke oben rechts im Browser auf das <strong>Installieren-Symbol</strong> in der Adressleiste <em>oder</em> öffne das Browser-Menü (<code>⋮</code>) → <strong>Speichern und teilen / Apps</strong>→ <strong>Seite als App installieren</strong>.
+ Klicke oben rechts im Browser auf das <strong>Installieren-Symbol</strong> in der Adressleiste <em>oder</em> öffne das Browser-Menü (<code>⋮</code>) → <strong>Speichern und teilen / Apps</strong> → <strong>Seite als App installieren</strong>.
  </div>
- </div>
-
- <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px;">
- <strong>Android (Chrome / Edge / Samsung Internet)</strong>
- <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Tippe oben rechts auf das Menü (<code>⋮</code>) → <strong>App installieren</strong> bzw. <strong>Zum Startbildschirm hinzufügen</strong>→ fertig
- </div>
- </div>
-
- <div class="status-box" style="flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 0;">
- <strong>iPhone &amp; iPad (Safari)</strong>
- <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
- Öffne diese Seite in <strong>Safari</strong>, tippe unten auf das <strong>Teilen-Symbol</strong> (<i class="fa-solid fa-arrow-up-from-bracket"></i>) → <strong>Zum Home-Bildschirm</strong>→ <strong>Hinzufügen</strong>.
  </div>
  </div>
  </div>
@@ -9152,10 +9195,25 @@
     }
 
     function getInstallShareUrl() {
-      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-        return window.location.origin + window.location.pathname;
-      }
-      return getApiBase() + "/";
+      const base = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+        ? (window.location.origin + window.location.pathname)
+        : (getApiBase() + "/");
+      return base + "?install=1";
+    }
+
+    function _detectInstallEnv() {
+      const ua = navigator.userAgent || "";
+      const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isMobile = isIos || isAndroid || window.matchMedia("(max-width: 768px)").matches;
+      const isInApp = /Instagram|FBAN|FBAV|TikTok|BytedanceWebview|Musical_ly|Snapchat|Discord|Line\/|Twitter|MicroMessenger/i.test(ua);
+      return { isIos, isAndroid, isMobile, isInApp };
+    }
+
+    function dismissPwaQuickBar() {
+      try { sessionStorage.setItem('pwa_bar_dismissed', '1'); } catch (_) {}
+      const bar = document.getElementById('pwaQuickInstallBar');
+      if (bar) bar.classList.remove('is-visible');
     }
 
     function renderInstallQrCode() {
@@ -9213,9 +9271,33 @@
       const modal = document.getElementById('installAppModal');
       const nativeBox = document.getElementById('nativeInstallBox');
       const alreadyBox = document.getElementById('pwaAlreadyInstalledBox');
-      if (nativeBox) nativeBox.style.display = deferredPwaPrompt ? 'block' : 'none';
-      if (alreadyBox) alreadyBox.style.display = isRunningStandalonePwa() ? 'block' : 'none';
-      renderInstallQrCode();
+      const inAppBox = document.getElementById('installInAppWarnBox');
+      const qrSection = document.getElementById('installQrSection');
+      const desktopGuide = document.getElementById('installDesktopGuide');
+      const androidGuide = document.getElementById('installAndroidGuide');
+      const iosGuide = document.getElementById('installIosGuide');
+      const env = _detectInstallEnv();
+      const installed = isRunningStandalonePwa();
+
+      if (alreadyBox) alreadyBox.style.display = installed ? 'block' : 'none';
+      if (inAppBox) inAppBox.style.display = (!installed && env.isInApp) ? 'flex' : 'none';
+      if (nativeBox) nativeBox.style.display = (!installed && deferredPwaPrompt) ? 'block' : 'none';
+      if (qrSection) qrSection.style.display = env.isMobile ? 'none' : 'flex';
+      if (desktopGuide) desktopGuide.style.display = env.isMobile ? 'none' : 'flex';
+
+      if (iosGuide) {
+        iosGuide.style.order = env.isIos ? '-2' : '2';
+        iosGuide.style.borderColor = env.isIos ? 'var(--primary)' : '';
+        iosGuide.style.display = (env.isAndroid && !env.isIos) ? 'none' : 'flex';
+      }
+      if (androidGuide) {
+        androidGuide.style.order = env.isAndroid ? '-2' : '1';
+        androidGuide.style.borderColor = env.isAndroid ? 'var(--success)' : '';
+        androidGuide.style.display = (env.isIos && !env.isAndroid) ? 'none' : 'flex';
+      }
+      if (!env.isMobile) {
+        renderInstallQrCode();
+      }
       if (modal) modal.classList.add('visible');
     }
 
@@ -9240,14 +9322,23 @@
       e.preventDefault();
       deferredPwaPrompt = e;
       const nativeBox = document.getElementById('nativeInstallBox');
-      if (nativeBox) nativeBox.style.display = 'block';
+      if (nativeBox && !isRunningStandalonePwa()) nativeBox.style.display = 'block';
+      let dismissed = false;
+      try { dismissed = sessionStorage.getItem('pwa_bar_dismissed') === '1'; } catch (_) {}
+      if (!dismissed && !isRunningStandalonePwa()) {
+        const bar = document.getElementById('pwaQuickInstallBar');
+        if (bar) bar.classList.add('is-visible');
+      }
     });
 
     window.addEventListener('appinstalled', () => {
       deferredPwaPrompt = null;
       const btn = document.getElementById('openInstallModalBtn');
       if (btn) btn.style.display = 'none';
+      const bar = document.getElementById('pwaQuickInstallBar');
+      if (bar) bar.classList.remove('is-visible');
       closeInstallAppModal();
+      showStudioToast('App wurde installiert!', 'ok');
     });
 
     const SEC_ACCORDION_TAB_MAP = {
@@ -17567,6 +17658,9 @@
       if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
+      if (new URLSearchParams(window.location.search).get('install') === '1' && !isRunningStandalonePwa()) {
+        setTimeout(() => { openInstallAppModal(); }, 250);
+      }
 
       const hash = window.location.hash.substring(1);
       const params = new URLSearchParams(hash);
@@ -19800,6 +19894,15 @@
       downloadAnchor.remove();
     }
   </script>
+  <div id="pwaQuickInstallBar" class="pwa-quick-bar" role="region" aria-label="App installieren">
+    <img src="./icon-192.png" alt="App" style="width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;">
+    <div style="flex: 1; min-width: 0;">
+      <div style="font-size: 0.88rem; font-weight: 600; color: var(--text-main);">Morgens Bot als App</div>
+      <div style="font-size: 0.74rem; color: var(--text-muted);">Direkt auf den Startbildschirm</div>
+    </div>
+    <button type="button" class="btn btn-primary" style="padding: 7px 14px; font-size: 0.82rem;" onclick="triggerNativePwaInstall()">Installieren</button>
+    <button type="button" class="update-toast-close" onclick="dismissPwaQuickBar()" title="Ausblenden" aria-label="Ausblenden"><i class="fa-solid fa-xmark"></i></button>
+  </div>
   <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobile Hauptnavigation">
     <button type="button" class="mobile-bottom-btn is-active" data-mobtab="discord" onclick="switchTab('discord')">
       <i class="fa-solid fa-table-cells-large"></i><span>Übersicht</span>
