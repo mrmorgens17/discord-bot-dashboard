@@ -46,7 +46,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.51.2"
+BOT_VERSION = "2.52.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -1032,6 +1032,8 @@ def default_guild_config():
             "verify_desc": "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.",
             "verify_button_label": "Regeln akzeptieren & verifizieren",
             "verify_color": "#4CC38A",
+            "verify_image_url": "",
+            "verify_thumbnail_url": "",
         },
         "analytics": {
             "enabled": False,
@@ -11582,6 +11584,8 @@ async def handle_import_backup(request):
                 "verify_desc": str(sc_in.get("verify_desc") or "")[:1800],
                 "verify_button_label": str(sc_in.get("verify_button_label") or "Regeln akzeptieren & verifizieren")[:75],
                 "verify_color": color_to_hex(sc_in.get("verify_color", "#4CC38A"), default="#4CC38A"),
+                "verify_image_url": _sanitize_embed_image_url(sc_in.get("verify_image_url"), guild.id),
+                "verify_thumbnail_url": _sanitize_embed_image_url(sc_in.get("verify_thumbnail_url"), guild.id),
             }
             imported_sections.append("Server-Sicherheit")
 
@@ -15092,6 +15096,8 @@ async def handle_save_security(request):
         ).strip()[:1800],
         "verify_button_label": str(data.get("verify_button_label", cur.get("verify_button_label", "Regeln akzeptieren & verifizieren")) or "Regeln akzeptieren & verifizieren").strip()[:75],
         "verify_color": color_to_hex(data.get("verify_color", cur.get("verify_color", "#4CC38A")), default="#4CC38A"),
+        "verify_image_url": _sanitize_embed_image_url(data.get("verify_image_url", cur.get("verify_image_url", "")), guild.id),
+        "verify_thumbnail_url": _sanitize_embed_image_url(data.get("verify_thumbnail_url", cur.get("verify_thumbnail_url", "")), guild.id),
     }
 
     if not await save_guild_section(guild.id, "security", sec_cfg):
@@ -15152,6 +15158,8 @@ async def handle_post_verify_panel(request):
     cur["verify_desc"] = str(data.get("verify_desc") or cur.get("verify_desc") or "Klicke unten auf den Button, um dich zu verifizieren.").strip()[:1800]
     cur["verify_button_label"] = str(data.get("verify_button_label") or cur.get("verify_button_label") or "Regeln akzeptieren & verifizieren").strip()[:75]
     cur["verify_color"] = color_to_hex(data.get("verify_color", cur.get("verify_color", "#4CC38A")), default="#4CC38A")
+    cur["verify_image_url"] = _sanitize_embed_image_url(data.get("verify_image_url", cur.get("verify_image_url", "")), guild.id)
+    cur["verify_thumbnail_url"] = _sanitize_embed_image_url(data.get("verify_thumbnail_url", cur.get("verify_thumbnail_url", "")), guild.id)
 
     if not await save_guild_section(guild.id, "security", cur):
         return json_response({"error": "Fehler beim Speichern von config.json."}, status=500)
@@ -15162,8 +15170,27 @@ async def handle_post_verify_panel(request):
             description=cur["verify_desc"],
             color=parse_color(cur["verify_color"], default=0x4CC38A),
         )
-        emb.set_footer(text=f"{guild.name} • Server-Verifizierung")
-        await ch.send(embed=emb, view=PersistentVerifyView(cur["verify_button_label"]))
+        attached_files = _apply_embed_media(
+            emb,
+            guild.id,
+            thumbnail_url=cur.get("verify_thumbnail_url", ""),
+            banner_url=cur.get("verify_image_url", ""),
+            footer_text=f"{guild.name} • Server-Verifizierung",
+        )
+        try:
+            send_kwargs = {
+                "embed": emb,
+                "view": PersistentVerifyView(cur["verify_button_label"]),
+            }
+            if attached_files:
+                send_kwargs["files"] = attached_files
+            await ch.send(**send_kwargs)
+        finally:
+            for f in attached_files:
+                try:
+                    f.close()
+                except Exception:
+                    pass
         asyncio.create_task(_log_dashboard_change(request, guild, "Verifizierungs-Panel", f"Panel in #{ch.name} gepostet."))
         return json_response({"success": True})
     except discord.Forbidden:

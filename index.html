@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.51.2">
+  <meta name="dashboard-version" content="2.52.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -3105,7 +3105,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.51.2</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.52.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -5849,6 +5849,36 @@
  </div>
  </div>
 
+ <div class="form-group" style="margin-bottom: 10px;">
+ <label>Bild / Banner (optional)</label>
+ <div style="display: flex; gap: 6px;">
+ <input type="text" id="secVerifyImageUrl" placeholder="Bild-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateVerifyPreview()">
+ <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Bild vom PC hochladen">
+ <i class="fa-solid fa-upload"></i> Hochladen
+ <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'secVerifyImageUrl', 'secVerifyMediaUploadStatus', updateVerifyPreview)">
+ </label>
+ <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('secVerifyImageUrl', 'secVerifyMediaUploadStatus', updateVerifyPreview)">
+ <i class="fa-solid fa-xmark"></i>
+ </button>
+ </div>
+ </div>
+
+ <div class="form-group" style="margin-bottom: 6px;">
+ <label>Logo / Thumbnail oben rechts (optional)</label>
+ <div style="display: flex; gap: 6px;">
+ <input type="text" id="secVerifyThumbUrl" placeholder="Thumbnail-URL (https://...) oder vom PC hochladen" style="flex: 1; min-width: 0;" oninput="updateVerifyPreview()">
+ <label class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong); padding: 8px 12px; margin: 0; text-transform: none; letter-spacing: 0; font-size: 0.82rem; cursor: pointer;" title="Thumbnail vom PC hochladen">
+ <i class="fa-solid fa-upload"></i> Hochladen
+ <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="uploadEmbedImageFile(this, 'secVerifyThumbUrl', 'secVerifyMediaUploadStatus', updateVerifyPreview)">
+ </label>
+ <button type="button" class="btn" style="background: var(--bg-card-hover); color: var(--danger); border: 1px solid var(--border-color); padding: 8px 10px;" title="Entfernen" onclick="clearEmbedImageField('secVerifyThumbUrl', 'secVerifyMediaUploadStatus', updateVerifyPreview)">
+ <i class="fa-solid fa-xmark"></i>
+ </button>
+ </div>
+ </div>
+
+ <div id="secVerifyMediaUploadStatus" style="font-size: 0.8rem; min-height: 16px; margin-bottom: 4px;"></div>
+
  <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
  <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('verify')">
@@ -5876,8 +5906,14 @@
  <span style="color: var(--text-muted); font-size: 0.75rem;">heute</span>
  </div>
  <div class="discord-embed" id="previewVerifyEmbed" style="border-left-color: #23A55A;">
+ <div style="display: flex; gap: 12px; align-items: flex-start;">
+ <div style="flex: 1; min-width: 0;">
  <div class="embed-title" id="previewVerifyTitle">Server-Verifizierung</div>
- <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap;" id="previewVerifyDesc">Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</div>
+ <div style="font-size: 0.9rem; color: var(--text-main); white-space: pre-wrap; word-break: break-word;" id="previewVerifyDesc">Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.</div>
+ </div>
+ <img id="previewVerifyThumb" alt="" style="display: none; width: 80px; height: 80px; border-radius: 6px; object-fit: cover; flex-shrink: 0;">
+ </div>
+ <img id="previewVerifyBanner" alt="" style="display: none; width: 100%; max-height: 260px; object-fit: cover; border-radius: 6px; margin-top: 12px;">
  </div>
  <div style="margin-top: 10px;">
  <button type="button" class="btn" id="previewVerifyBtn" style="background: #23A55A; color: #fff; padding: 7px 14px; font-size: 0.86rem; pointer-events: none;">Regeln akzeptieren &amp; verifizieren</button>
@@ -11277,6 +11313,10 @@
       if (dEl) dEl.innerText = desc;
       const bEl = document.getElementById('previewVerifyBtn');
       if (bEl) bEl.textContent = `${btnLbl}`;
+      applyEmbedMediaPreview('previewVerify', {
+        thumbnailUrl: document.getElementById('secVerifyThumbUrl')?.value.trim() || "",
+        bannerUrl: document.getElementById('secVerifyImageUrl')?.value.trim() || ""
+      });
     }
 
     function collectSecurityPayload() {
@@ -11302,7 +11342,9 @@
         verify_title: document.getElementById('secVerifyTitle')?.value.trim() || "Server-Verifizierung",
         verify_desc: document.getElementById('secVerifyDesc')?.value || "",
         verify_button_label: document.getElementById('secVerifyBtnLabel')?.value.trim() || "Regeln akzeptieren & verifizieren",
-        verify_color: document.getElementById('secVerifyColor')?.value || "#23A55A"
+        verify_color: document.getElementById('secVerifyColor')?.value || "#23A55A",
+        verify_image_url: document.getElementById('secVerifyImageUrl')?.value.trim() || "",
+        verify_thumbnail_url: document.getElementById('secVerifyThumbUrl')?.value.trim() || ""
       };
     }
 
@@ -12873,7 +12915,14 @@
       if (!chId) return uiNotify("Bitte wähle zuerst einen Verifizierungs-Kanal aus!");
       if (!roleId) return uiNotify("Bitte wähle zuerst eine Mitglieder-Rolle aus!");
 
-      if (st) { st.textContent = "Poste Verifizierungs-Panel..."; st.style.color = "#aaa"; }
+      const setVerifyStatus = (text, color) => {
+        if (st) { st.textContent = text; st.style.color = color; }
+        document.querySelectorAll('.sec-inline-save-status').forEach(el => {
+          el.textContent = text;
+          el.style.color = color;
+        });
+      };
+      setVerifyStatus("Poste Verifizierungs-Panel...", "#aaa");
       try {
         const resp = await apiFetch('/api/security/post-verify', {
           method: 'POST',
@@ -12883,9 +12932,14 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Posten"));
         if (document.getElementById('secVerifyEnabled')) document.getElementById('secVerifyEnabled').checked = true;
         updateAllSidebarDots();
-        if (st) { st.textContent = "Verifizierungs-Panel in Discord gepostet & aktiviert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+        const okMsg = "Verifizierungs-Panel in Discord gepostet & aktiviert!";
+        setVerifyStatus(okMsg, "#4ade80");
+        uiNotify(okMsg, 'success');
+        if (typeof loadGuildSecurityAudit === 'function') await loadGuildSecurityAudit();
+        setTimeout(() => { setVerifyStatus("", ""); }, 5000);
       } catch (e) {
-        if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
+        setVerifyStatus(`${e.message}`, "#f87171");
+        uiNotify(`${e.message}`, 'error');
       }
     }
 
@@ -13352,6 +13406,9 @@
       if (document.getElementById('secVerifyDesc')) document.getElementById('secVerifyDesc').value = "Willkommen auf dem Server! Lies dir bitte die Regeln durch und klicke unten auf den Button, um vollen Zugriff zu erhalten.";
       if (document.getElementById('secVerifyBtnLabel')) document.getElementById('secVerifyBtnLabel').value = "Regeln akzeptieren & verifizieren";
       if (document.getElementById('secVerifyColor')) document.getElementById('secVerifyColor').value = "#23A55A";
+      if (document.getElementById('secVerifyImageUrl')) document.getElementById('secVerifyImageUrl').value = "";
+      if (document.getElementById('secVerifyThumbUrl')) document.getElementById('secVerifyThumbUrl').value = "";
+      if (document.getElementById('secVerifyMediaUploadStatus')) document.getElementById('secVerifyMediaUploadStatus').textContent = "";
       updateVerifyPreview();
       document.getElementById('warningsAutoAction').value = "none";
       document.getElementById('warningsThreshold').value = 3;
@@ -15986,6 +16043,9 @@
             if (document.getElementById('secVerifyDesc')) document.getElementById('secVerifyDesc').value = sc.verify_desc || "";
             if (document.getElementById('secVerifyBtnLabel')) document.getElementById('secVerifyBtnLabel').value = sc.verify_button_label || "Regeln akzeptieren & verifizieren";
             if (document.getElementById('secVerifyColor')) document.getElementById('secVerifyColor').value = sc.verify_color || "#23A55A";
+            if (document.getElementById('secVerifyImageUrl')) document.getElementById('secVerifyImageUrl').value = sc.verify_image_url || "";
+            if (document.getElementById('secVerifyThumbUrl')) document.getElementById('secVerifyThumbUrl').value = sc.verify_thumbnail_url || "";
+            if (document.getElementById('secVerifyMediaUploadStatus')) document.getElementById('secVerifyMediaUploadStatus').textContent = "";
             updateVerifyPreview();
           }
 
