@@ -1,4 +1,4 @@
-const CACHE_NAME = "morgens-bot-pwa-v8";
+const CACHE_NAME = "morgens-bot-pwa-v10";
 const STATIC_ASSETS = [
   "./manifest.json",
   "./icon-192.png",
@@ -29,19 +29,18 @@ self.addEventListener("fetch", (event) => {
   // API-Aufrufe und OBS-Overlays niemals cachen
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/obs-") || url.pathname.startsWith("/obs/")) return;
 
-  // Statische PWA-Icons / Manifest: Cache-first mit Netzwerk-Fallback & Cache-Backfill
+  // Statische PWA-Icons / Manifest: Network-first mit Cache-Fallback & Backfill
   if (STATIC_ASSETS.some((asset) => url.pathname.endsWith(asset.replace("./", "/")))) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((resp) => {
+      fetch(req)
+        .then((resp) => {
           if (resp && resp.ok && resp.type === "basic") {
             const clone = resp.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
           }
           return resp;
-        });
-      })
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }

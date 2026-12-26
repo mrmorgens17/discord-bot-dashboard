@@ -19,6 +19,7 @@ import random
 import asyncio
 import threading
 import subprocess
+import atexit
 import ipaddress
 import xml.etree.ElementTree as ET
 from collections import deque, OrderedDict
@@ -45,7 +46,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.49.0"
+BOT_VERSION = "2.51.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -91,6 +92,8 @@ FAIL2BAN_BAN_SEC = 900
 fail2ban_strikes = {}        # ip -> deque[monotonic_ts]
 fail2ban_banned_until = {}   # ip -> unix_epoch_ts (persisted in server_data.json)
 admin_activity_log = deque(maxlen=60)
+guild_last_activity = {}     # guild_id (int) -> unix_ts
+_bot_first_ready_done = False
 
 
 def _log_admin_event(category: str, message: str):
@@ -296,16 +299,27 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()",
 }
 
-DASHBOARD_CSP = (
+DASHBOARD_CSP_PROD = (
     "default-src 'self'; "
     "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
     "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
     "img-src 'self' data: blob: https: http:; "
     "media-src 'self' data: blob: https: http:; "
-    "connect-src 'self' https: http: ws: wss:; "
+    "connect-src 'self' https://discord.com https://api.github.com https://7tv.io https://api.betterttv.net https://api.frankerfacez.com https://bot.mrmorgens.de https://mrmorgens.de ws: wss:; "
     "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self';"
 )
+DASHBOARD_CSP_LOCAL = DASHBOARD_CSP_PROD.replace(
+    "https://mrmorgens.de ws: wss:;",
+    "https://mrmorgens.de http://localhost:* http://127.0.0.1:* ws: wss:;",
+)
+
+
+def _get_dashboard_csp(request) -> str:
+    host = (request.host or "").split(":", 1)[0].strip().lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return DASHBOARD_CSP_LOCAL
+    return DASHBOARD_CSP_PROD
 
 OBS_OVERLAY_CSP = (
     "default-src 'self' https: http: data: blob: ws: wss:; "
@@ -393,6 +407,19 @@ def get_real_client_ip(request) -> str:
             if cand not in trusted_proxies:
                 return cand
     return remote_ip
+
+
+def _is_trusted_proxy_request(request) -> bool:
+    """Prüft, ob die direkte Verbindung von Cloudflare oder einem konfigurierten Reverse-Proxy stammt."""
+    remote_ip = str(request.remote or "unknown").strip()
+    if _is_cloudflare_ip(remote_ip):
+        return True
+    trusted_proxies = {"127.0.0.1", "::1", "localhost"}
+    env_trusted = os.environ.get("TRUSTED_PROXIES", "")
+    for item in env_trusted.split(","):
+        if item.strip():
+            trusted_proxies.add(item.strip())
+    return remote_ip in trusted_proxies
 
 
 def _is_allowed_ws_origin(request) -> bool:
@@ -694,7 +721,7 @@ async def security_and_ratelimit_middleware(request, handler):
             resp.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             resp.headers[hk] = hv
-        resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
+        resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
         return resp
 
     # 2) Strenger CSRF-/Origin-/Sec-Fetch-Site-Schutz für alle schreibenden Browser-POSTs auf /api/
@@ -709,7 +736,7 @@ async def security_and_ratelimit_middleware(request, handler):
             )
             for hk, hv in SECURITY_HEADERS.items():
                 resp.headers[hk] = hv
-            resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
+            resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
             return resp
 
     # 3) Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
@@ -725,7 +752,7 @@ async def security_and_ratelimit_middleware(request, handler):
                 resp.headers["Vary"] = "Origin"
             for hk, hv in SECURITY_HEADERS.items():
                 resp.headers[hk] = hv
-            resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
+            resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
             return resp
 
     try:
@@ -738,7 +765,7 @@ async def security_and_ratelimit_middleware(request, handler):
             http_ex.headers["Vary"] = "Origin"
         for hk, hv in SECURITY_HEADERS.items():
             http_ex.headers[hk] = hv
-        http_ex.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
+        http_ex.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
         raise
 
     if is_protected_path and request.method != "OPTIONS":
@@ -750,8 +777,9 @@ async def security_and_ratelimit_middleware(request, handler):
         resp.headers["Vary"] = "Origin"
     for hk, hv in SECURITY_HEADERS.items():
         resp.headers[hk] = hv
-    resp.headers.setdefault("Content-Security-Policy", DASHBOARD_CSP)
-    if (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https":
+    resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+    is_trusted_proto_https = _is_trusted_proxy_request(request) and (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+    if request.scheme == "https" or is_trusted_proto_https:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return resp
 
@@ -2025,6 +2053,23 @@ def _persist_admin_runtime_state():
         schedule_server_data_save(delay=1.5)
     except Exception:
         pass
+
+
+def flush_server_data_save():
+    """Schreibt ausstehende server_data.json-Änderungen sofort synchron vor Neustart oder Shutdown."""
+    global _pending_server_data_save_task
+    task = _pending_server_data_save_task
+    _pending_server_data_save_task = None
+    if task and not task.done():
+        try:
+            task.cancel()
+        except Exception:
+            pass
+    if _server_data_loaded_ok:
+        save_server_data()
+
+
+atexit.register(flush_server_data_save)
 
 
 def get_guild_runtime_data(guild_id):
@@ -4608,6 +4653,7 @@ async def _restart_bot_process():
     except Exception:
         pass
 
+    flush_server_data_save()
     sys.stdout.flush()
     sys.stderr.flush()
     cmd = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
@@ -12523,8 +12569,11 @@ async def handle_guild_security_audit(request):
     hp_cfg = g_cfg.get("honeypot") if isinstance(g_cfg.get("honeypot"), dict) else {}
     warn_cfg = g_cfg.get("warnings_config") if isinstance(g_cfg.get("warnings_config"), dict) else {}
 
-    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "http").lower()
-    is_https = proto == "https" or bool(request.headers.get("CF-Connecting-IP"))
+    if _is_trusted_proxy_request(request):
+        proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "http").lower()
+        is_https = proto == "https" or bool(request.headers.get("CF-Connecting-IP"))
+    else:
+        is_https = str(request.scheme or "http").lower() == "https"
 
     checks = []
 
@@ -13716,6 +13765,7 @@ async def handle_bot_admin_overview(request):
             "obs_bridge_active": br is not None,
             "music_playing": music_playing,
             "security_enabled": sec_on,
+            "last_activity_ts": int(guild_last_activity.get(g.id, 0) or 0),
         })
 
     guilds_out.sort(key=lambda x: (-x["members"], x["name"].lower()))
@@ -18268,20 +18318,30 @@ async def start_api_server():
 # --- BOT EVENTS (ALLE PRO SERVER ISOLIERT) ---
 @bot.event
 async def on_ready():
+    global _bot_first_ready_done
     print(f"Bot erfolgreich verbunden als: {bot.user} (ID: {bot.user.id}) | Aktiv auf {len(bot.guilds)} Server(n)")
-    _log_admin_event("startup", f"Bot gestartet als {bot.user} auf {len(bot.guilds)} Server(n) (v{BOT_VERSION})")
     try:
         app_info = await bot.application_info()
         bot_owner_ids.clear()
-        if app_info.owner:
-            bot_owner_ids.add(str(app_info.owner.id))
-        if getattr(app_info, "team", None) and app_info.team:
-            for tm in app_info.team.members:
+        team = getattr(app_info, "team", None)
+        if team and getattr(team, "members", None):
+            accepted_state = getattr(discord, "TeamMembershipState", None)
+            for tm in team.members:
+                state = getattr(tm, "membership_state", None)
+                if accepted_state is not None and state is not None and state != accepted_state.accepted:
+                    continue
                 bot_owner_ids.add(str(tm.id))
+        elif app_info.owner:
+            bot_owner_ids.add(str(app_info.owner.id))
     except Exception as owner_err:
         print(f"Konnte Bot-Owner-IDs nicht abrufen: {owner_err}")
-    await migrate_legacy_config_if_needed()
-    await start_api_server()
+    if not _bot_first_ready_done:
+        _bot_first_ready_done = True
+        _log_admin_event("startup", f"Bot gestartet als {bot.user} auf {len(bot.guilds)} Server(n) (v{BOT_VERSION})")
+        await migrate_legacy_config_if_needed()
+        await start_api_server()
+    else:
+        _log_admin_event("system", f"Discord Gateway wiederverbunden ({len(bot.guilds)} Server)")
     if not check_twitch_live_status.is_running():
         check_twitch_live_status.start()
     if not check_social_alerts.is_running():
@@ -18351,6 +18411,7 @@ async def on_guild_remove(guild):
         except Exception:
             pass
     guild_invites_cache.pop(guild.id, None)
+    guild_last_activity.pop(guild.id, None)
     raid_join_tracker.pop(guild.id, None)
     raid_alert_cooldowns.pop(guild.id, None)
     antinuke_seen_entries.pop(guild.id, None)
@@ -18494,6 +18555,8 @@ async def on_voice_state_update(member, before, after):
 # Rückwärtskompatibilität für alte Ticket-Buttons & neustart-feste dynamische Ticket-Kategorie-Buttons
 @bot.event
 async def on_interaction(interaction: discord.Interaction):
+    if interaction.guild:
+        guild_last_activity[interaction.guild.id] = int(time.time())
     if interaction.type == discord.InteractionType.component and isinstance(interaction.data, dict):
         custom_id = interaction.data.get("custom_id", "")
         if isinstance(custom_id, str) and custom_id.startswith("close_"):
@@ -18549,6 +18612,7 @@ async def on_message(message):
     if message.author.bot or not message.guild:
         return
 
+    guild_last_activity[message.guild.id] = int(time.time())
     g_cfg = get_guild_config(message.guild.id)
 
     # 00) Optional: Server-Statistiken (Nachrichten pro Tag & Top-Kanäle, nur wenn aktiviert)
@@ -19530,3 +19594,5 @@ else:
             print("FEHLER: Ungültiger Bot-Token. Erneuere den Token im Discord Developer Portal.")
         except Exception as e:
             print(f"Kritischer Startfehler: {e}")
+        finally:
+            flush_server_data_save()
