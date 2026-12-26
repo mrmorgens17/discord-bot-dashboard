@@ -46,7 +46,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.51.0"
+BOT_VERSION = "2.51.1"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -2382,7 +2382,9 @@ def parse_uptime_seconds(text):
 
 # --- HILFSFUNKTIONEN & DISCORD OAUTH VERIFIZIERUNG ---
 def json_response(payload, status=200):
-    return web.json_response(payload, status=status, headers=CORS_HEADERS)
+    hdrs = dict(CORS_HEADERS)
+    hdrs["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return web.json_response(payload, status=status, headers=hdrs)
 
 
 def parse_int(value):
@@ -13691,9 +13693,10 @@ async def handle_bot_admin_overview(request):
 
         sec_cfg = gcfg.get("security") if isinstance(gcfg.get("security"), dict) else {}
         sec_on = bool(
-            sec_cfg.get("anti_nuke_enabled")
-            or sec_cfg.get("anti_raid_enabled")
-            or sec_cfg.get("anti_scam_enabled")
+            sec_cfg.get("antinuke_enabled")
+            or sec_cfg.get("antiraid_enabled")
+            or sec_cfg.get("antiscam_enabled")
+            or sec_cfg.get("alt_enabled")
             or sec_cfg.get("verify_enabled")
         )
         if sec_on:
@@ -15004,38 +15007,54 @@ async def handle_save_security(request):
     if antinuke_action not in ("quarantine", "kick", "ban", "log"):
         antinuke_action = "quarantine"
 
+    verify_enabled = bool(data.get("verify_enabled", cur.get("verify_enabled", False)))
+    alt_enabled = bool(data.get("alt_enabled", cur.get("alt_enabled", False)))
+
     verify_ch_id = str(data.get("verify_channel_id", cur.get("verify_channel_id", "")) or "").strip()
     if verify_ch_id:
         cid = parse_int(verify_ch_id)
-        if not cid or not await fetch_guild_text_channel(guild, cid):
-            return json_response({"error": "Verifizierungs-Kanal gehört nicht zu diesem Server."}, status=400)
+        ch_ok = bool(cid and await fetch_guild_text_channel(guild, cid))
+        if not ch_ok:
+            if verify_enabled:
+                return json_response({"error": "Verifizierungs-Kanal gehört nicht zu diesem Server."}, status=400)
+            verify_ch_id = ""
 
     verify_role_id = str(data.get("verify_role_id", cur.get("verify_role_id", "")) or "").strip()
     if verify_role_id:
         rid = parse_int(verify_role_id)
         vrole = guild.get_role(rid) if rid else None
         if not vrole:
-            return json_response({"error": "Verifizierungs-Rolle gehört nicht zu diesem Server."}, status=400)
-        verr = await _check_safe_assignable_role(request, guild, vrole, label="Verifizierungs-Rolle")
-        if verr:
-            return verr
+            if verify_enabled:
+                return json_response({"error": "Verifizierungs-Rolle gehört nicht zu diesem Server."}, status=400)
+            verify_role_id = ""
+        elif verify_enabled:
+            verr = await _check_safe_assignable_role(request, guild, vrole, label="Verifizierungs-Rolle")
+            if verr:
+                return verr
+        elif not _is_role_safe_for_auto_grant(vrole):
+            verify_role_id = ""
 
     alt_role_id = str(data.get("alt_role_id", cur.get("alt_role_id", "")) or "").strip()
     if alt_role_id:
         rid = parse_int(alt_role_id)
         arole = guild.get_role(rid) if rid else None
         if not arole:
-            return json_response({"error": "Quarantäne-Rolle gehört nicht zu diesem Server."}, status=400)
-        aerr = await _check_safe_assignable_role(request, guild, arole, label="Quarantäne-Rolle")
-        if aerr:
-            return aerr
+            if alt_enabled and alt_action == "role":
+                return json_response({"error": "Quarantäne-Rolle gehört nicht zu diesem Server."}, status=400)
+            alt_role_id = ""
+        elif alt_enabled and alt_action == "role":
+            aerr = await _check_safe_assignable_role(request, guild, arole, label="Quarantäne-Rolle")
+            if aerr:
+                return aerr
+        elif not _is_role_safe_for_auto_grant(arole):
+            alt_role_id = ""
 
     sec_cfg = {
         "antiraid_enabled": bool(data.get("antiraid_enabled", cur.get("antiraid_enabled", False))),
         "antiraid_max_joins": max(3, min(30, parse_int(data.get("antiraid_max_joins", cur.get("antiraid_max_joins", 6))) or 6)),
         "antiraid_window_sec": max(5, min(120, parse_int(data.get("antiraid_window_sec", cur.get("antiraid_window_sec", 10))) or 10)),
         "antiraid_action": antiraid_action,
-        "alt_enabled": bool(data.get("alt_enabled", cur.get("alt_enabled", False))),
+        "alt_enabled": alt_enabled,
         "alt_min_days": max(1, min(365, parse_int(data.get("alt_min_days", cur.get("alt_min_days", 7))) or 7)),
         "alt_action": alt_action,
         "alt_role_id": alt_role_id,
@@ -15046,7 +15065,7 @@ async def handle_save_security(request):
         "antinuke_threshold": max(3, min(15, parse_int(data.get("antinuke_threshold", cur.get("antinuke_threshold", 4))) or 4)),
         "antinuke_window_sec": max(10, min(120, parse_int(data.get("antinuke_window_sec", cur.get("antinuke_window_sec", 30))) or 30)),
         "antinuke_action": antinuke_action,
-        "verify_enabled": bool(data.get("verify_enabled", cur.get("verify_enabled", False))),
+        "verify_enabled": verify_enabled,
         "verify_channel_id": verify_ch_id,
         "verify_role_id": verify_role_id,
         "verify_title": str(data.get("verify_title", cur.get("verify_title", "Server-Verifizierung")) or "Server-Verifizierung").strip()[:200],

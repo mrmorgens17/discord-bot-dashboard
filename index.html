@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.51.0">
+  <meta name="dashboard-version" content="2.51.1">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -3105,7 +3105,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.51.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.51.1</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -5619,7 +5619,7 @@
  <strong>Anti-Nuke aktivieren</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Server-Owner &amp; Bot selbst sind immer ausgenommen. Bot-Rolle möglichst weit oben platzieren.</div>
  </div>
- <input type="checkbox" id="secAntiNukeEnabled">
+ <label class="se-switch"><input type="checkbox" id="secAntiNukeEnabled"><span class="se-slider"></span></label>
  </div>
  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px;">
  <div class="form-group" style="margin-bottom: 0;">
@@ -5641,7 +5641,7 @@
  </div>
  </div>
  <div class="sec-acc-save-bar">
- <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Nuke speichern</button>
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('antinuke')">Anti-Nuke speichern</button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  </div>
@@ -5685,7 +5685,7 @@
  <strong>Anti-Raid aktivieren</strong>
  <div style="font-size: 0.82rem; color: var(--text-muted);">Überwacht laufend die Beitritts-Geschwindigkeit neuer Accounts.</div>
  </div>
- <input type="checkbox" id="secAntiRaidEnabled">
+ <label class="se-switch"><input type="checkbox" id="secAntiRaidEnabled"><span class="se-slider"></span></label>
  </div>
 
  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 10px;">
@@ -5708,7 +5708,7 @@
  </div>
  </div>
  <div class="sec-acc-save-bar">
- <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Raid speichern</button>
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('antiraid')">Anti-Raid speichern</button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  </div>
@@ -5728,7 +5728,7 @@
  <strong>Mindest-Account-Alter prüfen</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Greift automatisch bei zu jungen Discord-Konten.</div>
  </div>
- <input type="checkbox" id="secAltEnabled">
+ <label class="se-switch"><input type="checkbox" id="secAltEnabled"><span class="se-slider"></span></label>
  </div>
  <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin-top: 10px;">
  <div class="form-group" style="margin-bottom: 0;">
@@ -5751,7 +5751,7 @@
  </select>
  </div>
  <div class="sec-acc-save-bar">
- <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Alt-Account-Schutz speichern</button>
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('alt')">Alt-Account-Schutz speichern</button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  </div>
@@ -5771,7 +5771,7 @@
  <strong>Anti-Scam aktivieren</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Moderatoren &amp; Admins sind ausgenommen.</div>
  </div>
- <input type="checkbox" id="secAntiScamEnabled">
+ <label class="se-switch"><input type="checkbox" id="secAntiScamEnabled"><span class="se-slider"></span></label>
  </div>
  <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-top: 10px;">
  <div class="form-group" style="margin-bottom: 0;">
@@ -5788,7 +5788,7 @@
  </div>
  </div>
  <div class="sec-acc-save-bar">
- <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">Anti-Scam speichern</button>
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('antiscam')">Anti-Scam speichern</button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
  </div>
@@ -5810,7 +5810,7 @@
  <strong>Klick-Verifizierung aktivieren</strong>
  <div style="font-size: 0.8rem; color: var(--text-muted);">Bot-Rolle muss in den Discord-Rollen über der Verifizierungs-Rolle stehen.</div>
  </div>
- <input type="checkbox" id="secVerifyEnabled">
+ <label class="se-switch"><input type="checkbox" id="secVerifyEnabled"><span class="se-slider"></span></label>
  </div>
 
  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
@@ -5851,7 +5851,7 @@
 
  <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
  <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
- <button type="button" class="btn btn-primary" onclick="saveSecuritySettings()">
+ <button type="button" class="btn btn-primary" onclick="saveSecuritySettings('verify')">
  Verifizierung speichern
  </button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
@@ -8582,7 +8582,7 @@
       if (apiKey) {
         headers["X-API-Key"] = apiKey;
       }
-      return fetch(`${getApiBase()}${path}`, Object.assign({}, options, { headers }));
+      return fetch(`${getApiBase()}${path}`, Object.assign({ cache: 'no-store' }, options, { headers }));
     }
 
     async function extractApiError(resp, fallback = "Unbekannter Fehler") {
@@ -11306,12 +11306,12 @@
       };
     }
 
-    async function saveSecuritySettings() {
+    async function saveSecuritySettings(sectionKey = '') {
       document.querySelectorAll('.sec-inline-save-status').forEach(el => {
         el.textContent = "Speichere...";
         el.style.color = "var(--text-muted)";
       });
-      await saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', 'Server-Sicherheit gespeichert');
+      const ok = await saveSimpleModule('/api/security/save', collectSecurityPayload(), 'securitySaveStatus', 'Server-Sicherheit gespeichert', true);
       const mainSt = document.getElementById('securitySaveStatus');
       const txt = mainSt ? mainSt.textContent : "";
       const col = mainSt ? mainSt.style.color : "";
@@ -11326,7 +11326,27 @@
           });
         }, 4200);
       }
-      loadGuildSecurityAudit();
+      if (!ok) return;
+      const meta = {
+        antinuke: { id: 'secAntiNukeEnabled', label: 'Anti-Nuke' },
+        antiraid: { id: 'secAntiRaidEnabled', label: 'Anti-Raid' },
+        alt: { id: 'secAltEnabled', label: 'Alt-Account-Schutz' },
+        antiscam: { id: 'secAntiScamEnabled', label: 'Anti-Scam' },
+        verify: { id: 'secVerifyEnabled', label: 'Klick-Verifizierung' }
+      }[sectionKey];
+      if (meta) {
+        const isOn = Boolean(document.getElementById(meta.id)?.checked);
+        if (!isOn) {
+          uiNotify(`${meta.label} gespeichert – Schalter ist noch aus (zum Aktivieren oben einschalten).`, 'warn');
+        } else if (sectionKey === 'verify' && !document.getElementById('secVerifyRoleSelect')?.value) {
+          uiNotify('Verifizierung gespeichert – wähle noch eine Mitglieder-Rolle für 10/10 Punkte.', 'warn');
+        } else {
+          uiNotify(`${meta.label} aktiviert & gespeichert!`, 'ok');
+        }
+      } else {
+        uiNotify('Server-Sicherheit gespeichert!', 'ok');
+      }
+      await loadGuildSecurityAudit();
     }
 
     // --- v2.36.0: THEMES, SIDEBAR-SUCHE, ÜBERSICHT, SECURITY-AUDIT, BEWERBUNGEN, COINS-SHOP & GEBURTSTAGE ---
@@ -13178,14 +13198,14 @@
       }
     }
 
-    async function saveSimpleModule(endpoint, payload, statusElId, successMsg) {
+    async function saveSimpleModule(endpoint, payload, statusElId, successMsg, silentToast = false) {
       const guildId = document.getElementById('serverSelect')?.value;
       const statusSpan = document.getElementById(statusElId);
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus.");
+      if (!guildId) { uiNotify("Bitte wähle zuerst oben einen Server aus."); return false; }
 
       if (statusSpan) {
         statusSpan.innerText = "Speichere...";
-        statusSpan.style.color = "#aaa";
+        statusSpan.style.color = "var(--text-muted)";
       }
 
       try {
@@ -13198,17 +13218,22 @@
           updateAllSidebarDots();
           if (statusSpan) {
             statusSpan.innerText = successMsg;
-            statusSpan.style.color = "#4ade80";
+            statusSpan.style.color = "var(--success)";
             setTimeout(() => { statusSpan.innerText = ""; }, 4000);
           }
+          if (!silentToast && successMsg) uiNotify(successMsg, 'ok');
+          return true;
         } else {
           throw new Error(await extractApiError(resp, "Fehler beim Speichern"));
         }
       } catch (e) {
+        const msg = e.message || "Fehler beim Speichern";
         if (statusSpan) {
-          statusSpan.innerText = `${e.message || "Fehler beim Speichern"}`;
-          statusSpan.style.color = "#f87171";
+          statusSpan.innerText = `${msg}`;
+          statusSpan.style.color = "var(--danger)";
         }
+        uiNotify(msg, 'err');
+        return false;
       }
     }
 
@@ -17278,17 +17303,20 @@
 
         if (resp.ok) {
           updateAllSidebarDots();
-          if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
+          if (typeof loadGuildSecurityAudit === 'function') await loadGuildSecurityAudit();
           statusSpan.innerText = "Moderator-Einstellungen gespeichert!";
-          statusSpan.style.color = "#4ade80";
+          statusSpan.style.color = "var(--success)";
+          uiNotify("Auto-Moderation gespeichert!", 'ok');
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
           const msg = await extractApiError(resp, "Fehler beim Speichern");
           throw new Error(msg);
         }
       } catch (e) {
-        statusSpan.innerText = `${e.message || "Fehler (Bot offline oder Port prüfen)"}`;
-        statusSpan.style.color = "#f87171";
+        const msg = e.message || "Fehler (Bot offline oder Port prüfen)";
+        statusSpan.innerText = `${msg}`;
+        statusSpan.style.color = "var(--danger)";
+        uiNotify(msg, 'err');
       }
     }
 
