@@ -1,4 +1,4 @@
-const CACHE_NAME = "morgens-bot-pwa-v16";
+const CACHE_NAME = "morgens-bot-pwa-v17";
 const STATIC_ASSETS = [
   "./manifest.json",
   "./icon-192.png",
@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Dashboard HTML: Network-first, nur saubere 200-Antworten ohne OAuth-Query cachen
-  const isCleanDashboardDoc = (url.pathname === "/" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html")) && !url.search;
+  const isCleanDashboardDoc = req.mode === "navigate" && (url.pathname === "/" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html")) && !url.search;
   if (isCleanDashboardDoc) {
     event.respondWith(
       fetch(req)

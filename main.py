@@ -6,6 +6,7 @@ import sys
 import copy
 import html
 import hmac
+import unicodedata
 import json
 import math
 import time
@@ -46,7 +47,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.54.0"
+BOT_VERSION = "2.55.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -3256,7 +3257,10 @@ async def open_ticket_for_interaction(interaction: discord.Interaction, button_c
         if open_files:
             send_kwargs["files"] = open_files
 
-        await channel.send(**send_kwargs)
+        try:
+            await channel.send(**send_kwargs)
+        finally:
+            _close_discord_files(open_files)
         await interaction.followup.send(f"Dein Ticket (**{btn_label}**) wurde erstellt: {channel.mention}", ephemeral=True)
     except discord.Forbidden:
         await interaction.followup.send("Dem Bot fehlen Berechtigungen zum Erstellen von Kanälen!", ephemeral=True)
@@ -8701,6 +8705,8 @@ def _normalize_free_game_title(raw_title: str) -> str:
         if updated == s:
             break
         s = updated
+    s = s.replace("ß", "ss")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]", "", s)
 
 
@@ -10334,11 +10340,9 @@ async def handle_guild_leaderboard(request):
 
 
 def _sanitize_embed_image_url(raw_url, guild_id: int) -> str:
-    url = str(raw_url or "").strip()[:600]
-    if not url:
+    url = re.sub(r"[\x00-\x1f\x7f]", "", str(raw_url or "")).strip()[:600]
+    if not url or re.search(r"\s", url):
         return ""
-    if re.match(r"^https?://", url, re.IGNORECASE):
-        return url
     gid = parse_int(guild_id)
     if gid:
         m = re.fullmatch(
@@ -10348,7 +10352,39 @@ def _sanitize_embed_image_url(raw_url, guild_id: int) -> str:
         )
         if m and int(m.group(1)) == gid:
             return f"/obs-media/{gid}/{m.group(2)}"
-    return ""
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            return ""
+        host = parsed.hostname.strip().lower().rstrip(".")
+        if not host or host in ("localhost", "metadata", "metadata.google.internal"):
+            return ""
+        if host.endswith((".local", ".internal")):
+            return ""
+        try:
+            ip = ipaddress.ip_address(host)
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_reserved
+                or ip.is_multicast
+                or ip.is_unspecified
+            ):
+                return ""
+        except ValueError:
+            pass
+        return url
+    except Exception:
+        return ""
+
+
+def _close_discord_files(files):
+    for f in (files or ()):
+        try:
+            f.close()
+        except Exception:
+            pass
 
 
 def _apply_embed_media(
@@ -10443,34 +10479,36 @@ async def handle_send_message(request):
             banner_url=banner_url,
             footer_text=footer_text,
         )
+        try:
+            has_embed_content = bool(
+                embed.title
+                or embed.description
+                or (embed.author and (embed.author.name or embed.author.icon_url))
+                or (embed.thumbnail and embed.thumbnail.url)
+                or (embed.image and embed.image.url)
+                or (embed.footer and embed.footer.text)
+            )
+            if not content and not has_embed_content:
+                return json_response({"error": "Nachrichtentext oder gültiges Bild darf nicht komplett leer sein."}, status=400)
 
-        has_embed_content = bool(
-            embed.title
-            or embed.description
-            or (embed.author and (embed.author.name or embed.author.icon_url))
-            or (embed.thumbnail and embed.thumbnail.url)
-            or (embed.image and embed.image.url)
-            or (embed.footer and embed.footer.text)
-        )
-        if not content and not has_embed_content:
-            return json_response({"error": "Nachrichtentext oder gültiges Bild darf nicht komplett leer sein."}, status=400)
+            if has_embed_content and len(embed) > 5800:
+                embed.description = (embed.description or "")[:3000] if embed.description else None
+                if embed.footer and embed.footer.text and len(embed.footer.text) > 500:
+                    embed.set_footer(text=embed.footer.text[:500])
 
-        if has_embed_content and len(embed) > 5800:
-            embed.description = (embed.description or "")[:3000] if embed.description else None
-            if embed.footer and embed.footer.text and len(embed.footer.text) > 500:
-                embed.set_footer(text=embed.footer.text[:500])
+            send_kwargs = {
+                "content": content or None,
+                "allowed_mentions": discord.AllowedMentions(everyone=True, roles=True, users=True),
+            }
+            if has_embed_content:
+                send_kwargs["embed"] = embed
+            if attached_files:
+                send_kwargs["files"] = attached_files
 
-        send_kwargs = {
-            "content": content or None,
-            "allowed_mentions": discord.AllowedMentions(everyone=True, roles=True, users=True),
-        }
-        if has_embed_content:
-            send_kwargs["embed"] = embed
-        if attached_files:
-            send_kwargs["files"] = attached_files
-
-        await channel.send(**send_kwargs)
-        return json_response({"success": True})
+            await channel.send(**send_kwargs)
+            return json_response({"success": True})
+        finally:
+            _close_discord_files(attached_files)
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
     except Exception as e:
@@ -11499,6 +11537,9 @@ def _record_guild_analytics(guild_id: int, kind: str, channel=None):
         hm = an.setdefault("hourly_messages", {})
         hour_key = f"{_get_guild_now(guild_id).hour:02d}"
         hm[hour_key] = int(hm.get(hour_key, 0) or 0) + 1
+        dh = an.setdefault("daily_hours", {})
+        day_h = dh.setdefault(day_key, {})
+        day_h[hour_key] = int(day_h.get(hour_key, 0) or 0) + 1
         if channel and getattr(channel, "id", None):
             ch_name = getattr(channel, "name", "kanal")[:60]
             tc = an.setdefault("top_channels", {})
@@ -11528,7 +11569,7 @@ def _record_guild_analytics(guild_id: int, kind: str, channel=None):
 
     # Älter als 35 Tage bereinigen
     cutoff = (datetime.now(timezone.utc) - timedelta(days=35)).strftime("%Y-%m-%d")
-    for bucket in ("daily_messages", "daily_joins", "daily_leaves", "daily_channels"):
+    for bucket in ("daily_messages", "daily_joins", "daily_leaves", "daily_channels", "daily_hours"):
         bdict = an.get(bucket)
         if isinstance(bdict, dict):
             for k in [dk for dk in bdict.keys() if dk < cutoff]:
@@ -11582,6 +11623,7 @@ async def handle_guild_analytics(request):
     tc = an.get("top_channels") or {}
     hm = an.get("hourly_messages") or {}
     dc = an.get("daily_channels") or {}
+    dh = an.get("daily_hours") or {}
 
     weekdays_de = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     today = datetime.now(timezone.utc).date()
@@ -11650,9 +11692,29 @@ async def handle_guild_analytics(request):
         else None
     )
 
-    total_tc_msgs = sum(int((info or {}).get("count", 0) or 0) for info in tc.values() if isinstance(info, dict))
+    period_tc = {}
+    for day_obj in days:
+        day_ch_raw = dc.get(day_obj["date"]) if isinstance(dc.get(day_obj["date"]), dict) else {}
+        for cid_s, info in day_ch_raw.items():
+            if not isinstance(info, dict):
+                continue
+            cnt = int(info.get("count", 0) or 0)
+            if cnt <= 0:
+                continue
+            cur_p = period_tc.get(cid_s) or {"name": str(info.get("name") or cid_s), "count": 0}
+            cur_p["count"] += cnt
+            period_tc[cid_s] = cur_p
+
+    if period_tc:
+        source_tc = period_tc
+        channels_scope = "period"
+    else:
+        source_tc = tc
+        channels_scope = "all_time"
+
+    total_tc_msgs = sum(int((info or {}).get("count", 0) or 0) for info in source_tc.values() if isinstance(info, dict))
     top_channels = []
-    for cid_str, info in sorted(tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:12]:
+    for cid_str, info in sorted(source_tc.items(), key=lambda kv: int((kv[1] or {}).get("count", 0)), reverse=True)[:12]:
         if isinstance(info, dict) and int(info.get("count", 0) or 0) > 0:
             cnt = int(info.get("count", 0) or 0)
             ch = guild.get_channel(parse_int(cid_str))
@@ -11667,8 +11729,14 @@ async def handle_guild_analytics(request):
                 }
             )
 
+    period_hm = {}
+    for day_obj in days:
+        day_h_raw = dh.get(day_obj["date"]) if isinstance(dh.get(day_obj["date"]), dict) else {}
+        for h_key, h_val in day_h_raw.items():
+            period_hm[str(h_key)] = int(period_hm.get(str(h_key), 0) or 0) + int(h_val or 0)
+    source_hm = period_hm if any(v > 0 for v in period_hm.values()) else hm
     hourly = [
-        {"hour": h, "label": f"{h:02d}:00", "count": int(hm.get(f"{h:02d}", 0) or 0)}
+        {"hour": h, "label": f"{h:02d}:00", "count": int(source_hm.get(f"{h:02d}", 0) or 0)}
         for h in range(24)
     ]
 
@@ -11710,6 +11778,7 @@ async def handle_guild_analytics(request):
             },
             "hourly": hourly,
             "top_channels": top_channels,
+            "channels_scope": channels_scope,
             "recent_joins": recent_joins,
             "totals": {
                 "messages": period_msgs,
@@ -14494,13 +14563,16 @@ async def handle_post_ticket_panel(request):
             banner_url=tickets_cfg["panel_banner_url"],
             footer_text=tickets_cfg["panel_footer"],
         )
-        send_kwargs = {
-            "embed": embed,
-            "view": build_ticket_panel_view(tickets_cfg["panel_buttons"]),
-        }
-        if attached_files:
-            send_kwargs["files"] = attached_files
-        await channel.send(**send_kwargs)
+        try:
+            send_kwargs = {
+                "embed": embed,
+                "view": build_ticket_panel_view(tickets_cfg["panel_buttons"]),
+            }
+            if attached_files:
+                send_kwargs["files"] = attached_files
+            await channel.send(**send_kwargs)
+        finally:
+            _close_discord_files(attached_files)
         return json_response({"success": True})
     except discord.Forbidden:
         return json_response({"error": "Dem Bot fehlen Berechtigungen in diesem Kanal."}, status=403)
@@ -15485,11 +15557,7 @@ async def handle_post_verify_panel(request):
                 send_kwargs["files"] = attached_files
             await ch.send(**send_kwargs)
         finally:
-            for f in attached_files:
-                try:
-                    f.close()
-                except Exception:
-                    pass
+            _close_discord_files(attached_files)
         asyncio.create_task(_log_dashboard_change(request, guild, "Verifizierungs-Panel", f"Panel in #{ch.name} gepostet."))
         return json_response({"success": True})
     except discord.Forbidden:

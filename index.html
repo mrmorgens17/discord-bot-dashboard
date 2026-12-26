@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.54.0">
+  <meta name="dashboard-version" content="2.55.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -1233,19 +1233,66 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       padding: 12px 14px;
       background: var(--bg-dark);
       border: 1px solid var(--border-color);
       border-radius: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
+      transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
     }
 
-    .toggle-row input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      accent-color: var(--primary);
+    .toggle-row:hover {
+      border-color: var(--border-strong);
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    /* Einheitlicher Dark-Studio-Kippschalter für alle .toggle-row Checkboxen */
+    .toggle-row > input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 40px;
+      min-width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+      border-radius: 999px;
+      background: var(--border-strong);
+      border: 1px solid var(--border-color);
       cursor: pointer;
+      transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease);
+    }
+
+    .toggle-row > input[type="checkbox"]::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e4e4e7;
+      transition: transform 0.16s var(--ease), background-color 0.16s var(--ease);
+    }
+
+    .toggle-row > input[type="checkbox"]:checked {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .toggle-row > input[type="checkbox"]:checked::after {
+      transform: translateX(18px);
+      background: #ffffff;
+    }
+
+    .toggle-row > input[type="checkbox"]:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .toggle-row > input[type="checkbox"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
 
     .emoji-grid {
@@ -2840,6 +2887,167 @@
       .fg-grid { grid-template-columns: 1fr; }
       .fg-apply-bar { grid-template-columns: 1fr; }
     }
+
+    /* === STUDIO POLISH v2.55.0: Einheitliche Buttons, Checkboxen, Inputs & Dialoge === */
+    .card {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):hover,
+    textarea:hover,
+    select:hover {
+      border-color: var(--border-strong);
+    }
+
+    input[type="checkbox"]:not(.se-switch input):not(.toggle-row > input[type="checkbox"]) {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      min-width: 16px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-dark);
+      display: inline-grid;
+      place-content: center;
+      cursor: pointer;
+      vertical-align: middle;
+      transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease);
+    }
+
+    input[type="checkbox"]:not(.se-switch input):not(.toggle-row > input[type="checkbox"])::before {
+      content: "";
+      width: 9px;
+      height: 5px;
+      border-left: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      transform: rotate(-45deg) scale(0);
+      transform-origin: center;
+      margin-top: -1px;
+      transition: transform 0.12s var(--ease);
+    }
+
+    input[type="checkbox"]:not(.se-switch input):not(.toggle-row > input[type="checkbox"]):checked {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    input[type="checkbox"]:not(.se-switch input):not(.toggle-row > input[type="checkbox"]):checked::before {
+      transform: rotate(-45deg) scale(1);
+    }
+
+    input[type="checkbox"]:not(.se-switch input):not(.toggle-row > input[type="checkbox"]):focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .btn-secondary {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: #46464f;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+    }
+
+    .btn-success {
+      background: rgba(76, 195, 138, 0.14);
+      color: var(--success);
+      border: 1px solid rgba(76, 195, 138, 0.38);
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: rgba(76, 195, 138, 0.22);
+      border-color: rgba(76, 195, 138, 0.55);
+    }
+
+    .studio-dialog {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 0;
+      max-width: 440px;
+      width: calc(100% - 32px);
+      margin: auto;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .studio-dialog::backdrop {
+      background: rgba(5, 5, 8, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    .studio-dialog-head {
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .studio-dialog-body {
+      padding: 16px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .studio-dialog-msg {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .studio-dialog-input {
+      width: 100%;
+      background: var(--bg-dark);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      color: var(--text-main);
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-family: var(--font-mono);
+    }
+
+    .studio-dialog-input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .studio-dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 16px;
+      border-top: 1px solid var(--border-color);
+      background: rgba(0, 0, 0, 0.16);
+      border-radius: 0 0 10px 10px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .toggle-row > input[type="checkbox"],
+      .toggle-row > input[type="checkbox"]::after,
+      input[type="checkbox"]::before {
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -3635,7 +3843,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.54.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.55.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -4792,7 +5000,7 @@
 
  <label style="margin-bottom: 8px; display: block;">Profil-Vorschau</label>
  <div style="background: #111214; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); max-width: 340px;">
- <div id="previewProfileBanner" style="height: 68px; background: linear-gradient(135deg, #5865F2, #772ce8);"></div>
+ <div id="previewProfileBanner" style="height: 68px; background: var(--bg-card-hover); border-bottom: 1px solid var(--border-color);"></div>
  <div style="padding: 0 16px 16px; position: relative;">
  <div style="position: relative; width: 72px; height: 72px; margin-top: -36px; margin-bottom: 10px;">
  <img id="previewProfileAvatar" src="./icon-192.png" alt="Bot" style="width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 5px solid #111214; background: #1e1f22;">
@@ -5166,7 +5374,7 @@
  <button class="btn" style="background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong);" onclick="copySupportInviteLink()">
  <i class="fa-solid fa-copy"></i> Einladungslink kopieren
  </button>
- <button class="btn" style="background: linear-gradient(135deg, #5865F2, #9146FF); color: #fff;" onclick="toggleAiHelpChat(true)">
+ <button class="btn btn-primary" onclick="toggleAiHelpChat(true)">
  <i class="fa-solid fa-circle-question"></i> Hilfe-Assistent öffnen
  </button>
  <a href="./terms.html" target="_blank" rel="noopener noreferrer" class="btn" style="background: #181b26; color: var(--text-muted); border: 1px solid var(--border-color);">
@@ -6340,7 +6548,7 @@
  <button type="button" class="btn btn-danger" style="flex: 1; min-width: 170px;" onclick="triggerServerLockdown('lock')">
  <i class="fa-solid fa-lock"></i> Notfall-Lockdown aktivieren
  </button>
- <button type="button" class="btn" style="background: #23A55A; color: #fff; flex: 1; min-width: 170px;" onclick="triggerServerLockdown('unlock')">
+ <button type="button" class="btn btn-success" style="flex: 1; min-width: 170px;" onclick="triggerServerLockdown('unlock')">
  <i class="fa-solid fa-lock-open"></i> Lockdown aufheben
  </button>
  </div>
@@ -6565,7 +6773,7 @@
  </button>
  <span class="sec-inline-save-status" style="font-size: 0.85rem;"></span>
  </div>
- <button type="button" class="btn" style="background: #23A55A; color: #fff; width: 100%;" onclick="postVerifyPanelViaBot()">
+ <button type="button" class="btn btn-success" style="width: 100%;" onclick="postVerifyPanelViaBot()">
  <i class="fa-solid fa-circle-check"></i> Verifizierungs-Panel jetzt in Discord posten
  </button>
  </div>
@@ -8121,7 +8329,7 @@
  <input type="text" id="cbTiktokUser" placeholder="@TikTok-Benutzername (z. B. Mr.Morgens)" style="width:100%; padding:7px 10px; font-size:0.84rem;">
  </div>
  <div style="display:flex; gap:6px; flex-wrap:wrap;">
- <button type="button" class="btn" style="background: linear-gradient(90deg, #25F4EE, #FE2C55); color: #0b0d14; font-weight: 500; padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('tiktok')">
+ <button type="button" class="btn btn-secondary" style="padding: 7px 12px; font-size: 0.82rem; flex: 1;" onclick="connectObsChatPlatform('tiktok')">
  <i class="fa-brands fa-tiktok"></i> Mit TikTok verbinden
  </button>
  <a href="https://tikfinity.zerody.one/" target="_blank" rel="noopener noreferrer" class="btn" style="background: #23283a; color: #67e8f9; padding: 7px 10px; font-size: 0.78rem;" title="TikFinity für TikTok-Login + Webhook öffnen">
@@ -8787,9 +8995,10 @@
       const shareUrl = getInstallShareUrl();
       try {
         await navigator.clipboard.writeText(shareUrl);
-        uiNotify("Link wurde kopiert! Du kannst ihn einfach ans Handy schicken.");
+        uiNotify("Link wurde kopiert! Du kannst ihn einfach ans Handy schicken.", 'ok');
       } catch (_) {
-        prompt("Kopiere diesen Link für dein Handy:", shareUrl);
+        const res = await studioPrompt("Kopiere diesen Link für dein Handy:", shareUrl, { title: "Handy-Link", readonly: true, confirmText: "Kopieren" });
+        if (res) copyWithToast(res, "Link");
       }
     }
 
@@ -8797,9 +9006,10 @@
       const url = "https://discord.gg/M2EQRjjmaH";
       try {
         await navigator.clipboard.writeText(url);
-        uiNotify("Support-Discord-Link wurde kopiert!");
+        uiNotify("Support-Discord-Link wurde kopiert!", 'ok');
       } catch (_) {
-        prompt("Support-Discord-Link:", url);
+        const res = await studioPrompt("Support-Discord-Link:", url, { title: "Support-Link", readonly: true, confirmText: "Kopieren" });
+        if (res) copyWithToast(res, "Support-Link");
       }
     }
 
@@ -10466,6 +10676,23 @@
       });
     }
 
+    function refreshChannelNameInDropdowns(chId, newName) {
+      const targetId = String(chId || '');
+      const cleanName = String(newName || '').trim();
+      if (!targetId || !cleanName) return;
+      document.querySelectorAll('select').forEach(sel => {
+        Array.from(sel.options || []).forEach(opt => {
+          if (String(opt.value) !== targetId) return;
+          const oldTxt = String(opt.textContent || '');
+          const m = oldTxt.match(/^([#🔊📁]\s*)/);
+          const suffixM = oldTxt.match(/(\s*\((?:Text|Sprach)\))$/);
+          const prefix = m ? m[1] : '';
+          const suffix = suffixM ? suffixM[1] : '';
+          opt.textContent = `${prefix}${cleanName}${suffix}`;
+        });
+      });
+    }
+
     async function applyFontToDiscordChannel() {
       const guildId = document.getElementById('serverSelect')?.value;
       const chId = document.getElementById('fontApplyChannelSelect')?.value;
@@ -10489,11 +10716,11 @@
         const msg = `Kanal umbenannt: ${data.old_name} → ${data.new_name}`;
         if (st) { st.textContent = msg; st.style.color = 'var(--success)'; }
         showStudioToast('Kanalname aktualisiert', 'ok');
-        await onServerChange();
+        refreshChannelNameInDropdowns(data.channel_id || chId, data.new_name || newName);
         setTimeout(() => { if (st && st.textContent === msg) st.textContent = ''; }, 6000);
       } catch (e) {
         if (st) { st.textContent = e.message; st.style.color = 'var(--danger)'; }
-        uiNotify(e.message, 'error');
+        uiNotify(e.message, 'err');
       }
     }
 
@@ -11406,6 +11633,12 @@
       });
     }
 
+    function _escapeCsvCell(value) {
+      const s = String(value ?? '').replace(/"/g, '""');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return /[;"\r\n]/.test(safe) ? `"${safe}"` : safe;
+    }
+
     function exportAnalyticsCsv() {
       const data = _analyticsState.data;
       const days = Array.isArray(data?.days) ? data.days : [];
@@ -11413,7 +11646,14 @@
       const lines = ['Datum;Wochentag;Nachrichten;Beitritte;Austritte;Netto'];
       days.forEach(d => {
         const net = Number(d.net ?? ((Number(d.joins) || 0) - (Number(d.leaves) || 0)));
-        lines.push(`${d.date};${d.weekday || ''};${Number(d.messages) || 0};${Number(d.joins) || 0};${Number(d.leaves) || 0};${net}`);
+        lines.push([
+          _escapeCsvCell(d.date),
+          _escapeCsvCell(d.weekday || ''),
+          Number(d.messages) || 0,
+          Number(d.joins) || 0,
+          Number(d.leaves) || 0,
+          net
+        ].join(';'));
       });
       const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -11575,7 +11815,11 @@
         fileInputEl.value = "";
         return uiNotify("Bitte wähle zuerst oben einen Ziel-Server aus!");
       }
-      if (!confirm(`Möchtest du das Backup „${file.name}“ wirklich in den aktuell ausgewählten Server importieren? (Bestehende Texte/Regeln werden überschrieben – Kanäle/Rollen fremder Server werden sicher übersprungen.)`)) {
+      const okImport = await studioConfirm(
+        `Möchtest du das Backup „${file.name}“ wirklich in den aktuell ausgewählten Server importieren?\n\nBestehende Texte und Regeln werden überschrieben – Kanäle und Rollen fremder Server werden sicher übersprungen.`,
+        { title: 'Backup importieren', confirmText: 'Importieren', variant: 'primary' }
+      );
+      if (!okImport) {
         fileInputEl.value = "";
         return;
       }
@@ -11761,7 +12005,14 @@
       const u = String(rawUrl || "").trim();
       if (!u) return "";
       const low = u.toLowerCase();
-      if (/^https?:\/\//i.test(u)) return u;
+      if (/^https?:\/\//i.test(u)) {
+        try {
+          const parsed = new URL(u);
+          return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+        } catch (_) {
+          return "";
+        }
+      }
       if (low.startsWith("data:image/") && !low.startsWith("data:image/svg")) return u;
       if (low.startsWith("data:audio/")) return u;
       if (u.startsWith("/obs-media/")) return `${getApiBase()}${u}`;
@@ -12093,7 +12344,7 @@
     async function resetObsWidgetToken() {
       const guildId = document.getElementById('serverSelect')?.value;
       if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus.");
-      if (!confirm("Möchtest du wirklich eine neue geheime Widget-URL erzeugen? Die alte URL in OBS funktioniert danach nicht mehr.")) return;
+      if (!(await studioConfirm("Möchtest du wirklich eine neue geheime Widget-URL erzeugen? Die alte URL in OBS funktioniert danach nicht mehr.", { title: "Widget-URL neu erzeugen", confirmText: "Neu erzeugen", variant: "danger" }))) return;
       const st = document.getElementById('obsWidgetBarStatus');
       try {
         const resp = await apiFetch('/api/obs-alerts/reset-token', {
@@ -12494,7 +12745,7 @@
     async function resetObsChatWidgetToken() {
       const guildId = document.getElementById('serverSelect')?.value;
       if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus.");
-      if (!confirm("Möchtest du wirklich eine neue Chat-Box Widget-URL erzeugen?")) return;
+      if (!(await studioConfirm("Möchtest du wirklich eine neue Chat-Box Widget-URL erzeugen?", { title: "Chat-Box URL neu erzeugen", confirmText: "Neu erzeugen", variant: "danger" }))) return;
       const st = document.getElementById('obsChatBarStatus');
       try {
         const resp = await apiFetch('/api/obs-chatbox/reset-token', {
@@ -13088,9 +13339,115 @@
       _studioToastTimer = setTimeout(() => { el.classList.remove('visible'); }, dur);
     }
 
+    function studioConfirm(message, opts = {}) {
+      const title = opts.title || 'Bestätigen';
+      const confirmText = opts.confirmText || 'Bestätigen';
+      const cancelText = opts.cancelText || 'Abbrechen';
+      const variant = opts.variant === 'danger' ? 'danger' : 'primary';
+      return new Promise(resolve => {
+        const dlg = document.createElement('dialog');
+        dlg.className = 'studio-dialog';
+        const head = document.createElement('div');
+        head.className = 'studio-dialog-head';
+        head.textContent = title;
+        const body = document.createElement('div');
+        body.className = 'studio-dialog-body';
+        const msg = document.createElement('p');
+        msg.className = 'studio-dialog-msg';
+        msg.textContent = String(message || '');
+        body.appendChild(msg);
+        const foot = document.createElement('div');
+        foot.className = 'studio-dialog-foot';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-ghost';
+        cancelBtn.textContent = cancelText;
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = `btn btn-${variant}`;
+        okBtn.textContent = confirmText;
+        foot.append(cancelBtn, okBtn);
+        dlg.append(head, body, foot);
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          try { if (dlg.open) dlg.close(); } catch (_) {}
+          dlg.remove();
+          resolve(val);
+        };
+        cancelBtn.onclick = () => done(false);
+        okBtn.onclick = () => done(true);
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+        dlg.addEventListener('click', (e) => { if (e.target === dlg) done(false); });
+        document.body.appendChild(dlg);
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open', 'open');
+        okBtn.focus();
+      });
+    }
+
+    function studioPrompt(message, defaultValue = '', opts = {}) {
+      const title = opts.title || 'Eingabe';
+      const confirmText = opts.confirmText || 'Übernehmen';
+      const cancelText = opts.cancelText || 'Schließen';
+      const isReadonly = Boolean(opts.readonly);
+      return new Promise(resolve => {
+        const dlg = document.createElement('dialog');
+        dlg.className = 'studio-dialog';
+        const head = document.createElement('div');
+        head.className = 'studio-dialog-head';
+        head.textContent = title;
+        const body = document.createElement('div');
+        body.className = 'studio-dialog-body';
+        const msg = document.createElement('p');
+        msg.className = 'studio-dialog-msg';
+        msg.textContent = String(message || '');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'studio-dialog-input';
+        input.value = String(defaultValue || '');
+        if (isReadonly) input.readOnly = true;
+        body.append(msg, input);
+        const foot = document.createElement('div');
+        foot.className = 'studio-dialog-foot';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-ghost';
+        cancelBtn.textContent = cancelText;
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'btn btn-primary';
+        okBtn.textContent = confirmText;
+        foot.append(cancelBtn, okBtn);
+        dlg.append(head, body, foot);
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          try { if (dlg.open) dlg.close(); } catch (_) {}
+          dlg.remove();
+          resolve(val);
+        };
+        cancelBtn.onclick = () => done(null);
+        okBtn.onclick = () => done(input.value);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); done(input.value); }
+        });
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+        dlg.addEventListener('click', (e) => { if (e.target === dlg) done(null); });
+        document.body.appendChild(dlg);
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open', 'open');
+        input.focus();
+        input.select();
+      });
+    }
+
     function uiNotify(msg, variant = '') {
       const text = String(msg || '');
-      let v = variant;
+      const vMap = { ok: 'ok', success: 'ok', info: 'ok', warn: 'warn', warning: 'warn', err: 'err', error: 'err' };
+      let v = vMap[String(variant || '').toLowerCase()] || '';
       if (!v) {
         const low = text.toLowerCase();
         if (low.includes('fehler') || low.includes('fehlgeschlagen') || low.includes('ungültig')) v = 'err';
@@ -14456,7 +14813,7 @@
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('secLockdownStatus');
       if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (action === 'lock' && !confirm("Wirklich ALLE Textkanäle dieses Servers sofort für @everyone sperren?")) return;
+      if (action === 'lock' && !(await studioConfirm("Wirklich ALLE Textkanäle dieses Servers sofort für @everyone sperren?", { title: "Notfall-Lockdown", confirmText: "Sofort sperren", variant: "danger" }))) return;
       const reason = (document.getElementById('secLockdownReason')?.value || "").trim() || "Notfall-Lockdown";
       if (st) { st.textContent = action === 'lock' ? "Sperre alle Textkanäle..." : "Hebe Lockdown auf..."; st.style.color = "#aaa"; }
       try {
@@ -14508,12 +14865,12 @@
         updateAllSidebarDots();
         const okMsg = "Verifizierungs-Panel in Discord gepostet & aktiviert!";
         setVerifyStatus(okMsg, "#4ade80");
-        uiNotify(okMsg, 'success');
+        uiNotify(okMsg, 'ok');
         if (typeof loadGuildSecurityAudit === 'function') await loadGuildSecurityAudit();
         setTimeout(() => { setVerifyStatus("", ""); }, 5000);
       } catch (e) {
         setVerifyStatus(`${e.message}`, "#f87171");
-        uiNotify(`${e.message}`, 'error');
+        uiNotify(`${e.message}`, 'err');
       }
     }
 
@@ -16067,8 +16424,8 @@
       }
     }
 
-    function resetBuiltinModuleTexts() {
-      if (!confirm("Möchtest du alle Antwort-Texte der eingebauten Module auf Standard zurücksetzen?")) return;
+    async function resetBuiltinModuleTexts() {
+      if (!(await studioConfirm("Möchtest du alle Antwort-Texte der eingebauten Module auf Standard zurücksetzen?", { title: "Module zurücksetzen", confirmText: "Zurücksetzen", variant: "danger" }))) return;
       tcState.module_configs = mergeBuiltinModuleConfigs(null);
       renderBuiltinTwitchModules();
       saveTwitchModules();
@@ -16841,8 +17198,8 @@
       }, 'tcSettingsSaveStatus', enabled ? 'Gespeichert – Twitch Chatbot verbindet sich!' : 'Einstellungen gespeichert!');
     }
 
-    function clearTwitchChatbotToken() {
-      if (!confirm("Möchtest du den gespeicherten Twitch OAuth-Token wirklich löschen?")) return;
+    async function clearTwitchChatbotToken() {
+      if (!(await studioConfirm("Möchtest du den gespeicherten Twitch OAuth-Token wirklich löschen?", { title: "Twitch-Token löschen", confirmText: "Token löschen", variant: "danger" }))) return;
       saveTwitchChatbotSection({
         settings: {
           enabled: false,
@@ -17174,8 +17531,12 @@
       }
 
       const avatarEl = document.getElementById('discordAvatar');
-      if (avatarEl && user.avatar) {
-        avatarEl.innerHTML = `<img src="https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png">`;
+      if (avatarEl && user.avatar && user.id) {
+        avatarEl.textContent = '';
+        const img = document.createElement('img');
+        img.src = `https://cdn.discordapp.com/avatars/${encodeURIComponent(String(user.id))}/${encodeURIComponent(String(user.avatar))}.png`;
+        img.alt = '';
+        avatarEl.appendChild(img);
       }
 
       const guildsPromise = fetch('https://discord.com/api/users/@me/guilds', {
