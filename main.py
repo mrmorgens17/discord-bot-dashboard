@@ -47,7 +47,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.55.0"
+BOT_VERSION = "2.56.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -16497,6 +16497,7 @@ async def handle_upload_obs_media(request):
 
 # --- OBS CHAT-BOX (LIVE TWITCH CHAT OVERLAY FÜR OBS MIT 10 DESIGNS & 7TV/BTTV/FFZ/TWITCH EMOTES) ---
 obs_chatbox_ws_clients = {}  # guild_id (int) -> set of aiohttp.web.WebSocketResponse
+obs_chat_history = {}        # guild_id (int) -> deque(maxlen=150) für OBS Multi-Chat Dock
 obs_multi_bridges = {}       # guild_id (int) -> MultiPlatformChatBridge
 twitch_badges_cache = {}     # guild_id (int) -> {"fetched_at": ts, "map": {set/ver: url}}
 
@@ -17083,7 +17084,7 @@ async def push_obs_chat_config(guild_id: int):
 
 async def push_obs_chat_message(guild_id: int, msg_obj: dict, is_test: bool = False) -> int:
     gid = parse_int(guild_id)
-    if not gid or not obs_chatbox_ws_clients.get(gid):
+    if not gid:
         return 0
     cfg = get_guild_obs_chatbox_config(gid)
     uname = str(msg_obj.get("username") or "").strip().lower()
@@ -17108,7 +17109,47 @@ async def push_obs_chat_message(guild_id: int, msg_obj: dict, is_test: bool = Fa
         if any(bw in t_low for bw in bad_words):
             return 0
 
-    return await _broadcast_obs_chat_ws(gid, {"type": "chat", "message": msg_obj})
+    out_msg = dict(msg_obj)
+    out_msg["platform"] = str(out_msg.get("platform") or "twitch").lower()
+    out_msg["ts"] = int(out_msg.get("ts") or (time.time() * 1000))
+    hist = obs_chat_history.get(gid)
+    if hist is None:
+        hist = deque(maxlen=150)
+        obs_chat_history[gid] = hist
+    hist.append(out_msg)
+
+    if not obs_chatbox_ws_clients.get(gid):
+        return 0
+    return await _broadcast_obs_chat_ws(gid, {"type": "chat", "message": out_msg})
+
+
+def _get_obs_chat_live_status(guild_id: int) -> dict:
+    gid = parse_int(guild_id)
+    cfg = get_guild_obs_chatbox_config(gid) if gid else {}
+    plat_cfg = cfg.get("platforms") if isinstance(cfg.get("platforms"), dict) else {}
+    tc_worker = twitch_chatbots.get(gid) if gid else None
+    tc_cfg = get_guild_twitch_chatbot_config(gid) if gid else {}
+    br = obs_multi_bridges.get(gid) if gid else None
+    br_status = dict(br.status) if (br and isinstance(getattr(br, "status", None), dict)) else {}
+
+    twitch_enabled = bool(plat_cfg.get("twitch", True))
+    twitch_ch = str(tc_cfg.get("channel") or getattr(tc_worker, "channel", "") or "").strip()
+    if not twitch_enabled:
+        tw_state = "Aus"
+    elif tc_worker and getattr(tc_worker, "connected", False):
+        tw_state = f"Live ({twitch_ch})" if twitch_ch else "Live"
+    elif twitch_ch:
+        tw_state = "Bereit"
+    else:
+        tw_state = "Nicht verbunden"
+
+    return {
+        "twitch": tw_state,
+        "kick": str(br_status.get("kick") or ("Bereit" if plat_cfg.get("kick_enabled") else "Aus")),
+        "youtube": str(br_status.get("youtube") or ("Bereit" if plat_cfg.get("youtube_enabled") else "Aus")),
+        "tiktok": str(br_status.get("tiktok") or ("Bereit" if plat_cfg.get("tiktok_enabled") else "Aus")),
+        "discord": "Live" if plat_cfg.get("discord_enabled") else "Aus",
+    }
 
 
 OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
@@ -17656,6 +17697,764 @@ async def handle_obs_chatbox_page(request):
     )
 
 
+OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Morgens Bot – Multi-Chat Dock</title>
+<style>
+  :root {
+    --bg: #111113;
+    --surface: #18181a;
+    --surface-hover: #202024;
+    --border: #26262a;
+    --border-strong: #35353c;
+    --text: #f0f0f2;
+    --text-sec: #a0a0a6;
+    --muted: #76767c;
+    --accent: #6e7bf2;
+    --ok: #4cc38a;
+    --warn: #e5a93c;
+    --err: #e5484d;
+    --p-twitch: #9146ff;
+    --p-kick: #53fc18;
+    --p-youtube: #ff4e45;
+    --p-tiktok: #25f4ee;
+    --p-discord: #6e7bf2;
+    --font-size: 13.5px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: var(--font-size);
+    line-height: 1.4;
+    overflow: hidden;
+  }
+  body.fs-s { --font-size: 12px; }
+  body.fs-m { --font-size: 13.5px; }
+  body.fs-l { --font-size: 15.5px; }
+  .dock {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .dock-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .dock-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .dock-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+    flex-shrink: 0;
+  }
+  .live-dot.is-live { background: var(--ok); }
+  .live-dot.is-off { background: var(--err); }
+  .dock-state {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .plat-chips {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 1px;
+  }
+  .plat-chips::-webkit-scrollbar { display: none; }
+  .plat-chip {
+    appearance: none;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .plat-chip:hover { border-color: var(--border-strong); color: var(--text); }
+  .plat-chip.is-active {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .p-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .p-dot.is-on { background: var(--ok); }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .search-input {
+    flex: 1 1 110px;
+    min-width: 80px;
+    height: 28px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 0 8px;
+    font-size: 12px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .tb-btn {
+    appearance: none;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .tb-btn:hover { background: var(--surface-hover); color: var(--text); border-color: var(--border-strong); }
+  .tb-btn.is-on { background: rgba(110,123,242,0.16); border-color: var(--accent); color: var(--text); }
+  .feed-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .feed {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 8px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .feed::-webkit-scrollbar { width: 6px; }
+  .feed::-webkit-scrollbar-thumb { background: #2c2c32; border-radius: 4px; }
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12.5px;
+    padding: 20px;
+    max-width: 280px;
+    line-height: 1.5;
+  }
+  .msg {
+    padding: 5px 7px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    word-break: break-word;
+    cursor: pointer;
+    transition: background-color 0.1s ease, border-color 0.1s ease;
+  }
+  .msg:hover { background: var(--surface); }
+  .msg.is-pinned {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+  }
+  .msg.is-hidden { display: none; }
+  .msg-ts {
+    font-size: 0.78em;
+    color: var(--muted);
+    margin-right: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+  body.hide-ts .msg-ts { display: none; }
+  body.compact .msg { padding: 2px 6px; line-height: 1.3; }
+  .plat-tag {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+    margin-right: 5px;
+    vertical-align: 1px;
+    letter-spacing: 0.02em;
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .plat-twitch { background: rgba(145,70,255,0.22); color: #d8b4fe; }
+  .plat-kick { background: rgba(83,252,24,0.16); color: #86efac; }
+  .plat-youtube { background: rgba(255,78,69,0.2); color: #fca5a5; }
+  .plat-tiktok { background: rgba(37,244,238,0.16); color: #a5f3fc; }
+  .plat-discord { background: rgba(110,123,242,0.22); color: #c7d2fe; }
+  .msg-badge {
+    width: 15px;
+    height: 15px;
+    vertical-align: -3px;
+    margin-right: 3px;
+    border-radius: 2px;
+  }
+  .msg-user { font-weight: 600; margin-right: 4px; }
+  .msg-sep { color: var(--muted); margin-right: 4px; }
+  .msg-text { color: var(--text); }
+  .emote {
+    height: 1.45em;
+    width: auto;
+    vertical-align: middle;
+    margin: -2px 1px;
+  }
+  .jump-btn {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    display: none;
+  }
+  .jump-btn.is-visible { display: inline-flex; align-items: center; gap: 5px; }
+  .dock-foot {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+</style>
+</head>
+<body class="fs-m">
+<div class="dock">
+  <header class="dock-header">
+    <div class="dock-top-row">
+      <div class="dock-brand">
+        <span class="live-dot" id="liveDot"></span>
+        <span>Multi-Chat Dock</span>
+      </div>
+      <span class="dock-state" id="connText">Verbinde…</span>
+    </div>
+    <div class="plat-chips" id="platChips" role="group" aria-label="Plattform filtern">
+      <button type="button" class="plat-chip is-active" data-plat="all">Alle</button>
+      <button type="button" class="plat-chip" data-plat="twitch"><span class="p-dot" id="dot-twitch"></span>Twitch</button>
+      <button type="button" class="plat-chip" data-plat="kick"><span class="p-dot" id="dot-kick"></span>Kick</button>
+      <button type="button" class="plat-chip" data-plat="youtube"><span class="p-dot" id="dot-youtube"></span>YouTube</button>
+      <button type="button" class="plat-chip" data-plat="tiktok"><span class="p-dot" id="dot-tiktok"></span>TikTok</button>
+      <button type="button" class="plat-chip" data-plat="discord"><span class="p-dot" id="dot-discord"></span>Discord</button>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="searchInput" class="search-input" placeholder="Suche (Name / Text)…" aria-label="Chat durchsuchen">
+      <button type="button" class="tb-btn" id="pauseBtn" title="Auto-Scroll pausieren">Pause</button>
+      <button type="button" class="tb-btn" id="compactBtn" title="Kompakt-Modus">Kompakt</button>
+      <button type="button" class="tb-btn" id="tsBtn" title="Zeitstempel ein/aus">Zeit</button>
+      <button type="button" class="tb-btn" id="fontBtn" title="Schriftgröße wechseln">M</button>
+      <button type="button" class="tb-btn" id="clearBtn" title="Ansicht leeren">Leeren</button>
+    </div>
+  </header>
+
+  <div class="feed-wrap">
+    <main class="feed" id="feed" role="log" aria-live="polite">
+      <div class="empty-state" id="emptyState">Warte auf Chat-Nachrichten von Twitch, Kick, YouTube, TikTok oder Discord…</div>
+    </main>
+    <button type="button" class="jump-btn" id="jumpBtn">↓ Neue Nachrichten</button>
+  </div>
+
+  <footer class="dock-foot">
+    <span id="msgCountText">0 Nachrichten</span>
+    <span id="pinHint">Klick = markieren</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const TOKEN = __TOKEN_JSON__;
+  const INIT_CFG = __INIT_CFG_JSON__ || {};
+  const MAX_DOM = 300;
+  const PREFS_KEY = "morgens_chatdock_prefs_v1";
+  const PLAT_LABELS = { twitch: "TW", kick: "KK", youtube: "YT", tiktok: "TT", discord: "DC" };
+
+  let prefs = { font: "m", compact: false, showTs: true, plat: "all" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+    if (saved && typeof saved === "object") prefs = Object.assign(prefs, saved);
+  } catch (_) {}
+
+  let paused = false;
+  let unseenCount = 0;
+  let searchQuery = "";
+  let totalShown = 0;
+  let ws = null;
+  let pingTimer = null;
+  let reconnectDelay = 1200;
+  let emotesLoadedForChannel = "";
+  const thirdPartyEmotes = new Map();
+  const twitchBadges = Object.assign({}, (INIT_CFG && INIT_CFG.twitch_badges) || {});
+
+  const feed = document.getElementById("feed");
+  const emptyState = document.getElementById("emptyState");
+  const liveDot = document.getElementById("liveDot");
+  const connText = document.getElementById("connText");
+  const searchInput = document.getElementById("searchInput");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const compactBtn = document.getElementById("compactBtn");
+  const tsBtn = document.getElementById("tsBtn");
+  const fontBtn = document.getElementById("fontBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const jumpBtn = document.getElementById("jumpBtn");
+  const msgCountText = document.getElementById("msgCountText");
+
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (_) {}
+  }
+
+  function applyPrefs() {
+    document.body.classList.remove("fs-s", "fs-m", "fs-l");
+    document.body.classList.add("fs-" + (["s", "m", "l"].includes(prefs.font) ? prefs.font : "m"));
+    document.body.classList.toggle("compact", Boolean(prefs.compact));
+    document.body.classList.toggle("hide-ts", !prefs.showTs);
+    fontBtn.textContent = String(prefs.font || "m").toUpperCase();
+    compactBtn.classList.toggle("is-on", Boolean(prefs.compact));
+    tsBtn.classList.toggle("is-on", Boolean(prefs.showTs));
+    pauseBtn.classList.toggle("is-on", paused);
+    pauseBtn.textContent = paused ? "Weiter" : "Pause";
+    document.querySelectorAll(".plat-chip").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-plat") === prefs.plat);
+    });
+    applyFiltersToAll();
+  }
+
+  function updateBridgeStatus(statusObj) {
+    if (!statusObj || typeof statusObj !== "object") return;
+    ["twitch", "kick", "youtube", "tiktok", "discord"].forEach((p) => {
+      const dot = document.getElementById("dot-" + p);
+      if (!dot) return;
+      const val = String(statusObj[p] || "").toLowerCase();
+      const on = val.includes("live") || val.includes("verbunden") || val.includes("ok");
+      dot.classList.toggle("is-on", on);
+      dot.parentElement.title = p.toUpperCase() + ": " + String(statusObj[p] || "Aus");
+    });
+  }
+
+  function isSafeColor(col) {
+    const s = String(col || "").trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : "#d4d4d8";
+  }
+
+  function fmtTime(ts) {
+    const d = ts ? new Date(Number(ts)) : new Date();
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function loadThirdPartyEmotes(channelName, roomId) {
+    const key = String(roomId || channelName || "").trim();
+    if (!key || emotesLoadedForChannel === key) return;
+    emotesLoadedForChannel = key;
+    try {
+      const r = await fetch("https://7tv.io/v3/emote-sets/global");
+      if (r.ok) {
+        const d = await r.json();
+        (d.emotes || []).forEach((e) => {
+          if (e.name && e.id) thirdPartyEmotes.set(e.name, `https://cdn.7tv.app/emote/${encodeURIComponent(e.id)}/1x.webp`);
+        });
+      }
+    } catch (_) {}
+    if (roomId) {
+      try {
+        const r = await fetch(`https://7tv.io/v3/users/twitch/${encodeURIComponent(roomId)}`);
+        if (r.ok) {
+          const d = await r.json();
+          ((d.emote_set && d.emote_set.emotes) || []).forEach((e) => {
+            if (e.name && e.id) thirdPartyEmotes.set(e.name, `https://cdn.7tv.app/emote/${encodeURIComponent(e.id)}/1x.webp`);
+          });
+        }
+      } catch (_) {}
+      try {
+        const r = await fetch(`https://api.betterttv.net/3/cached/users/twitch/${encodeURIComponent(roomId)}`);
+        if (r.ok) {
+          const d = await r.json();
+          [].concat(d.channelEmotes || [], d.sharedEmotes || []).forEach((e) => {
+            if (e.code && e.id) thirdPartyEmotes.set(e.code, `https://cdn.betterttv.net/emote/${encodeURIComponent(e.id)}/1x`);
+          });
+        }
+      } catch (_) {}
+    }
+    try {
+      const r = await fetch("https://api.betterttv.net/3/cached/emotes/global");
+      if (r.ok) {
+        const d = await r.json();
+        (Array.isArray(d) ? d : []).forEach((e) => {
+          if (e.code && e.id && !thirdPartyEmotes.has(e.code)) {
+            thirdPartyEmotes.set(e.code, `https://cdn.betterttv.net/emote/${encodeURIComponent(e.id)}/1x`);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  function appendTextWithEmotes(parent, text, nativeEmotesMap) {
+    const tokens = String(text || "").split(/(\s+)/);
+    tokens.forEach((tok) => {
+      if (!tok) return;
+      if (/^\s+$/.test(tok)) {
+        parent.appendChild(document.createTextNode(tok));
+        return;
+      }
+      const url = (nativeEmotesMap && nativeEmotesMap.get(tok)) || thirdPartyEmotes.get(tok);
+      if (url && /^https:\/\//i.test(url)) {
+        const img = document.createElement("img");
+        img.className = "emote";
+        img.src = url;
+        img.alt = tok;
+        img.title = tok;
+        img.loading = "lazy";
+        parent.appendChild(img);
+      } else {
+        parent.appendChild(document.createTextNode(tok));
+      }
+    });
+  }
+
+  function buildNativeEmotesMap(text, emotesTag) {
+    const map = new Map();
+    if (!emotesTag || !text) return map;
+    const chars = Array.from(String(text));
+    String(emotesTag).split("/").forEach((part) => {
+      const idx = part.indexOf(":");
+      if (idx <= 0) return;
+      const eid = part.slice(0, idx);
+      const firstRange = part.slice(idx + 1).split(",")[0];
+      if (!firstRange) return;
+      const bounds = firstRange.split("-").map((n) => parseInt(n, 10));
+      if (bounds.length !== 2 || Number.isNaN(bounds[0]) || Number.isNaN(bounds[1])) return;
+      const word = chars.slice(bounds[0], bounds[1] + 1).join("");
+      if (word) map.set(word, `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(eid)}/default/dark/1.0`);
+    });
+    return map;
+  }
+
+  function matchesFilter(el) {
+    if (prefs.plat !== "all" && el.dataset.plat !== prefs.plat) return false;
+    if (searchQuery) {
+      const hay = el.dataset.search || "";
+      if (!hay.includes(searchQuery)) return false;
+    }
+    return true;
+  }
+
+  function updateCount() {
+    msgCountText.textContent = `${totalShown} Nachricht${totalShown === 1 ? "" : "en"}`;
+  }
+
+  function applyFiltersToAll() {
+    let shown = 0;
+    feed.querySelectorAll(".msg").forEach((el) => {
+      const vis = matchesFilter(el);
+      el.classList.toggle("is-hidden", !vis);
+      if (vis) shown++;
+    });
+    totalShown = shown;
+    if (emptyState) emptyState.style.display = shown > 0 ? "none" : "block";
+    updateCount();
+  }
+
+  function isNearBottom() {
+    return (feed.scrollHeight - feed.scrollTop - feed.clientHeight) < 48;
+  }
+
+  function scrollToBottom() {
+    feed.scrollTop = feed.scrollHeight;
+    unseenCount = 0;
+    jumpBtn.classList.remove("is-visible");
+  }
+
+  function renderMessage(m, skipAutoScroll) {
+    if (!m || !m.text) return;
+    if (m.room_id && emotesLoadedForChannel !== String(m.room_id)) {
+      loadThirdPartyEmotes(INIT_CFG.channel || "", String(m.room_id));
+    }
+    const plat = String(m.platform || "twitch").toLowerCase();
+    const userLabel = String(m.display_name || m.username || "User");
+    const row = document.createElement("div");
+    row.className = "msg";
+    row.dataset.plat = plat;
+    row.dataset.search = (userLabel + " " + String(m.text || "")).toLowerCase();
+
+    row.addEventListener("click", () => {
+      row.classList.toggle("is-pinned");
+    });
+
+    const tsSpan = document.createElement("span");
+    tsSpan.className = "msg-ts";
+    tsSpan.textContent = fmtTime(m.ts);
+    row.appendChild(tsSpan);
+
+    const pTag = document.createElement("span");
+    pTag.className = "plat-tag plat-" + (PLAT_LABELS[plat] ? plat : "discord");
+    pTag.textContent = PLAT_LABELS[plat] || plat.slice(0, 2).toUpperCase();
+    row.appendChild(pTag);
+
+    if (m.badges && typeof twitchBadges === "object") {
+      String(m.badges).split(",").slice(0, 3).forEach((b) => {
+        const key = b.trim();
+        const url = twitchBadges[key];
+        if (url && /^https:\/\//i.test(url)) {
+          const bi = document.createElement("img");
+          bi.className = "msg-badge";
+          bi.src = url;
+          bi.alt = "";
+          row.appendChild(bi);
+        }
+      });
+    }
+
+    const uSpan = document.createElement("span");
+    uSpan.className = "msg-user";
+    uSpan.style.color = isSafeColor(m.color);
+    uSpan.textContent = userLabel;
+    row.appendChild(uSpan);
+
+    const sep = document.createElement("span");
+    sep.className = "msg-sep";
+    sep.textContent = ":";
+    row.appendChild(sep);
+
+    const tSpan = document.createElement("span");
+    tSpan.className = "msg-text";
+    appendTextWithEmotes(tSpan, m.text, buildNativeEmotesMap(m.text, m.emotes));
+    row.appendChild(tSpan);
+
+    const vis = matchesFilter(row);
+    row.classList.toggle("is-hidden", !vis);
+    const wasBottom = isNearBottom();
+    feed.appendChild(row);
+    if (emptyState) emptyState.style.display = "none";
+
+    const rows = feed.querySelectorAll(".msg");
+    if (rows.length > MAX_DOM) {
+      rows[0].remove();
+    }
+    if (vis) {
+      totalShown = Math.min(totalShown + 1, MAX_DOM);
+      updateCount();
+    }
+    if (!skipAutoScroll) {
+      if (!paused && wasBottom) {
+        scrollToBottom();
+      } else if (vis) {
+        unseenCount++;
+        jumpBtn.textContent = `↓ ${unseenCount} neue Nachricht${unseenCount === 1 ? "" : "en"}`;
+        jumpBtn.classList.add("is-visible");
+      }
+    }
+  }
+
+  function connect() {
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${proto}//${location.host}/obs/chatbox/${encodeURIComponent(TOKEN)}/ws?mode=dock`;
+    connText.textContent = "Verbinde…";
+    liveDot.className = "live-dot";
+    try {
+      ws = new WebSocket(url);
+    } catch (_) {
+      scheduleReconnect();
+      return;
+    }
+    ws.onopen = () => {
+      reconnectDelay = 1200;
+      liveDot.className = "live-dot is-live";
+      connText.textContent = "Live";
+      pingTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try { ws.send("ping"); } catch (_) {}
+        }
+      }, 25000);
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg && msg.type === "hello" && msg.bridge_status) {
+          updateBridgeStatus(msg.bridge_status);
+        } else if (msg && msg.type === "history" && Array.isArray(msg.messages)) {
+          feed.querySelectorAll(".msg").forEach((el) => el.remove());
+          totalShown = 0;
+          msg.messages.forEach((item) => renderMessage(item, true));
+          applyFiltersToAll();
+          scrollToBottom();
+        } else if (msg && msg.type === "chat" && msg.message) {
+          renderMessage(msg.message, false);
+        } else if (msg && msg.type === "bridge_status" && msg.data) {
+          updateBridgeStatus(msg.data);
+        }
+      } catch (_) {}
+    };
+    ws.onclose = () => {
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      liveDot.className = "live-dot is-off";
+      connText.textContent = "Neuverbinden…";
+      scheduleReconnect();
+    };
+    ws.onerror = () => {
+      try { ws.close(); } catch (_) {}
+    };
+  }
+
+  function scheduleReconnect() {
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 1.5, 15000);
+  }
+
+  document.querySelectorAll(".plat-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      prefs.plat = btn.getAttribute("data-plat") || "all";
+      savePrefs();
+      applyPrefs();
+      scrollToBottom();
+    });
+  });
+
+  searchInput.addEventListener("input", () => {
+    searchQuery = String(searchInput.value || "").trim().toLowerCase();
+    applyFiltersToAll();
+  });
+
+  pauseBtn.addEventListener("click", () => {
+    paused = !paused;
+    applyPrefs();
+    if (!paused) scrollToBottom();
+  });
+
+  compactBtn.addEventListener("click", () => {
+    prefs.compact = !prefs.compact;
+    savePrefs();
+    applyPrefs();
+  });
+
+  tsBtn.addEventListener("click", () => {
+    prefs.showTs = !prefs.showTs;
+    savePrefs();
+    applyPrefs();
+  });
+
+  fontBtn.addEventListener("click", () => {
+    const order = ["s", "m", "l"];
+    const nextIdx = (order.indexOf(prefs.font) + 1) % order.length;
+    prefs.font = order[nextIdx];
+    savePrefs();
+    applyPrefs();
+  });
+
+  clearBtn.addEventListener("click", () => {
+    feed.querySelectorAll(".msg").forEach((el) => el.remove());
+    totalShown = 0;
+    unseenCount = 0;
+    jumpBtn.classList.remove("is-visible");
+    if (emptyState) emptyState.style.display = "block";
+    updateCount();
+  });
+
+  jumpBtn.addEventListener("click", () => {
+    paused = false;
+    applyPrefs();
+    scrollToBottom();
+  });
+
+  feed.addEventListener("scroll", () => {
+    if (isNearBottom() && !paused) {
+      unseenCount = 0;
+      jumpBtn.classList.remove("is-visible");
+    }
+  });
+
+  applyPrefs();
+  if (INIT_CFG && INIT_CFG.bridge_status) updateBridgeStatus(INIT_CFG.bridge_status);
+  if (INIT_CFG && INIT_CFG.channel) loadThirdPartyEmotes(INIT_CFG.channel, "");
+  connect();
+})();
+</script>
+</body>
+</html>
+"""
+
+
+async def handle_obs_chatdock_page(request):
+    """Dediziertes Dark-Studio Multi-Chat Dock-Fenster für OBS (Docks → Benutzerdefinierte Browser-Docks)."""
+    token = str(request.match_info.get("token") or "").strip()
+    gid = _find_guild_id_by_obs_chat_token(token)
+    if not gid:
+        return web.Response(
+            text="Ungültige oder abgelaufene Multi-Chat Dock-URL.",
+            status=404,
+            content_type="text/plain",
+            charset="utf-8",
+        )
+    tc_cfg = get_guild_twitch_chatbot_config(gid)
+    init_cfg = {
+        "channel": str(tc_cfg.get("channel") or "").strip().lower(),
+        "twitch_badges": await fetch_twitch_badge_urls(gid),
+        "bridge_status": _get_obs_chat_live_status(gid),
+    }
+    page = (
+        OBS_CHATDOCK_HTML
+        .replace("__TOKEN_JSON__", safe_json_for_script(token))
+        .replace("__INIT_CFG_JSON__", safe_json_for_script(init_cfg))
+    )
+    return web.Response(
+        text=page,
+        content_type="text/html",
+        charset="utf-8",
+        headers={"Cache-Control": "no-cache", "Content-Security-Policy": OBS_OVERLAY_CSP},
+    )
+
+
 async def handle_obs_chatbox_ws(request):
     if not _is_allowed_ws_origin(request):
         _record_fail2ban_strike(get_real_client_ip(request), "WS Chat Origin abgelehnt")
@@ -17679,7 +18478,10 @@ async def handle_obs_chatbox_ws(request):
         return ws
     existing_ws.add(ws)
     try:
-        await ws.send_json({"type": "hello", "connected": True})
+        await ws.send_json({"type": "hello", "connected": True, "bridge_status": _get_obs_chat_live_status(gid)})
+        if str(request.query.get("mode") or "").strip().lower() == "dock":
+            hist = list(obs_chat_history.get(gid, ()))
+            await ws.send_json({"type": "history", "messages": hist})
         async for msg in ws:
             if msg.type == aiohttp.WSMsgType.TEXT and msg.data == "ping":
                 await ws.send_str("pong")
@@ -18030,6 +18832,7 @@ async def handle_reset_obs_chatbox_token(request):
     if not await save_guild_section(guild.id, "obs_chatbox", cur):
         return json_response({"error": "Fehler beim Speichern."}, status=500)
     old_ws = obs_chatbox_ws_clients.pop(guild.id, set())
+    obs_chat_history.pop(guild.id, None)
     for ws in list(old_ws):
         try:
             await ws.close(code=4001, message=b"Token reset")
@@ -18763,8 +19566,9 @@ async def start_api_server():
     app.router.add_route("GET", "/api/guild/{guild_id}/obs-status", handle_obs_live_status)
     app.router.add_route("OPTIONS", "/api/guild/{guild_id}/obs-status", handle_obs_live_status)
 
-    # OBS Chat-Box (Multi-Plattform Live Chat Overlay mit 10 Designs)
+    # OBS Chat-Box (Multi-Plattform Live Chat Overlay mit 10 Designs) & Multi-Chat Dock
     app.router.add_route("GET", "/obs/chatbox/{token}", handle_obs_chatbox_page)
+    app.router.add_route("GET", "/obs/chatdock/{token}", handle_obs_chatdock_page)
     app.router.add_route("GET", "/obs/chatbox/{token}/ws", handle_obs_chatbox_ws)
     app.router.add_route("POST", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
     app.router.add_route("OPTIONS", "/obs/chatbox/{token}/ingest", handle_ingest_obs_chatbox)
@@ -18896,6 +19700,7 @@ async def on_guild_remove(guild):
             await ws.close(code=4002, message=b"Guild removed")
         except Exception:
             pass
+    obs_chat_history.pop(guild.id, None)
     guild_invites_cache.pop(guild.id, None)
     guild_last_activity.pop(guild.id, None)
     raid_join_tracker.pop(guild.id, None)

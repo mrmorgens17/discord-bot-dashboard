@@ -2,12 +2,43 @@
   "name": "Morgens Discord Bot Dashboard",
   "short_name": "Morgens Bot",
   "description": "Verwalte deinen Discord-Bot (Musik, Social Alerts, Twitch Chatbot, OBS Overlays, Sicherheit, Level, Tickets, Auto-Mod) auf PC & Handy.",
-  "start_url": "./",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#141415",
-  "theme_color": "#141415",
+  "background_color": "#111113",
+  "theme_color": "#111113",
+  "categories": ["productivity", "utilities"],
+  "shortcuts": [
+    {
+      "name": "Übersicht",
+      "short_name": "Übersicht",
+      "description": "Server-Übersicht und Module öffnen",
+      "url": "./?tab=discord",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Server-Sicherheit",
+      "short_name": "Sicherheit",
+      "description": "Schutzmodule und Lockdown verwalten",
+      "url": "./?tab=security",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Server-Statistiken",
+      "short_name": "Statistik",
+      "description": "Live-Charts und Kanal-Aktivität ansehen",
+      "url": "./?tab=analytics",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "OBS Multi-Chat",
+      "short_name": "Multi-Chat",
+      "description": "Multi-Chat Dock und Overlays öffnen",
+      "url": "./?tab=tc-obs-chatbox",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "./icon-192.png",

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.55.0">
+  <meta name="dashboard-version" content="2.56.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -3048,9 +3048,177 @@
         transition: none !important;
       }
     }
+
+    /* === MOBILE PWA UPGRADE v2.56.0 (Bottom Nav, Safe-Areas, Quick Actions, Offline Banner) === */
+    html {
+      overscroll-behavior-y: contain;
+    }
+    body {
+      min-height: 100dvh;
+    }
+    a, button, input, select {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mobile-offline-banner {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1200;
+      background: rgba(229, 72, 77, 0.96);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-align: center;
+      padding: max(6px, env(safe-area-inset-top, 0px)) 12px 6px;
+    }
+    .mobile-offline-banner.is-visible {
+      display: block;
+    }
+    .mobile-drawer-quick {
+      display: none;
+    }
+    .mobile-bottom-nav {
+      display: none;
+    }
+    @media (max-width: 960px) {
+      body:not(.logged-out) .mobile-bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 950;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        height: calc(58px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: rgba(14, 14, 16, 0.94);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-top: 1px solid var(--border-color);
+      }
+      .mobile-bottom-btn {
+        appearance: none;
+        -webkit-appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        font-size: 10.5px;
+        font-weight: 500;
+        cursor: pointer;
+        position: relative;
+        padding: 4px 2px;
+      }
+      .mobile-bottom-btn i {
+        font-size: 16px;
+      }
+      .mobile-bottom-btn.is-active {
+        color: var(--text-main);
+      }
+      .mobile-bottom-btn.is-active::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 24%;
+        right: 24%;
+        height: 2px;
+        border-radius: 0 0 2px 2px;
+        background: var(--primary);
+      }
+      .mobile-drawer-quick {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 8px 12px 10px;
+        border-bottom: 1px solid var(--border-color);
+      }
+      .mob-quick-btn {
+        appearance: none;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        color: var(--text-main);
+        padding: 9px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        text-align: left;
+      }
+      .mob-quick-btn i {
+        color: var(--text-secondary);
+        font-size: 13px;
+        width: 14px;
+        text-align: center;
+        flex-shrink: 0;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 90;
+        padding-top: max(10px, env(safe-area-inset-top, 0px)) !important;
+        background: rgba(12, 12, 14, 0.94);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+      .content-area {
+        padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+      }
+      .ai-chat-fab {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+        right: 14px !important;
+      }
+      .ai-chat-panel {
+        bottom: calc(132px + env(safe-area-inset-bottom, 0px)) !important;
+        right: 12px !important;
+        width: calc(100vw - 24px) !important;
+        max-height: calc(100dvh - 180px - env(safe-area-inset-bottom, 0px)) !important;
+      }
+      .studio-toast {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+      }
+      .update-toast {
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+      }
+    }
+    @media (max-width: 640px) {
+      .topbar-server-label,
+      .topbar-search-label {
+        display: none !important;
+      }
+      .server-select-area select {
+        min-width: 0 !important;
+        max-width: 58vw;
+      }
+      input[type="text"],
+      input[type="search"],
+      input[type="url"],
+      input[type="number"],
+      input[type="password"],
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
+      .btn {
+        min-height: 42px;
+      }
+      .mobile-bottom-btn {
+        min-height: 48px;
+      }
+    }
   </style>
 </head>
 <body>
+ <div id="mobileOfflineBanner" class="mobile-offline-banner" role="alert">Offline – bitte prüfe deine Internetverbindung.</div>
  <script>
     (function () {
       try {
@@ -3317,6 +3485,12 @@
  <i class="fa-solid fa-magnifying-glass sidebar-search-icon"></i>
  <input type="text" id="sidebarSearchInput" placeholder="Suchen" oninput="filterSidebarModules(this.value)" autocomplete="off">
  <button type="button" class="sidebar-search-clear" id="sidebarSearchClearBtn" onclick="clearSidebarSearch()" title="Suche leeren"><i class="fa-solid fa-xmark"></i></button>
+ </div>
+ <div class="mobile-drawer-quick" aria-label="Schnellzugriff">
+ <button type="button" class="mob-quick-btn" onclick="switchTab('security')"><i class="fa-solid fa-shield-halved"></i><span>Sicherheit</span></button>
+ <button type="button" class="mob-quick-btn" onclick="openObsChatDockWindow(); closeMobileSidebar();"><i class="fa-solid fa-comments"></i><span>Chat-Dock</span></button>
+ <button type="button" class="mob-quick-btn" onclick="switchTab('fonts'); initFontGenerator();"><i class="fa-solid fa-font"></i><span>Schriftarten</span></button>
+ <button type="button" class="mob-quick-btn" onclick="openInstallAppModal(); closeMobileSidebar();"><i class="fa-solid fa-mobile-screen-button"></i><span>App</span></button>
  </div>
  <ul class="nav-tabs">
  <!-- TOP MENÜ -->
@@ -3648,7 +3822,7 @@
  <button class="mobile-menu-btn" id="mobileMenuBtn" onclick="toggleMobileSidebar()" title="Menü öffnen">
  <i class="fa-solid fa-bars"></i>
  </button>
- <label style="margin: 0;" data-i18n="top_server">Server:</label>
+ <label class="topbar-server-label" style="margin: 0;" data-i18n="top_server">Server:</label>
  <select id="serverSelect" onchange="onServerChange()" style="padding: 8px 12px; min-width: 220px;" disabled>
  <option value="">Erst mit Discord verbinden...</option>
  </select>
@@ -3659,7 +3833,7 @@
 
  <div style="display: flex; gap: 8px; align-items: center;">
  <button type="button" class="btn btn-subtle" style="height: 34px; padding: 0 10px; font-size: 12px; color: var(--text-secondary);" onclick="openCommandPalette()" title="Befehlspalette öffnen (Strg+K)">
- <i class="fa-solid fa-magnifying-glass"></i><span>Suche</span><span class="topbar-kbd-group" style="display:inline-flex;gap:3px;"><kbd>Strg</kbd><kbd>K</kbd></span>
+ <i class="fa-solid fa-magnifying-glass"></i><span class="topbar-search-label">Suche</span><span class="topbar-kbd-group" style="display:inline-flex;gap:3px;"><kbd>Strg</kbd><kbd>K</kbd></span>
  </button>
  <details class="topbar-menu" id="topbarToolsMenu">
  <summary class="btn btn-subtle" style="height: 34px; padding: 0 12px; font-size: 13px;">
@@ -3843,7 +4017,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.55.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.56.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -8238,6 +8412,28 @@
  <div id="obsChatBarStatus" style="font-size: 0.84rem; color: var(--text-muted);">
  Tipp: Verbinde deinen Twitch-Kanal unter <strong>Twitch Chatbot → Einstellungen</strong>, damit dein echter Twitch-Chat live angezeigt wird.
  </div>
+
+ <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+ <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+ <strong style="font-size: 0.9rem; color: var(--text-main);"><i class="fa-solid fa-window-maximize" style="color: var(--text-secondary); margin-right: 6px;"></i>OBS Multi-Chat Dock-Fenster (alle Plattformen lesen)</strong>
+ <span style="font-size: 0.75rem; color: var(--text-muted);">Twitch · Kick · YouTube · TikTok · Discord</span>
+ </div>
+ <p style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 10px; line-height: 1.45;">
+ In OBS einbinden: <strong>Docks → Benutzerdefinierte Browser-Docks…</strong> → Name vergeben → diese URL einfügen → <strong>Anwenden</strong>. Danach kannst du den kompletten Live-Chat aller Plattformen direkt in OBS (oder mobil als Fenster) mitlesen, filtern, pausieren &amp; markieren.
+ </p>
+ <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+ <input type="password" id="obsChatDockUrlInput" readonly value="" placeholder="Bitte zuerst oben einen Server auswählen..." style="flex: 1; min-width: 240px; font-family: monospace; font-size: 0.84rem;">
+ <button type="button" class="btn btn-secondary" onclick="toggleObsChatDockUrlVisibility()" title="Dock-URL anzeigen / verstecken">
+ <i class="fa-regular fa-eye" id="obsChatDockUrlEyeIcon"></i>
+ </button>
+ <button type="button" class="btn btn-secondary" onclick="copyObsChatDockUrl()">
+ <i class="fa-solid fa-copy"></i> Dock-URL kopieren
+ </button>
+ <button type="button" class="btn btn-primary" onclick="openObsChatDockWindow()">
+ <i class="fa-solid fa-up-right-from-square"></i> Dock öffnen
+ </button>
+ </div>
+ </div>
  </div>
 
  <!-- 10 DESIGNS AUSWAHL -->
@@ -9086,6 +9282,7 @@
 
       if (targetPane) targetPane.style.display = 'block';
       if (targetBtn) targetBtn.classList.add('active');
+      if (typeof syncMobileBottomNav === 'function') syncMobileBottomNav(tabId);
       if (typeof recordRecentTab === 'function') recordRecentTab(tabId);
       if (tabId === 'security' && typeof activeSecAuditId === 'string' && activeSecAuditId && typeof toggleSecAuditAccordion === 'function') {
         const existingItem = document.querySelector(`#secAuditChecksList .sec-acc-item[data-sec-check="${activeSecAuditId}"]`);
@@ -12607,6 +12804,12 @@
           ? `${getApiBase()}/obs/chatbox/${encodeURIComponent(obsChatState.widget_token)}`
           : "Bitte zuerst oben einen Server auswählen...";
       }
+      const dockUrlEl = document.getElementById('obsChatDockUrlInput');
+      if (dockUrlEl) {
+        dockUrlEl.value = obsChatState.widget_token
+          ? `${getApiBase()}/obs/chatdock/${encodeURIComponent(obsChatState.widget_token)}`
+          : "Bitte zuerst oben einen Server auswählen...";
+      }
       const badge = document.getElementById('obsChatConnectedBadge');
       if (badge) {
         if (obsChatState.connected_clients > 0) {
@@ -12729,6 +12932,56 @@
       inp.type = show ? 'text' : 'password';
       if (icon) icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
     }
+
+    function toggleObsChatDockUrlVisibility() {
+      const inp = document.getElementById('obsChatDockUrlInput');
+      const icon = document.getElementById('obsChatDockUrlEyeIcon');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (icon) icon.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+    }
+
+    async function copyObsChatDockUrl() {
+      const url = document.getElementById('obsChatDockUrlInput')?.value || "";
+      const st = document.getElementById('obsChatBarStatus');
+      if (!url || !url.startsWith('http')) return uiNotify("Bitte wähle zuerst oben einen Server aus.", 'warn');
+      try {
+        await navigator.clipboard.writeText(url);
+        if (st) { st.textContent = "Multi-Chat Dock-URL kopiert! Jetzt in OBS → Docks → Benutzerdefinierte Browser-Docks einfügen."; st.style.color = "var(--success)"; }
+        showStudioToast("Dock-URL kopiert", 'ok');
+      } catch (_) {
+        const res = await studioPrompt("Multi-Chat Dock-URL:", url, { title: "OBS Multi-Chat Dock-URL", readonly: true, confirmText: "Kopieren" });
+        if (res) copyWithToast(res, "Dock-URL");
+      }
+    }
+
+    function openObsChatDockWindow() {
+      const url = document.getElementById('obsChatDockUrlInput')?.value || "";
+      if (!url || !url.startsWith('http')) {
+        switchTab('tc-obs-chatbox');
+        return uiNotify("Bitte wähle zuerst oben einen Server aus.", 'warn');
+      }
+      window.open(url, 'MorgensMultiChatDock', 'width=420,height=720,resizable=yes,scrollbars=yes');
+    }
+
+    function syncMobileBottomNav(tabId) {
+      const nav = document.getElementById('mobileBottomNav');
+      if (!nav) return;
+      const direct = ['discord', 'security', 'analytics', 'tc-obs-chatbox'];
+      const match = direct.includes(tabId) ? tabId : 'menu';
+      nav.querySelectorAll('.mobile-bottom-btn').forEach(btn => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-mobtab') === match);
+      });
+    }
+
+    function _updateOnlineBanner() {
+      const b = document.getElementById('mobileOfflineBanner');
+      if (b) b.classList.toggle('is-visible', navigator.onLine === false);
+    }
+    window.addEventListener('online', _updateOnlineBanner);
+    window.addEventListener('offline', _updateOnlineBanner);
+    _updateOnlineBanner();
 
     async function copyObsChatWidgetUrl() {
       const url = document.getElementById('obsChatUrlInput')?.value || "";
@@ -17399,6 +17652,15 @@
           if (!res.ok) throw new Error("Fehler beim Abrufen des Discord-Profils");
           const userData = await res.json();
           const guildsReady = setDiscordConnected(userData, accessToken);
+          const reqTab = new URLSearchParams(window.location.search).get('tab');
+          const allowedShortcutTabs = ['discord', 'security', 'analytics', 'tc-obs-chatbox', 'fonts'];
+          if (reqTab && allowedShortcutTabs.includes(reqTab)) {
+            guildsReady.then(() => {
+              switchTab(reqTab);
+              if (reqTab === 'analytics' && typeof loadGuildAnalytics === 'function') loadGuildAnalytics();
+              if (reqTab === 'fonts' && typeof initFontGenerator === 'function') initFontGenerator();
+            });
+          }
           if (pendingDirectTwitchToken) {
             guildsReady.then((ok) => {
               if (ok !== false) completeTwitchOAuthConnection(pendingDirectTwitchToken.token, pendingDirectTwitchToken.guildId);
@@ -19538,5 +19800,22 @@
       downloadAnchor.remove();
     }
   </script>
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobile Hauptnavigation">
+    <button type="button" class="mobile-bottom-btn is-active" data-mobtab="discord" onclick="switchTab('discord')">
+      <i class="fa-solid fa-table-cells-large"></i><span>Übersicht</span>
+    </button>
+    <button type="button" class="mobile-bottom-btn" data-mobtab="security" onclick="switchTab('security')">
+      <i class="fa-solid fa-shield-halved"></i><span>Sicherheit</span>
+    </button>
+    <button type="button" class="mobile-bottom-btn" data-mobtab="analytics" onclick="switchTab('analytics'); loadGuildAnalytics();">
+      <i class="fa-solid fa-chart-column"></i><span>Statistik</span>
+    </button>
+    <button type="button" class="mobile-bottom-btn" data-mobtab="tc-obs-chatbox" onclick="switchTab('tc-obs-chatbox')">
+      <i class="fa-solid fa-comments"></i><span>Multi-Chat</span>
+    </button>
+    <button type="button" class="mobile-bottom-btn" data-mobtab="menu" onclick="toggleMobileSidebar()">
+      <i class="fa-solid fa-bars"></i><span>Menü</span>
+    </button>
+  </nav>
 </body>
 </html>
