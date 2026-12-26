@@ -46,7 +46,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.51.1"
+BOT_VERSION = "2.51.2"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -13255,38 +13255,52 @@ async def handle_role_dropdown_interaction(interaction: discord.Interaction):
     await interaction.followup.send("\n".join(parts), ephemeral=True)
 
 
+_DANGEROUS_ROLE_PERMISSION_LABELS = (
+    ("administrator", "Administrator"),
+    ("manage_guild", "Server verwalten"),
+    ("manage_roles", "Rollen verwalten"),
+    ("ban_members", "Mitglieder bannen"),
+    ("kick_members", "Mitglieder kicken"),
+    ("manage_channels", "Kanäle verwalten"),
+    ("manage_webhooks", "Webhooks verwalten"),
+    ("moderate_members", "Mitglieder in Timeout versetzen"),
+    ("manage_messages", "Nachrichten verwalten"),
+    ("manage_threads", "Threads verwalten"),
+    ("manage_nicknames", "Nicknamen verwalten"),
+    ("move_members", "Mitglieder verschieben"),
+    ("mute_members", "Mitglieder stummschalten"),
+    ("deafen_members", "Mitglieder taub schalten"),
+    ("view_audit_log", "Audit-Log einsehen"),
+)
+
+
+def _get_dangerous_role_permissions(role: discord.Role) -> list[str]:
+    """Gibt die deutschen Namen aller kritischen Admin-/Mod-Berechtigungen der Rolle zurück.
+
+    `mention_everyone` wird bewusst nicht blockiert, damit Server-Owner Rollen
+    mit Ping-Rechten für Verifizierung/Willkommen/Self-Roles nutzen können.
+    """
+    if not role:
+        return []
+    rp = role.permissions
+    return [label for attr, label in _DANGEROUS_ROLE_PERMISSION_LABELS if getattr(rp, attr, False)]
+
+
 def _is_role_safe_for_auto_grant(role: discord.Role) -> bool:
     """Prüft zur Laufzeit, ob eine Rolle sicher automatisch/per Klick vergeben werden darf."""
     if not role or role.is_default() or role.managed:
         return False
-    rp = role.permissions
-    return not any((
-        rp.administrator,
-        rp.manage_guild,
-        rp.manage_roles,
-        rp.ban_members,
-        rp.kick_members,
-        rp.manage_channels,
-        rp.manage_webhooks,
-        rp.moderate_members,
-        rp.manage_messages,
-        rp.mention_everyone,
-        rp.manage_threads,
-        rp.manage_nicknames,
-        rp.move_members,
-        rp.mute_members,
-        rp.deafen_members,
-        rp.view_audit_log,
-    ))
+    return len(_get_dangerous_role_permissions(role)) == 0
 
 
 async def _check_safe_assignable_role(request, guild: discord.Guild, role: discord.Role, label: str = "Rolle"):
     """Verhindert Privilege-Escalation über Self-Role-/Verifizierungs-/Utility-Rollen (fail-closed)."""
     if not role or role.is_default() or role.managed:
         return json_response({"error": f"{label} darf nicht @everyone oder eine verwaltete Bot-Rolle sein."}, status=400)
-    if not _is_role_safe_for_auto_grant(role):
+    bad_perms = _get_dangerous_role_permissions(role)
+    if bad_perms:
         return json_response(
-            {"error": f"{label} „{role.name}“ besitzt kritische Admin-/Mod-Berechtigungen und darf nicht automatisch vergeben werden."},
+            {"error": f"{label} „{role.name}“ besitzt kritische Admin-/Mod-Berechtigungen ({', '.join(bad_perms)}) und darf nicht automatisch vergeben werden."},
             status=400,
         )
     if not has_valid_admin_api_key(request):
