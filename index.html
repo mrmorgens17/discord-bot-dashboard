@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.58.0">
+  <meta name="dashboard-version" content="2.59.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -14,7 +14,7 @@
   <meta name="twitter:title" content="Morgens Bot – Discord, Twitch &amp; OBS Dashboard">
   <meta name="twitter:description" content="Discord-Verwaltung, Twitch-Chatbot, OBS-Overlays, Tickets und Server-Sicherheit im Web-Dashboard.">
   <meta name="twitter:image" content="https://bot.mrmorgens.de/icon-512.png">
-  <meta name="theme-color" content="#101012">
+  <meta name="theme-color" content="#141415">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,11 +30,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer crossorigin="anonymous"></script>
   <style>
     :root {
-      --bg-dark: #111113;
-      --bg-card: #18181a;
-      --bg-card-hover: #202024;
-      --border-color: #26262a;
-      --border-strong: #35353c;
+      --bg-dark: #141415;
+      --bg-card: #19191b;
+      --bg-card-hover: #232325;
+      --border-color: rgba(237, 237, 237, 0.08);
+      --border-strong: rgba(237, 237, 237, 0.14);
       --primary: #6e7bf2;
       --primary-hover: #5b69e4;
       --twitch: #8e5ef5;
@@ -42,14 +42,14 @@
       --success: #4cc38a;
       --danger: #e5484d;
       --warning: #e5a93c;
-      --text-main: #f0f0f2;
-      --text-secondary: #a0a0a6;
-      --text-muted: #76767c;
-      --chat-bg: #1e1e21;
+      --text-main: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+      --chat-bg: #1c1c1e;
       --chat-embed-bg: #161618;
-      --sidebar-bg: #0c0c0e;
-      --card-surface: #18181a;
-      --active-surface: #232327;
+      --sidebar-bg: #0f0f10;
+      --card-surface: #19191b;
+      --active-surface: #232325;
       --ease: cubic-bezier(0.2, 0, 0, 1);
       --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -130,7 +130,7 @@
     .sidebar-search-wrap input {
       width: 100%;
       height: 36px;
-      padding: 0 32px 0 32px;
+      padding: 0 58px 0 32px;
       border-radius: 6px;
       border: 1px solid var(--border-color);
       background: var(--bg-card);
@@ -140,6 +140,69 @@
     }
     .sidebar-search-wrap input:focus {
       border-color: var(--primary);
+    }
+    .sidebar-cmdk-btn {
+      position: absolute;
+      right: 18px;
+      top: 50%;
+      transform: translateY(-35%);
+      background: var(--bg-dark);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1;
+      padding: 4px 5px;
+      cursor: pointer;
+      transition: color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .sidebar-cmdk-btn:hover {
+      color: var(--text-main);
+      border-color: var(--text-muted);
+    }
+    .sidebar-recent-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 12px 6px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .sidebar-recent-title {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 2px 6px 4px;
+      font-weight: 500;
+    }
+    .sidebar-recent-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background-color 120ms var(--ease), color 120ms var(--ease);
+    }
+    .sidebar-recent-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-main);
+    }
+    .sidebar-recent-btn i {
+      width: 14px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      flex-shrink: 0;
     }
     .sidebar-search-icon {
       position: absolute;
@@ -359,9 +422,9 @@
       margin-top: 2px;
       flex-shrink: 0;
     }
-    .sec-acc-status-icon.is-ok { color: #4ade80; }
-    .sec-acc-status-icon.is-fail { color: #f87171; }
-    .sec-acc-status-icon.is-warn { color: #fbbf24; }
+    .sec-acc-status-icon.is-ok { color: var(--success); }
+    .sec-acc-status-icon.is-fail { color: var(--danger); }
+    .sec-acc-status-icon.is-warn { color: var(--warning); }
     .sec-acc-title {
       font-weight: 500;
       font-size: 0.9rem;
@@ -3536,8 +3599,10 @@
  <div class="sidebar-search-wrap">
  <i class="fa-solid fa-magnifying-glass sidebar-search-icon"></i>
  <input type="text" id="sidebarSearchInput" placeholder="Suchen" oninput="filterSidebarModules(this.value)" autocomplete="off">
+ <button type="button" class="sidebar-cmdk-btn" id="sidebarCmdkBtn" onclick="openCommandPalette()" title="Schnellsuche öffnen (Strg+K)">⌘K</button>
  <button type="button" class="sidebar-search-clear" id="sidebarSearchClearBtn" onclick="clearSidebarSearch()" title="Suche leeren"><i class="fa-solid fa-xmark"></i></button>
  </div>
+ <div class="sidebar-recent-wrap" id="sidebarRecentWrap" aria-label="Zuletzt geöffnet"></div>
  <div class="mobile-drawer-quick" aria-label="Schnellzugriff">
  <button type="button" class="mob-quick-btn" onclick="switchTab('security')"><i class="fa-solid fa-shield-halved"></i><span>Sicherheit</span></button>
  <button type="button" class="mob-quick-btn" onclick="openObsChatDockWindow(); closeMobileSidebar();"><i class="fa-solid fa-comments"></i><span>Chat-Dock</span></button>
@@ -4069,7 +4134,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.58.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.59.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -4948,23 +5013,23 @@
  <option value="free:all|Gratis-Spiele (Alle Plattformen)">Alle Gratis-Spiele (Epic, Steam, GOG, PC &amp; Konsole)</option>
  <option value="free:epic|Epic Games Gratis-Spiele (0 €)">Epic Games Store – Gratis-Spiele (0 €)</option>
  <option value="free:steam|Steam Gratis-Spiele (0 €)">Steam – Auf 0 € reduziert (100 % Rabatt)</option>
- <option value="free:pc|PC Gratis-Spiele (0 €)">💻 Nur PC Gratis-Spiele (Epic, Steam, GOG, itch.io)</option>
- <option value="free:console|Konsole Gratis-Spiele (0 €)">🕹PlayStation &amp; Xbox Gratis-Spiele</option>
+ <option value="free:pc|PC Gratis-Spiele (0 €)">Nur PC Gratis-Spiele (Epic, Steam, GOG, itch.io)</option>
+ <option value="free:console|Konsole Gratis-Spiele (0 €)">PlayStation &amp; Xbox Gratis-Spiele</option>
  </optgroup>
  <optgroup label="Beliebte Spiele (Patch-Notes &amp; Updates)">
- <option value="4262460|ROB RUN">🏃 ROB RUN (Steam)</option>
+ <option value="4262460|ROB RUN">ROB RUN (Steam)</option>
  <option value="730|Counter-Strike 2">Counter-Strike 2 (Steam)</option>
- <option value="244210|Assetto Corsa">🏎Assetto Corsa (Steam)</option>
- <option value="805550|Assetto Corsa Competizione">🏁 Assetto Corsa Competizione (Steam)</option>
- <option value="271590|Grand Theft Auto V">🚗 GTA V (Steam)</option>
- <option value="252490|Rust">🛠Rust (Steam)</option>
+ <option value="244210|Assetto Corsa">Assetto Corsa (Steam)</option>
+ <option value="805550|Assetto Corsa Competizione">Assetto Corsa Competizione (Steam)</option>
+ <option value="271590|Grand Theft Auto V">GTA V (Steam)</option>
+ <option value="252490|Rust">Rust (Steam)</option>
  <option value="553850|Helldivers 2">Helldivers 2 (Steam)</option>
- <option value="1172470|Apex Legends">⚡ Apex Legends (Steam)</option>
- <option value="570|Dota 2">⚔Dota 2 (Steam)</option>
- <option value="1623730|Palworld">🐾 Palworld (Steam)</option>
+ <option value="1172470|Apex Legends">Apex Legends (Steam)</option>
+ <option value="570|Dota 2">Dota 2 (Steam)</option>
+ <option value="1623730|Palworld">Palworld (Steam)</option>
  <option value="1245620|Elden Ring">Elden Ring (Steam)</option>
- <option value="1091500|Cyberpunk 2077">🌆 Cyberpunk 2077 (Steam)</option>
- <option value="https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs.rss|Minecraft">⛏Minecraft Release-Changelogs (RSS)</option>
+ <option value="1091500|Cyberpunk 2077">Cyberpunk 2077 (Steam)</option>
+ <option value="https://feedback.minecraft.net/hc/en-us/sections/360001186971-Release-Changelogs.rss|Minecraft">Minecraft Release-Changelogs (RSS)</option>
  </optgroup>
  </select>
  </div>
@@ -6024,7 +6089,7 @@
  <button type="button" class="btn btn-primary" onclick="saveJoinLeaveSettings()">
  Join/Leave speichern
  </button>
- <button type="button" class="btn" style="background: rgba(35,165,90,0.18); color: #4ade80; border: 1px solid rgba(35,165,90,0.45);" onclick="sendJoinLeaveTest()">
+ <button type="button" class="btn btn-success" onclick="sendJoinLeaveTest()">
  Test-Nachricht senden
  </button>
  <span id="joinLeaveSaveStatus" style="font-size: 0.9rem;"></span>
@@ -6912,7 +6977,7 @@
  <div class="dashboard-grid" style="margin-bottom: 0;">
  <div class="card" style="margin-bottom: 0;">
  <div class="card-title">
- <span><i class="fa-solid fa-circle-check" style="color: #4ade80;"></i> Klick-Verifizierung (Regel-Button)</span>
+ <span><i class="fa-solid fa-circle-check" style="color: var(--success);"></i> Klick-Verifizierung (Regel-Button)</span>
  </div>
  <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 14px;">
  Postet ein dauerhaftes Verifizierungs-Panel mit Button in deinen Regel-/Verifizierungs-Kanal. Wer klickt, erhält automatisch deine Mitglieder-Rolle (hält fast alle Spam-Bots draußen).
@@ -8348,7 +8413,7 @@
  <div class="card" style="margin: 0;">
  <div class="card-title" style="margin-bottom: 10px;">
  <span><i class="fa-solid fa-play" style="color: var(--success);"></i> Live-Vorschau</span>
- <span style="font-size: 0.78rem; color: #4ade80;">● Vorschau-Bühne</span>
+ <span style="font-size: 0.78rem; color: var(--success);">● Vorschau-Bühne</span>
  </div>
 
  <div id="obsPreviewStage" class="obs-stage"></div>
@@ -8597,7 +8662,7 @@
  <option value="">-- Wähle einen Discord-Textkanal --</option>
  </select>
  </div>
- <button type="button" class="btn" style="background: #5865F2; color: #fff; padding: 7px 12px; font-size: 0.82rem; width: 100%;" onclick="connectObsChatPlatform('discord')">
+ <button type="button" class="btn btn-subtle" style="padding: 7px 12px; font-size: 0.82rem; width: 100%;" onclick="connectObsChatPlatform('discord')">
  <i class="fa-brands fa-discord"></i> Discord-Kanal verbinden
  </button>
  </div>
@@ -9189,9 +9254,49 @@
       return /^#[0-9a-fA-F]{6}$/.test(String(val || "").trim()) ? String(val).trim() : fallback;
     }
 
+    const NAV_GROUPS_STORAGE_KEY = 'morgens_nav_groups_v1';
+    const ALL_NAV_GROUP_IDS = ['group-grundlagen', 'group-serververwaltung', 'group-hilfsprogramme', 'socialAlertsGroup', 'group-twitch-chatbot'];
+
+    function _saveNavGroupsState() {
+      try {
+        const state = {};
+        ALL_NAV_GROUP_IDS.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) state[id] = el.classList.contains('collapsed');
+        });
+        localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function initNavGroupsState() {
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(NAV_GROUPS_STORAGE_KEY);
+        if (raw) saved = JSON.parse(raw);
+      } catch (_) {}
+      ALL_NAV_GROUP_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const shouldCollapse = (saved && typeof saved[id] === 'boolean') ? saved[id] : true;
+        el.classList.toggle('collapsed', shouldCollapse);
+      });
+    }
+
     function toggleNavGroup(groupId) {
       const grp = document.getElementById(groupId);
-      if (grp) grp.classList.toggle('collapsed');
+      if (grp) {
+        grp.classList.toggle('collapsed');
+        _saveNavGroupsState();
+      }
+    }
+
+    function _expandParentNavGroup(btnEl) {
+      if (!btnEl || typeof btnEl.closest !== 'function') return;
+      const grp = btnEl.closest('.nav-group');
+      if (grp && grp.classList.contains('collapsed')) {
+        grp.classList.remove('collapsed');
+        _saveNavGroupsState();
+      }
     }
 
     function toggleSocialAlertsGroup() {
@@ -9285,7 +9390,7 @@
       const url = "https://discord.gg/M2EQRjjmaH";
       try {
         await navigator.clipboard.writeText(url);
-        uiNotify("Support-Discord-Link wurde kopiert!", 'ok');
+        uiNotify("Support-Discord-Link wurde kopiert", 'ok');
       } catch (_) {
         const res = await studioPrompt("Support-Discord-Link:", url, { title: "Support-Link", readonly: true, confirmText: "Kopieren" });
         if (res) copyWithToast(res, "Support-Link");
@@ -9363,7 +9468,7 @@
       const bar = document.getElementById('pwaQuickInstallBar');
       if (bar) bar.classList.remove('is-visible');
       closeInstallAppModal();
-      showStudioToast('App wurde installiert!', 'ok');
+      showStudioToast('App wurde installiert', 'ok');
     });
 
     const SEC_ACCORDION_TAB_MAP = {
@@ -9397,7 +9502,10 @@
       const targetBtn = document.getElementById(`btn-tab-${tabId}`);
 
       if (targetPane) targetPane.style.display = 'block';
-      if (targetBtn) targetBtn.classList.add('active');
+      if (targetBtn) {
+        targetBtn.classList.add('active');
+        _expandParentNavGroup(targetBtn);
+      }
       if (typeof syncMobileBottomNav === 'function') syncMobileBottomNav(tabId);
       if (typeof recordRecentTab === 'function') recordRecentTab(tabId);
       if (tabId === 'security' && typeof activeSecAuditId === 'string' && activeSecAuditId && typeof toggleSecAuditAccordion === 'function') {
@@ -9421,9 +9529,16 @@
       const pane = document.getElementById('tab-social');
       const btn = document.getElementById(`btn-social-${platform}`);
       if (pane) pane.style.display = 'block';
-      if (btn) btn.classList.add('active');
+      if (btn) {
+        btn.classList.add('active');
+        _expandParentNavGroup(btn);
+      }
 
-      document.getElementById('socialTabTitle').innerHTML = `${meta.iconHtml} ${meta.name}`;
+      const socialTitleEl = document.getElementById('socialTabTitle');
+      if (socialTitleEl) {
+        socialTitleEl.innerHTML = meta.iconHtml;
+        socialTitleEl.appendChild(document.createTextNode(' ' + meta.name));
+      }
       document.getElementById('socialTabDesc').innerText = meta.desc;
       document.getElementById('socialTargetLabel').innerText = meta.targetLabel;
       document.getElementById('socialTargetInput').placeholder = meta.placeholder;
@@ -9506,8 +9621,8 @@
       const guildId = document.getElementById('serverSelect')?.value;
       const channelId = document.getElementById('socialChannelSelect')?.value;
       const statusEl = document.getElementById('freeGamesPostNowStatus');
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Discord-Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle links zuerst einen Discord Alert-Kanal aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Discord-Server aus");
+      if (!channelId) return uiNotify("Bitte wähle links zuerst einen Discord Alert-Kanal aus");
 
       const rawTarget = (document.getElementById('socialTargetInput')?.value || "").trim().toLowerCase();
       const mode = rawTarget.startsWith('free:') ? rawTarget : 'free:all';
@@ -9659,7 +9774,7 @@
         currentConfig.social_alerts = Array.isArray(data.social_alerts) ? data.social_alerts : nextAlerts;
         renderSocialAlerts();
         if (statusSpan) {
-          statusSpan.innerText = "Sprache gespeichert!";
+          statusSpan.innerText = "Sprache gespeichert";
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 3000);
         }
@@ -9719,7 +9834,7 @@
           labelInput.value = "";
           const presetSel = document.getElementById('socialGamePresetSelect');
           if (presetSel) presetSel.value = "";
-          statusSpan.innerText = "Erfolgreich gespeichert!";
+          statusSpan.innerText = "Erfolgreich gespeichert";
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
@@ -9758,7 +9873,7 @@
           currentConfig.social_alerts = Array.isArray(data.social_alerts) ? data.social_alerts : nextAlerts;
           renderSocialAlerts();
           if (statusSpan) {
-            statusSpan.innerText = "Überwachung entfernt!";
+            statusSpan.innerText = "Überwachung entfernt";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 3000);
           }
@@ -9778,8 +9893,8 @@
       const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('socialChannelSelect').value;
       const meta = SOCIAL_PLATFORMS[activeSocialPlatform];
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle zuerst einen Discord Alert-Kanal aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle zuerst einen Discord Alert-Kanal aus");
 
       const targetVal = document.getElementById('socialLabelInput').value.trim()
         || document.getElementById('socialTargetInput').value.trim()
@@ -11128,6 +11243,7 @@
       if (aEl) aEl.textContent = `${activeDots} / ${totalDots}`;
       renderDashHubCards();
       if (typeof renderDashRecentTabs === 'function') renderDashRecentTabs();
+      if (typeof renderSidebarRecentTabs === 'function') renderSidebarRecentTabs();
     }
 
     let currentLevelRewards = [];
@@ -11180,7 +11296,7 @@
           currentCustomCommands = Array.isArray(data.custom_commands) ? data.custom_commands : nextList;
           renderCustomCommands();
           if (statusSpan) {
-            statusSpan.innerText = "Befehle gespeichert!";
+            statusSpan.innerText = "Befehle gespeichert";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 3500);
           }
@@ -11278,7 +11394,7 @@
           currentScheduledReminders = Array.isArray(data.scheduled_messages) ? data.scheduled_messages : nextList;
           renderScheduledReminders();
           if (statusSpan) {
-            statusSpan.innerText = "Geplante Nachrichten gespeichert!";
+            statusSpan.innerText = "Geplante Nachrichten gespeichert";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 3500);
           }
@@ -11354,7 +11470,7 @@
         });
       } catch (e) {
         if (document.getElementById('serverSelect')?.value !== guildId) return;
-        container.innerHTML = `<span style="color: var(--danger);">❌ ${escapeHtml(e.message)}</span>`;
+        container.innerHTML = `<span style="color: var(--danger);">${escapeHtml(e.message)}</span>`;
       }
     }
 
@@ -11362,7 +11478,7 @@
       saveSimpleModule('/api/invites/save', {
         enabled: document.getElementById('invitesEnabled').checked,
         channel_id: document.getElementById('invitesChannelSelect').value
-      }, 'invitesSaveStatus', 'Einladungs-Tracker gespeichert!');
+      }, 'invitesSaveStatus', 'Einladungs-Tracker gespeichert');
     }
 
     async function saveWarningsSettings() {
@@ -11370,7 +11486,7 @@
         log_channel_id: document.getElementById('warningsLogChannelSelect').value,
         auto_action: document.getElementById('warningsAutoAction').value,
         threshold: parseInt(document.getElementById('warningsThreshold').value, 10) || 3
-      }, 'warningsSaveStatus', 'Warnsystem gespeichert!');
+      }, 'warningsSaveStatus', 'Warnsystem gespeichert');
       if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
@@ -11379,7 +11495,7 @@
         enabled: document.getElementById('suggestionsEnabled').checked,
         channel_id: document.getElementById('suggestionsChannelSelect').value,
         auto_thread: document.getElementById('suggestionsAutoThread').checked
-      }, 'suggestionsSaveStatus', 'Vorschlagsbox gespeichert!');
+      }, 'suggestionsSaveStatus', 'Vorschlagsbox gespeichert');
     }
 
     async function autoSetupStatChannels() {
@@ -11437,7 +11553,7 @@
         channels_template: document.getElementById('statsChannelsTemplate').value,
         boosts_channel_id: document.getElementById('statsBoostsChannelSelect').value,
         boosts_template: document.getElementById('statsBoostsTemplate').value
-      }, 'statsSaveStatus', 'Statistikkanäle gespeichert & aktualisiert!');
+      }, 'statsSaveStatus', 'Statistikkanäle gespeichert & aktualisiert');
     }
 
     function saveTempVoiceSettings() {
@@ -11447,7 +11563,7 @@
         name_template: document.getElementById('tempVoiceNameTemplate').value,
         user_limit: parseInt(document.getElementById('tempVoiceUserLimit').value, 10) || 0,
         control_panel_enabled: Boolean(document.getElementById('tempVoiceControlPanel')?.checked)
-      }, 'tempVoiceSaveStatus', 'Temporäre Kanäle gespeichert!');
+      }, 'tempVoiceSaveStatus', 'Temporäre Kanäle gespeichert');
     }
 
     const _analyticsState = {
@@ -12126,7 +12242,7 @@
       if (!file) return;
       if (!guildId) {
         fileInputEl.value = "";
-        return uiNotify("Bitte wähle zuerst oben einen Ziel-Server aus!");
+        return uiNotify("Bitte wähle zuerst oben einen Ziel-Server aus");
       }
       const okImport = await studioConfirm(
         `Möchtest du das Backup „${file.name}“ wirklich in den aktuell ausgewählten Server importieren?\n\nBestehende Texte und Regeln werden überschrieben – Kanäle und Rollen fremder Server werden sicher übersprungen.`,
@@ -12159,7 +12275,7 @@
     function saveAfkSettings() {
       saveSimpleModule('/api/afk/save', {
         enabled: document.getElementById('afkEnabled').checked
-      }, 'afkSaveStatus', 'AFK-Einstellung gespeichert!');
+      }, 'afkSaveStatus', 'AFK-Einstellung gespeichert');
     }
 
     // --- KI-HILFE-CHATBOT (DASHBOARD) ---
@@ -12205,7 +12321,7 @@
           jumpBtn.type = 'button';
           jumpBtn.className = 'btn';
           jumpBtn.style.cssText = 'padding: 5px 10px; font-size: 0.78rem; background: var(--bg-card-hover); color: var(--text-main); border: 1px solid var(--border-strong);';
-          jumpBtn.textContent = `👉 Direkt zu „${suggestedTabLabel}“`;
+          jumpBtn.textContent = `Direkt zu „${suggestedTabLabel}“`;
           jumpBtn.onclick = () => {
             if (suggestedTab === 'social') {
               openSocialTab('game_updates');
@@ -12251,7 +12367,7 @@
 
       if (inp && presetQuestion === undefined) inp.value = "";
       appendAiHelpMessage('user', q);
-      const typingEl = appendAiHelpMessage('bot', '💭 Denke nach...');
+      const typingEl = appendAiHelpMessage('bot', 'Denke nach…');
       aiChatBusy = true;
       if (sendBtn) sendBtn.disabled = true;
 
@@ -12309,11 +12425,11 @@
 
     // --- OBS ALERT BOX (WARNFELD FÜR OBS BROWSER-QUELLE) ---
     const OBS_EVENT_META = {
-      follow:  { title: "Twitch › Folgen", icon: "💜", sample: { name: "TestFollower" } },
-      sub:     { title: "Twitch › Abonnements", icon: "🌟", sample: { name: "TestSubscriber", months: "6" } },
-      subgift: { title: "Twitch › Geschenk-Abos", icon: "🎁", sample: { name: "EhrenGifter", amount: "5", recipient: "die Community" } },
-      raid:    { title: "Twitch › Raids", icon: "🚨", sample: { name: "RaidStreamer", viewers: "85" } },
-      cheer:   { title: "Twitch › Bits", icon: "💎", sample: { name: "BitsSpender", bits: "500" } }
+      follow:  { title: "Twitch › Folgen", faIcon: "fa-heart", sample: { name: "TestFollower" } },
+      sub:     { title: "Twitch › Abonnements", faIcon: "fa-star", sample: { name: "TestSubscriber", months: "6" } },
+      subgift: { title: "Twitch › Geschenk-Abos", faIcon: "fa-gift", sample: { name: "EhrenGifter", amount: "5", recipient: "die Community" } },
+      raid:    { title: "Twitch › Raids", faIcon: "fa-bolt", sample: { name: "RaidStreamer", viewers: "85" } },
+      cheer:   { title: "Twitch › Bits", faIcon: "fa-gem", sample: { name: "BitsSpender", bits: "500" } }
     };
 
     function defaultObsAlertsState() {
@@ -12401,8 +12517,11 @@
         const topRow = document.createElement('div');
         topRow.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 6px;';
         const titleEl = document.createElement('strong');
-        titleEl.style.fontSize = '0.84rem';
-        titleEl.textContent = `${meta.icon} ${meta.title.split('›').pop().trim()}`;
+        titleEl.style.cssText = 'font-size: 0.84rem; display: inline-flex; align-items: center; gap: 6px;';
+        const titleIco = document.createElement('i');
+        titleIco.className = `fa-solid ${meta.faIcon || 'fa-bell'}`;
+        titleIco.style.cssText = 'color: var(--text-secondary); font-size: 0.78rem;';
+        titleEl.append(titleIco, document.createTextNode(meta.title.split('›').pop().trim()));
         const stBadge = document.createElement('span');
         stBadge.className = `status-badge ${isActive ? 'connected' : 'disconnected'}`;
         stBadge.style.cssText = 'font-size: 0.68rem; padding: 2px 6px;';
@@ -12420,8 +12539,10 @@
           midRow.appendChild(thumb);
         } else {
           const ico = document.createElement('div');
-          ico.style.cssText = 'width: 34px; height: 34px; border-radius: 6px; background: var(--bg-card-hover); display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;';
-          ico.textContent = meta.icon;
+          ico.style.cssText = 'width: 34px; height: 34px; border-radius: 6px; background: var(--bg-card-hover); display: flex; align-items: center; justify-content: center; font-size: 0.9rem; color: var(--text-secondary); flex-shrink: 0;';
+          const fi = document.createElement('i');
+          fi.className = `fa-solid ${meta.faIcon || 'fa-bell'}`;
+          ico.appendChild(fi);
           midRow.appendChild(ico);
         }
         const infoTxt = document.createElement('div');
@@ -12429,7 +12550,7 @@
         const imgLbl = a.image_url ? `${a.image_name || a.image_url.split('/').pop()}` : 'Standard-Icon';
         const sndLbl = a.sound_url ? `${a.sound_name || a.sound_url.split('/').pop()}` : 'Kein Ton';
         const l1 = document.createElement('div');
-        l1.style.cssText = 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (a.image_url ? '#4ade80' : 'var(--text-muted)') + ';';
+        l1.style.cssText = 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (a.image_url ? 'var(--success)' : 'var(--text-muted)') + ';';
         l1.textContent = imgLbl;
         const l2 = document.createElement('div');
         l2.style.cssText = 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + (a.sound_url ? '#93c5fd' : 'var(--text-muted)') + ';';
@@ -12611,8 +12732,10 @@
         card.appendChild(img);
       } else {
         const badge = document.createElement('div');
-        badge.style.cssText = `width:${Math.min(120, Math.max(64, maxPx))}px; height:${Math.min(120, Math.max(64, maxPx))}px; border-radius:20px; display:flex; align-items:center; justify-content:center; font-size:44px; background: var(--bg-dark); border: 1px solid var(--border-strong);`;
-        badge.textContent = meta.icon;
+        badge.style.cssText = `width:${Math.min(120, Math.max(64, maxPx))}px; height:${Math.min(120, Math.max(64, maxPx))}px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:34px; color: var(--primary); background: var(--bg-dark); border: 1px solid var(--border-strong);`;
+        const bi = document.createElement('i');
+        bi.className = `fa-solid ${meta.faIcon || 'fa-bell'}`;
+        badge.appendChild(bi);
         card.appendChild(badge);
       }
 
@@ -12688,7 +12811,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Zurücksetzen"));
         const data = await resp.json();
         if (data.obs_alerts) applyObsAlertsData(data.obs_alerts);
-        if (st) { st.textContent = "Neue geheime Widget-URL erstellt – bitte in OBS aktualisieren!"; st.style.color = "#4ade80"; }
+        if (st) { st.textContent = "Neue geheime Widget-URL erstellt – bitte in OBS aktualisieren"; st.style.color = "#4ade80"; }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -12763,7 +12886,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Speichern fehlgeschlagen"));
         const data = await resp.json();
         if (data.obs_alerts) applyObsAlertsData(data.obs_alerts);
-        if (st) { st.textContent = "Alert-Box Einstellungen gespeichert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+        if (st) { st.textContent = "Alert-Box Einstellungen gespeichert"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -12795,7 +12918,7 @@
             st.textContent = `Test-Alert live an ${data.sent_clients} verbundene OBS-Browser-Quelle(n) gesendet!`;
             st.style.color = "#4ade80";
           } else {
-            st.textContent = "ℹ️ Vorschau hier abgespielt – füge oben die Widget-URL in OBS als Browser-Quelle hinzu, dann erscheint der Test auch direkt in OBS!";
+            st.textContent = "ℹ️ Vorschau hier abgespielt – füge oben die Widget-URL in OBS als Browser-Quelle hinzu, dann erscheint der Test auch direkt in OBS";
             st.style.color = "#fbbf24";
           }
         }
@@ -12806,16 +12929,16 @@
 
     // --- OBS CHAT-BOX (10 LIVE-DESIGNS FÜR OBS STUDIO) ---
     const OBS_CHATBOX_DESIGNS = [
-      { id: "clean",       icon: "✨", name: "Sauber",          desc: "Transparent & scharf" },
-      { id: "boxed",       icon: "🃏", name: "Karten / Boxed",  desc: "Dunkle Karte + Farbbalken" },
-      { id: "twitch",      icon: "🟣", name: "Twitch Classic",  desc: "Original Twitch-Look" },
-      { id: "bubble",      icon: "💬", name: "Sprechblasen",    desc: "Moderne Chat-Bubbles" },
-      { id: "neon_cyber",  icon: "⚡", name: "Neon Cyberpunk",  desc: "Cyan & Pink Neon-Glow" },
-      { id: "glass",       icon: "🪟", name: "Glasmorphismus",  desc: "Edles Milchglas" },
-      { id: "gaming_hud",  icon: "🎮", name: "Gaming HUD",      desc: "Sci-Fi Esports Ecken" },
-      { id: "minimal_bar", icon: "📏", name: "Minimal-Leiste",  desc: "Nur dünne Farblinie" },
-      { id: "retro_pixel", icon: "👾", name: "Retro Arcade",    desc: "Oldschool Terminal" },
-      { id: "cozy_pastel", icon: "☁️", name: "Cozy Pastell",    desc: "Weiche Lila-Karten" }
+      { id: "clean",       faIcon: "fa-layer-group",    name: "Sauber",          desc: "Transparent & scharf" },
+      { id: "boxed",       faIcon: "fa-square",         name: "Karten / Boxed",  desc: "Dunkle Karte + Farbbalken" },
+      { id: "twitch",      faIcon: "fa-brands fa-twitch", name: "Twitch Classic", desc: "Original Twitch-Look" },
+      { id: "bubble",      faIcon: "fa-comment-dots",   name: "Sprechblasen",    desc: "Moderne Chat-Bubbles" },
+      { id: "neon_cyber",  faIcon: "fa-bolt",           name: "Neon Cyberpunk",  desc: "Cyan & Pink Neon-Kontrast" },
+      { id: "glass",       faIcon: "fa-window-restore", name: "Glasmorphismus",  desc: "Edles Milchglas" },
+      { id: "gaming_hud",  faIcon: "fa-gamepad",        name: "Gaming HUD",      desc: "Sci-Fi Esports Ecken" },
+      { id: "minimal_bar", faIcon: "fa-minus",          name: "Minimal-Leiste",  desc: "Nur dünne Farblinie" },
+      { id: "retro_pixel", faIcon: "fa-terminal",       name: "Retro Arcade",    desc: "Oldschool Terminal" },
+      { id: "cozy_pastel", faIcon: "fa-cloud",          name: "Cozy Pastell",    desc: "Weiche Lila-Karten" }
     ];
 
     const OBS_CHAT_PREVIEW_SAMPLES = [
@@ -12841,9 +12964,10 @@
           renderObsChatDesignCards();
           renderObsChatPreview();
         };
+        const icoCls = d.faIcon.includes('fa-brands') ? d.faIcon : `fa-solid ${d.faIcon}`;
         card.innerHTML = `
-          <div style="font-weight: 700; font-size: 0.88rem; color: #fff; margin-bottom: 3px;">${d.icon} ${d.name}</div>
-          <div style="font-size: 0.74rem; color: var(--text-muted);">${d.desc}</div>
+          <div style="font-weight: 600; font-size: 0.88rem; color: var(--text-main); margin-bottom: 3px; display: flex; align-items: center; gap: 7px;"><i class="${icoCls}" style="font-size: 0.8rem; color: var(--text-secondary);"></i><span>${escapeHtml(d.name)}</span></div>
+          <div style="font-size: 0.74rem; color: var(--text-muted);">${escapeHtml(d.desc)}</div>
         `;
         grid.appendChild(card);
       });
@@ -13145,7 +13269,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Zurücksetzen"));
         const data = await resp.json();
         if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
-        if (st) { st.textContent = "Neue Chat-Box URL erstellt – bitte in OBS aktualisieren!"; st.style.color = "#4ade80"; }
+        if (st) { st.textContent = "Neue Chat-Box URL erstellt – bitte in OBS aktualisieren"; st.style.color = "#4ade80"; }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -13188,7 +13312,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Speichern fehlgeschlagen"));
         const data = await resp.json();
         if (data.obs_chatbox) applyObsChatboxData(data.obs_chatbox);
-        if (st) { st.textContent = "Chat-Box gespeichert & live in OBS aktualisiert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+        if (st) { st.textContent = "Chat-Box gespeichert & live in OBS aktualisiert"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -13200,7 +13324,7 @@
       const url = `${getApiBase()}/obs/chatbox/${encodeURIComponent(obsChatState.widget_token)}/ingest?platform=tiktok&username={nickname}&text={comment}`;
       try {
         await navigator.clipboard.writeText(url);
-        if (st) { st.textContent = "Multi-Plattform Webhook-URL kopiert (bereit für TikFinity / Streamer.bot / Instagram / Trovo)!"; st.style.color = "#4ade80"; }
+        if (st) { st.textContent = "Multi-Plattform Webhook-URL kopiert (bereit für TikFinity / Streamer.bot / Instagram / Trovo)"; st.style.color = "#4ade80"; }
       } catch (_) {
         uiNotify("Webhook-URL: " + url);
       }
@@ -13243,7 +13367,7 @@
         const rid = (document.getElementById('cbKickRoomId')?.value || "").trim();
         if (!ch && !rid) {
           document.getElementById('cbKickChannel')?.focus();
-          return uiNotify("Bitte gib zuerst deinen Kick-Kanalnamen ein (z. B. mr_morgens)!");
+          return uiNotify("Bitte gib zuerst deinen Kick-Kanalnamen ein (z. B. mr_morgens)");
         }
         payload.kick_channel = ch;
         payload.kick_chatroom_id = rid;
@@ -13251,19 +13375,19 @@
         const yt = (document.getElementById('cbYoutubeTarget')?.value || "").trim();
         if (!yt) {
           document.getElementById('cbYoutubeTarget')?.focus();
-          return uiNotify("Bitte gib zuerst deinen YouTube @Kanalnamen oder Livestream-Link ein!");
+          return uiNotify("Bitte gib zuerst deinen YouTube @Kanalnamen oder Livestream-Link ein");
         }
         payload.youtube_target = yt;
       } else if (platform === 'tiktok') {
         const tt = (document.getElementById('cbTiktokUser')?.value || "").trim();
         if (!tt) {
           document.getElementById('cbTiktokUser')?.focus();
-          return uiNotify("Bitte gib zuerst deinen TikTok-Benutzernamen ein (z. B. Mr.Morgens)!");
+          return uiNotify("Bitte gib zuerst deinen TikTok-Benutzernamen ein (z. B. Mr.Morgens)");
         }
         payload.tiktok_username = tt;
       } else if (platform === 'discord') {
         const cid = document.getElementById('cbDiscordChannelSelect')?.value || "";
-        if (!cid) return uiNotify("Bitte wähle zuerst einen Discord-Textkanal aus!");
+        if (!cid) return uiNotify("Bitte wähle zuerst einen Discord-Textkanal aus");
         payload.discord_channel_id = cid;
       }
 
@@ -13323,7 +13447,7 @@
           const top = Math.max(0, Math.floor((screen.height - h) / 2));
           const popup = window.open(authUrl, 'youtube_oauth_login', `width=${w},height=${h},left=${left},top=${top}`);
           activeOAuthPopup = popup || null;
-          if (!popup) uiNotify("Bitte erlaube Popups für diese Seite, damit sich das Google-Login-Fenster öffnen kann!");
+          if (!popup) uiNotify("Bitte erlaube Popups für diese Seite, damit sich das Google-Login-Fenster öffnen kann");
         }
         return;
       }
@@ -13417,7 +13541,7 @@
             st.textContent = `Test-Nachricht live an ${data.sent_clients} verbundene OBS Chat-Box(en) gesendet!`;
             st.style.color = "#4ade80";
           } else {
-            st.textContent = "ℹ️ Füge oben die Chat-Box Widget-URL in OBS als Browser-Quelle ein (z. B. 450×650), dann erscheint der Test direkt in OBS!";
+            st.textContent = "ℹ️ Füge oben die Chat-Box Widget-URL in OBS als Browser-Quelle ein (z. B. 450×650), dann erscheint der Test direkt in OBS";
             st.style.color = "#fbbf24";
           }
         }
@@ -13465,7 +13589,7 @@
         log_joins: Boolean(document.getElementById('joinLeaveLogJoins')?.checked),
         log_leaves: Boolean(document.getElementById('joinLeaveLogLeaves')?.checked),
         ignore_bots: Boolean(document.getElementById('joinLeaveIgnoreBots')?.checked)
-      }, 'joinLeaveSaveStatus', 'Join/Leave-Einstellungen gespeichert!');
+      }, 'joinLeaveSaveStatus', 'Join/Leave-Einstellungen gespeichert');
       if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
@@ -13489,7 +13613,7 @@
           })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
-        if (st) { st.textContent = "Join- & Leave-Testnachricht in Discord gesendet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+        if (st) { st.textContent = "Join- & Leave-Testnachricht in Discord gesendet"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -13510,7 +13634,7 @@
         log_timeouts: Boolean(document.getElementById('auditLogTimeouts')?.checked),
         log_dashboard_changes: Boolean(document.getElementById('auditLogDashboardChanges')?.checked),
         ignore_bots: Boolean(document.getElementById('auditLogIgnoreBots')?.checked)
-      }, 'auditLogSaveStatus', 'Server-Log-Einstellungen gespeichert!');
+      }, 'auditLogSaveStatus', 'Server-Log-Einstellungen gespeichert');
       if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
@@ -13600,7 +13724,7 @@
           uiNotify(`${meta.label} aktiviert & gespeichert!`, 'ok');
         }
       } else {
-        uiNotify('Server-Sicherheit gespeichert!', 'ok');
+        uiNotify('Server-Sicherheit gespeichert', 'ok');
       }
       await loadGuildSecurityAudit();
     }
@@ -13636,7 +13760,9 @@
     function filterSidebarModules(rawQuery) {
       const q = String(rawQuery || "").trim().toLowerCase();
       const clearBtn = document.getElementById('sidebarSearchClearBtn');
+      const cmdkBtn = document.getElementById('sidebarCmdkBtn');
       if (clearBtn) clearBtn.style.display = q ? 'block' : 'none';
+      if (cmdkBtn) cmdkBtn.style.display = q ? 'none' : '';
 
       const groups = document.querySelectorAll('.sidebar .nav-group');
       const topItems = document.querySelectorAll('.sidebar .nav-tabs > .nav-item');
@@ -13866,6 +13992,48 @@
         localStorage.setItem(RECENT_TABS_KEY, JSON.stringify(list.slice(0, 4)));
       } catch (_) {}
       renderDashRecentTabs();
+      renderSidebarRecentTabs();
+    }
+
+    function renderSidebarRecentTabs() {
+      const wrap = document.getElementById('sidebarRecentWrap');
+      if (!wrap) return;
+      let list = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem(RECENT_TABS_KEY) || '[]');
+        if (Array.isArray(raw)) list = raw;
+      } catch (_) {}
+      const valid = list
+        .filter(id => id !== 'admin' || isCurrentUserBotOwner())
+        .map(id => {
+          if (id === 'admin') return { id: 'admin', title: 'Admin-Sicht', icon: 'fa-terminal', action: () => { switchTab('admin'); loadAdminOverview(); } };
+          return DASH_HUB_ITEMS.find(x => x.id === id) || null;
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+      if (!valid.length) {
+        wrap.style.display = 'none';
+        wrap.replaceChildren();
+        return;
+      }
+      wrap.style.display = 'flex';
+      wrap.replaceChildren();
+      const head = document.createElement('div');
+      head.className = 'sidebar-recent-title';
+      head.textContent = 'Zuletzt genutzt';
+      wrap.appendChild(head);
+      valid.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sidebar-recent-btn';
+        const ico = document.createElement('i');
+        ico.className = item.icon.includes('fa-brands') ? item.icon : `fa-solid ${item.icon}`;
+        const txt = document.createElement('span');
+        txt.textContent = item.title;
+        btn.append(ico, txt);
+        btn.onclick = () => item.action();
+        wrap.appendChild(btn);
+      });
     }
 
     function renderDashRecentTabs() {
@@ -14410,8 +14578,8 @@
       const emoji = (document.getElementById('rpNewEmoji')?.value || '').trim();
       const roleId = document.getElementById('rpNewRoleSelect')?.value || '';
       const style = document.getElementById('rpNewBtnStyle')?.value || 'primary';
-      if (!label) return uiNotify('Bitte gib einen Namen für den Button / Menüpunkt ein!');
-      if (!roleId) return uiNotify('Bitte wähle eine Discord-Rolle aus!');
+      if (!label) return uiNotify('Bitte gib einen Namen für den Button / Menüpunkt ein');
+      if (!roleId) return uiNotify('Bitte wähle eine Discord-Rolle aus');
       if (currentRolePanelItems.some(x => String(x.role_id) === String(roleId))) return uiNotify('Diese Rolle ist bereits im Panel enthalten.');
       currentRolePanelItems.push({ label, emoji, role_id: roleId, style });
       document.getElementById('rpNewLabel').value = '';
@@ -14422,10 +14590,10 @@
     async function postRolePanel() {
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('rpPostStatus');
-      if (!guildId) return uiNotify('Bitte wähle zuerst oben einen Server aus!');
+      if (!guildId) return uiNotify('Bitte wähle zuerst oben einen Server aus');
       const channelId = document.getElementById('rpChannelSelect')?.value || '';
-      if (!channelId) return uiNotify('Bitte wähle zuerst einen Zielkanal aus!');
-      if (!currentRolePanelItems.length) return uiNotify('Bitte füge mindestens eine Rolle hinzu!');
+      if (!channelId) return uiNotify('Bitte wähle zuerst einen Zielkanal aus');
+      if (!currentRolePanelItems.length) return uiNotify('Bitte füge mindestens eine Rolle hinzu');
       if (st) { st.textContent = 'Poste Rollen-Panel...'; st.style.color = '#aaa'; }
       try {
         const resp = await apiFetch('/api/role-panel/post', {
@@ -14442,7 +14610,7 @@
           })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, 'Fehler beim Posten'));
-        if (st) { st.textContent = 'Rollen-Panel erfolgreich in Discord gepostet!'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
+        if (st) { st.textContent = 'Rollen-Panel erfolgreich in Discord gepostet'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = '#f87171'; }
       }
@@ -14505,8 +14673,8 @@
       if (currentAutoResponderRules.length >= 30) return uiNotify('Maximal 30 Regeln pro Server erlaubt.');
       const trigger = (document.getElementById('arNewTrigger')?.value || '').trim();
       const response = (document.getElementById('arNewResponse')?.value || '').trim();
-      if (!trigger) return uiNotify('Bitte gib ein Auslöser-Wort oder einen Satz ein!');
-      if (!response) return uiNotify('Bitte gib eine Antwort ein!');
+      if (!trigger) return uiNotify('Bitte gib ein Auslöser-Wort oder einen Satz ein');
+      if (!response) return uiNotify('Bitte gib eine Antwort ein');
       currentAutoResponderRules.push({
         id: `ar_${Date.now()}`,
         trigger,
@@ -14530,7 +14698,7 @@
     }
 
     function saveAutoResponderSettings() {
-      saveSimpleModule('/api/auto-responder/save', collectAutoResponderPayload(), 'arSaveStatus', 'Auto-Responder gespeichert!');
+      saveSimpleModule('/api/auto-responder/save', collectAutoResponderPayload(), 'arSaveStatus', 'Auto-Responder gespeichert');
     }
 
     function renderScheduleSlots() {
@@ -14575,7 +14743,7 @@
       const weekday = parseInt(document.getElementById('schedNewWeekday')?.value || '0', 10) || 0;
       const timeVal = (document.getElementById('schedNewTime')?.value || '19:00').trim();
       const game = (document.getElementById('schedNewGame')?.value || 'Livestream').trim() || 'Livestream';
-      if (!/^\d{2}:\d{2}$/.test(timeVal)) return uiNotify('Bitte gib eine gültige Uhrzeit (HH:MM) ein!');
+      if (!/^\d{2}:\d{2}$/.test(timeVal)) return uiNotify('Bitte gib eine gültige Uhrzeit (HH:MM) ein');
       currentScheduleSlots.push({ weekday, time: timeVal, game });
       document.getElementById('schedNewGame').value = '';
       renderScheduleSlots();
@@ -14594,16 +14762,16 @@
     }
 
     function saveScheduleSettings() {
-      saveSimpleModule('/api/schedule/save', collectSchedulePayload(), 'schedSaveStatus', 'Stream-Zeitplan gespeichert!');
+      saveSimpleModule('/api/schedule/save', collectSchedulePayload(), 'schedSaveStatus', 'Stream-Zeitplan gespeichert');
     }
 
     async function postScheduleToDiscord() {
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('schedSaveStatus');
-      if (!guildId) return uiNotify('Bitte wähle zuerst oben einen Server aus!');
+      if (!guildId) return uiNotify('Bitte wähle zuerst oben einen Server aus');
       const payload = collectSchedulePayload();
-      if (!payload.channel_id) return uiNotify('Bitte wähle zuerst einen Discord-Kanal aus!');
-      if (!payload.slots.length) return uiNotify('Bitte füge mindestens einen Stream-Termin hinzu!');
+      if (!payload.channel_id) return uiNotify('Bitte wähle zuerst einen Discord-Kanal aus');
+      if (!payload.slots.length) return uiNotify('Bitte füge mindestens einen Stream-Termin hinzu');
       if (st) { st.textContent = 'Poste Zeitplan...'; st.style.color = '#aaa'; }
       try {
         const resp = await apiFetch('/api/schedule/post', {
@@ -14614,7 +14782,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, 'Fehler beim Posten'));
         if (document.getElementById('schedEnabled')) document.getElementById('schedEnabled').checked = true;
         updateAllSidebarDots();
-        if (st) { st.textContent = 'Zeitplan mit Live-Countdown erfolgreich in Discord gepostet!'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
+        if (st) { st.textContent = 'Zeitplan mit Live-Countdown erfolgreich in Discord gepostet'; st.style.color = '#4ade80'; setTimeout(() => { st.textContent = ''; }, 5000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = '#f87171'; }
       }
@@ -15091,16 +15259,16 @@
     }
 
     function saveApplicationsSettings() {
-      saveSimpleModule('/api/applications/save', collectApplicationsPayload(), 'appSaveStatus', 'Bewerbungs-System gespeichert!');
+      saveSimpleModule('/api/applications/save', collectApplicationsPayload(), 'appSaveStatus', 'Bewerbungs-System gespeichert');
     }
 
     async function postApplicationPanel() {
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('appSaveStatus');
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
       const payload = collectApplicationsPayload();
-      if (!payload.panel_channel_id) return uiNotify("Bitte wähle zuerst einen Panel-Kanal aus!");
-      if (!payload.review_channel_id) return uiNotify("Bitte wähle zuerst einen Team-Prüfkanal aus!");
+      if (!payload.panel_channel_id) return uiNotify("Bitte wähle zuerst einen Panel-Kanal aus");
+      if (!payload.review_channel_id) return uiNotify("Bitte wähle zuerst einen Team-Prüfkanal aus");
       if (st) { st.textContent = "Poste Bewerbungs-Panel..."; st.style.color = "#aaa"; }
       try {
         const resp = await apiFetch('/api/applications/post-panel', {
@@ -15111,7 +15279,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Fehler beim Posten"));
         if (document.getElementById('appEnabled')) document.getElementById('appEnabled').checked = true;
         updateAllSidebarDots();
-        if (st) { st.textContent = "Bewerbungs-Panel erfolgreich in Discord gepostet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
+        if (st) { st.textContent = "Bewerbungs-Panel erfolgreich in Discord gepostet"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 5000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -15161,8 +15329,8 @@
       const name = (document.getElementById('ecoNewItemName')?.value || "").trim();
       const price = Math.max(1, parseInt(document.getElementById('ecoNewItemPrice')?.value || "100", 10) || 100);
       const roleId = document.getElementById('ecoNewItemRoleSelect')?.value || "";
-      if (!name) return uiNotify("Bitte gib einen Artikel-Namen ein!");
-      if (!roleId) return uiNotify("Bitte wähle eine Discord-Rolle für diesen Artikel aus!");
+      if (!name) return uiNotify("Bitte gib einen Artikel-Namen ein");
+      if (!roleId) return uiNotify("Bitte wähle eine Discord-Rolle für diesen Artikel aus");
       currentEconomyShopItems.push({
         id: `item_${Date.now()}`,
         name: name,
@@ -15186,7 +15354,7 @@
         daily_amount: parseInt(document.getElementById('ecoDailyAmount')?.value || "150", 10) || 150,
         msg_coins: parseInt(document.getElementById('ecoMsgCoins')?.value || "5", 10),
         shop_items: currentEconomyShopItems
-      }, 'ecoSaveStatus', 'Coins & Rollen-Shop gespeichert!');
+      }, 'ecoSaveStatus', 'Coins & Rollen-Shop gespeichert');
     }
 
     function saveBirthdaysSettings() {
@@ -15195,13 +15363,13 @@
         channel_id: document.getElementById('bdayChannelSelect')?.value || "",
         role_id: document.getElementById('bdayRoleSelect')?.value || "",
         message: (document.getElementById('bdayMessageInput')?.value || "").trim()
-      }, 'bdaySaveStatus', 'Geburtstags-Bot gespeichert!');
+      }, 'bdaySaveStatus', 'Geburtstags-Bot gespeichert');
     }
 
     async function triggerServerLockdown(action) {
       const guildId = document.getElementById('serverSelect')?.value;
       const st = document.getElementById('secLockdownStatus');
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
       if (action === 'lock' && !(await studioConfirm("Wirklich ALLE Textkanäle dieses Servers sofort für @everyone sperren?", { title: "Notfall-Lockdown", confirmText: "Sofort sperren", variant: "danger" }))) return;
       const reason = (document.getElementById('secLockdownReason')?.value || "").trim() || "Notfall-Lockdown";
       if (st) { st.textContent = action === 'lock' ? "Sperre alle Textkanäle..." : "Hebe Lockdown auf..."; st.style.color = "#aaa"; }
@@ -15231,9 +15399,9 @@
       const chId = document.getElementById('secVerifyChannelSelect')?.value || "";
       const roleId = document.getElementById('secVerifyRoleSelect')?.value || "";
       const st = document.getElementById('securitySaveStatus');
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!chId) return uiNotify("Bitte wähle zuerst einen Verifizierungs-Kanal aus!");
-      if (!roleId) return uiNotify("Bitte wähle zuerst eine Mitglieder-Rolle aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!chId) return uiNotify("Bitte wähle zuerst einen Verifizierungs-Kanal aus");
+      if (!roleId) return uiNotify("Bitte wähle zuerst eine Mitglieder-Rolle aus");
 
       const setVerifyStatus = (text, color) => {
         if (st) { st.textContent = text; st.style.color = color; }
@@ -15299,7 +15467,7 @@
         allow_clear: Boolean(document.getElementById('utilAllowClear')?.checked),
         allow_google: Boolean(document.getElementById('utilAllowGoogle')?.checked),
         allow_weather: Boolean(document.getElementById('utilAllowWeather')?.checked)
-      }, 'utilitiesSaveStatus', 'Hilfsprogramme & Spotify-Rolle gespeichert!');
+      }, 'utilitiesSaveStatus', 'Hilfsprogramme & Spotify-Rolle gespeichert');
     }
 
     async function lockChannelFromDashboard(action) {
@@ -15618,7 +15786,7 @@
         title: document.getElementById('goodbyeTitle').value.trim(),
         message: document.getElementById('goodbyeMessage').value,
         color: document.getElementById('goodbyeColor').value
-      }, 'goodbyeSaveStatus', 'Abschiedsnachricht gespeichert!');
+      }, 'goodbyeSaveStatus', 'Abschiedsnachricht gespeichert');
     }
 
     function savePersonalizerSettings() {
@@ -15634,7 +15802,7 @@
           status_text: document.getElementById('botStatusText').value.trim()
         };
       }
-      saveSimpleModule('/api/personalizer/save', payload, 'personalizerSaveStatus', 'Bot Personalizer gespeichert!');
+      saveSimpleModule('/api/personalizer/save', payload, 'personalizerSaveStatus', 'Bot Personalizer gespeichert');
     }
 
     function saveGeneralSettings() {
@@ -15658,7 +15826,7 @@
         xp_per_message: parseInt(document.getElementById('levelsXpPerMsg').value, 10) || 15,
         message: document.getElementById('levelsMessage').value,
         role_rewards: currentLevelRewards
-      }, 'levelsSaveStatus', 'Level-System gespeichert!');
+      }, 'levelsSaveStatus', 'Level-System gespeichert');
     }
 
     function saveStarboardSettings() {
@@ -15667,7 +15835,7 @@
         channel_id: document.getElementById('starboardChannelSelect').value,
         emoji: document.getElementById('starboardEmoji').value.trim() || "⭐",
         threshold: parseInt(document.getElementById('starboardThreshold').value, 10) || 3
-      }, 'starboardSaveStatus', 'Starboard gespeichert!');
+      }, 'starboardSaveStatus', 'Starboard gespeichert');
     }
 
     async function saveHoneypotSettings() {
@@ -15676,7 +15844,7 @@
         channel_id: document.getElementById('honeypotChannelSelect').value,
         action: document.getElementById('honeypotActionSelect').value,
         log_channel_id: document.getElementById('honeypotLogChannelSelect').value
-      }, 'honeypotSaveStatus', 'Honeypot-Schutz gespeichert!');
+      }, 'honeypotSaveStatus', 'Honeypot-Schutz gespeichert');
       if (typeof loadGuildSecurityAudit === 'function') loadGuildSecurityAudit();
     }
 
@@ -15685,7 +15853,7 @@
         enabled: document.getElementById('mowEnabled').checked,
         channel_id: document.getElementById('mowChannelSelect').value,
         role_id: document.getElementById('mowRoleSelect').value
-      }, 'mowSaveStatus', 'Mitglied-der-Woche gespeichert!');
+      }, 'mowSaveStatus', 'Mitglied-der-Woche gespeichert');
     }
 
     function resetServerFormState() {
@@ -16138,7 +16306,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Reconnect fehlgeschlagen"));
         const data = await resp.json();
         if (data.runtime) renderTwitchChatbotRuntime(data.runtime);
-        if (st) { st.textContent = "Verbindung aktualisiert!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 3500); }
+        if (st) { st.textContent = "Verbindung aktualisiert"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 3500); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -16159,7 +16327,7 @@
         if (!resp.ok) throw new Error(await extractApiError(resp, "Senden fehlgeschlagen"));
         const data = await resp.json();
         if (data.runtime) renderTwitchChatbotRuntime(data.runtime);
-        if (st) { st.textContent = "Test-Nachricht erfolgreich in den Twitch-Chat gesendet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+        if (st) { st.textContent = "Test-Nachricht erfolgreich in den Twitch-Chat gesendet"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -16365,7 +16533,7 @@
       );
       const prevExpanded = tcCmdExpandedIdx;
       tcCmdExpandedIdx = null;
-      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Befehl aktualisiert!');
+      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Befehl aktualisiert');
       if (!ok) {
         tcCmdExpandedIdx = prevExpanded;
         renderTwitchCommands();
@@ -16385,7 +16553,7 @@
       if (!resp) return uiNotify("Bitte gib eine Bot-Antwort ein.");
       const next = tcState.commands.filter(c => c.trigger !== trig);
       next.push({ trigger: trig, response: resp, userlevel: lvl, cooldown: cd, user_cooldown: ucd, enabled: true, count: 0 });
-      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Chat-Befehl gespeichert!');
+      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Chat-Befehl gespeichert');
       if (ok) {
         document.getElementById('tcCmdTrigger').value = "";
         document.getElementById('tcCmdResponse').value = "";
@@ -16398,7 +16566,7 @@
       const prevExpanded = tcCmdExpandedIdx;
       if (tcCmdExpandedIdx === idx) tcCmdExpandedIdx = null;
       else if (tcCmdExpandedIdx !== null && tcCmdExpandedIdx > idx) tcCmdExpandedIdx--;
-      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Befehl entfernt!');
+      const ok = await saveTwitchChatbotSection({ commands: next }, 'tcCmdSaveStatus', 'Befehl entfernt');
       if (!ok) {
         tcCmdExpandedIdx = prevExpanded;
         renderTwitchCommands();
@@ -16766,7 +16934,7 @@
         });
         configsPayload[mod.key] = cObj;
       });
-      saveTwitchChatbotSection({ modules: modulesPayload, module_configs: configsPayload }, 'tcModSaveStatus', 'Alle Module & Texte gespeichert!');
+      saveTwitchChatbotSection({ modules: modulesPayload, module_configs: configsPayload }, 'tcModSaveStatus', 'Alle Module & Texte gespeichert');
     }
 
     async function sendTwitchChatAlertTest() {
@@ -16782,7 +16950,7 @@
           body: JSON.stringify({ guild_id: guildId, alert_type: alertType })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, "Test fehlgeschlagen"));
-        if (st) { st.textContent = "Test-Benachrichtigung in Twitch gesendet!"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
+        if (st) { st.textContent = "Test-Benachrichtigung in Twitch gesendet"; st.style.color = "#4ade80"; setTimeout(() => { st.textContent = ""; }, 4000); }
       } catch (e) {
         if (st) { st.textContent = `${e.message}`; st.style.color = "#f87171"; }
       }
@@ -16857,7 +17025,7 @@
           </div>
           <div style="width: 100%; display: flex; gap: 6px; margin-top: 4px;">
             ${isAdded
-              ? `<button class="btn" style="flex: 1; padding: 6px 10px; font-size: 0.8rem; background: rgba(35,165,90,0.18); color: #4ade80; border: 1px solid var(--success);" onclick="editCustomModuleById('${item.id}')"><i class="fa-solid fa-pen"></i> Hinzugefügt • Bearbeiten</button>`
+              ? `<button class="btn btn-success" style="flex: 1; padding: 6px 10px; font-size: 0.8rem;" onclick="editCustomModuleById('${item.id}')"><i class="fa-solid fa-pen"></i> Hinzugefügt • Bearbeiten</button>`
               : `<button class="btn" style="flex: 1; padding: 6px 10px; font-size: 0.8rem; background: var(--twitch); color: #fff;" onclick="installLibraryModule('${item.id}')"><i class="fa-solid fa-plus"></i> Hinzufügen</button>`
             }
           </div>
@@ -17020,7 +17188,7 @@
       const next = (tcState.custom_modules || []).slice();
       next.splice(idx, 1);
       cancelEditCustomModule();
-      saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', 'Modul gelöscht!');
+      saveTwitchChatbotSection({ custom_modules: next }, 'tcCustomModSaveStatus', 'Modul gelöscht');
     }
 
     // 4. Timer (mit Bearbeiten & An/Aus-Schalter)
@@ -17195,7 +17363,7 @@
 
     function toggleTwitchTimerEnabled(idx) {
       const next = tcState.timers.map((t, i) => i === idx ? Object.assign({}, t, { enabled: t.enabled === false }) : t);
-      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer-Status gespeichert!');
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer-Status gespeichert');
     }
 
     function saveEditedTwitchTimer(idx) {
@@ -17215,7 +17383,7 @@
         min_chat_lines: minLines
       }) : t);
       editingTwitchTimerIdx = -1;
-      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer aktualisiert!');
+      saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer aktualisiert');
     }
 
     async function addTwitchTimer() {
@@ -17229,7 +17397,7 @@
       next.push({ id: `tm_${Date.now()}`, name, message, interval_minutes: interval, min_chat_lines: minLines, enabled: true });
       const prevEdit = editingTwitchTimerIdx;
       editingTwitchTimerIdx = -1;
-      const ok = await saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer gespeichert!');
+      const ok = await saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer gespeichert');
       if (ok) {
         document.getElementById('tcTimerName').value = "";
         document.getElementById('tcTimerMessage').value = "";
@@ -17244,7 +17412,7 @@
       const prevEdit = editingTwitchTimerIdx;
       if (editingTwitchTimerIdx === idx) editingTwitchTimerIdx = -1;
       else if (editingTwitchTimerIdx > idx) editingTwitchTimerIdx--;
-      const ok = await saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer entfernt!');
+      const ok = await saveTwitchChatbotSection({ timers: next }, 'tcTimerSaveStatus', 'Timer entfernt');
       if (!ok) {
         editingTwitchTimerIdx = prevEdit;
         renderTwitchTimers();
@@ -17291,23 +17459,23 @@
       const next = tcState.counters.filter(c => c.name !== name);
       next.push({ name, value, template });
       document.getElementById('tcCounterName').value = "";
-      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler gespeichert!');
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler gespeichert');
     }
 
     function adjustTwitchCounter(idx, delta) {
       const next = tcState.counters.map((c, i) => i === idx ? Object.assign({}, c, { value: Math.max(0, (c.value || 0) + delta) }) : c);
-      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler aktualisiert!');
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler aktualisiert');
     }
 
     function resetTwitchCounter(idx) {
       const next = tcState.counters.map((c, i) => i === idx ? Object.assign({}, c, { value: 0 }) : c);
-      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler zurückgesetzt!');
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler zurückgesetzt');
     }
 
     function removeTwitchCounter(idx) {
       const next = tcState.counters.slice();
       next.splice(idx, 1);
-      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler entfernt!');
+      saveTwitchChatbotSection({ counters: next }, 'tcCounterSaveStatus', 'Zähler entfernt');
     }
 
     // 6. Spamfilter
@@ -17329,7 +17497,7 @@
           warning_message: document.getElementById('tcSpamWarningMsg').value.trim(),
           timeout_message: (document.getElementById('tcSpamTimeoutMsg')?.value || "").trim()
         }
-      }, 'tcSpamSaveStatus', 'Spamfilter gespeichert!');
+      }, 'tcSpamSaveStatus', 'Spamfilter gespeichert');
     }
 
     // 7. Verbotene Wörter
@@ -17372,7 +17540,7 @@
       saveTwitchChatbotSection({
         banned_words: tcState.banned_words,
         banned_words_warning: document.getElementById('tcBannedWordsWarning').value.trim()
-      }, 'tcBannedSaveStatus', 'Verbotene Wörter gespeichert!');
+      }, 'tcBannedSaveStatus', 'Verbotene Wörter gespeichert');
     }
 
     // 8. Zitate
@@ -17408,7 +17576,7 @@
       const maxId = tcState.quotes.reduce((m, q) => Math.max(m, Number(q.id) || 0), 0);
       const next = tcState.quotes.slice();
       next.push({ id: maxId + 1, text, author, added_by: "Dashboard", at: Math.floor(Date.now() / 1000) });
-      const ok = await saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', 'Zitat gespeichert!');
+      const ok = await saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', 'Zitat gespeichert');
       if (ok) {
         document.getElementById('tcQuoteText').value = "";
         document.getElementById('tcQuoteAuthor').value = "";
@@ -17418,7 +17586,7 @@
     function removeTwitchQuote(idx) {
       const next = tcState.quotes.slice();
       next.splice(idx, 1);
-      saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', 'Zitat gelöscht!');
+      saveTwitchChatbotSection({ quotes: next }, 'tcQuoteSaveStatus', 'Zitat gelöscht');
     }
 
     // 9. Einstellungen & 1-Klick „Mit Twitch verbinden“ (OAuth)
@@ -17442,7 +17610,7 @@
         const notice = document.getElementById('tcOauthSetupNotice');
         if (notice && botTwitchClientId) notice.style.display = 'none';
         if (st) {
-          st.textContent = "Gespeichert! Der „Mit Twitch verbinden“-Button ist ab sofort aktiv!";
+          st.textContent = "Gespeichert! Der „Mit Twitch verbinden“-Button ist ab sofort aktiv";
           st.style.color = "#4ade80";
           setTimeout(() => { st.textContent = ""; }, 5000);
         }
@@ -17487,7 +17655,7 @@
         const popup = window.open(authUrl, 'twitch_oauth_login', `width=${w},height=${h},left=${left},top=${top}`);
         activeOAuthPopup = popup || null;
         if (!popup) {
-          uiNotify("Bitte erlaube Popups für diese Seite, damit sich das Twitch-Login-Fenster öffnen kann!");
+          uiNotify("Bitte erlaube Popups für diese Seite, damit sich das Twitch-Login-Fenster öffnen kann");
         }
       }
     }
@@ -17523,7 +17691,7 @@
         if (returnTab === "obs-chatbox") {
           const cbSt = document.getElementById('cbPlatformActionStatus');
           if (cbSt) {
-            cbSt.textContent = "Erfolgreich mit Twitch angemeldet & für deine OBS Chat-Box verbunden!";
+            cbSt.textContent = "Erfolgreich mit Twitch angemeldet & für deine OBS Chat-Box verbunden";
             cbSt.style.color = "#4ade80";
             setTimeout(() => { cbSt.textContent = ""; }, 5000);
           }
@@ -17573,7 +17741,7 @@
       const prefix = document.getElementById('tcPrefixInput').value.trim() || "!";
 
       if (enabled && !oauthToken && !tcState.has_oauth_token) {
-        return uiNotify("Bitte klicke zuerst auf „Mit Twitch verbinden“ oder füge unten einen Zugriffstoken ein!");
+        return uiNotify("Bitte klicke zuerst auf „Mit Twitch verbinden“ oder füge unten einen Zugriffstoken ein");
       }
 
       saveTwitchChatbotSection({
@@ -17617,7 +17785,7 @@
     function connectDiscord() {
       const clientId = document.getElementById('discordClientId').value.trim();
       if (!clientId) {
-        uiNotify("Bitte trage zuerst deine Discord Client-ID im Feld ein!");
+        uiNotify("Bitte trage zuerst deine Discord Client-ID im Feld ein");
         return;
       }
       saveClientId();
@@ -17643,6 +17811,8 @@
       renderReactionRoles();
       renderTwitchMonitors();
       renderDashHubCards();
+      initNavGroupsState();
+      renderSidebarRecentTabs();
       resetTwitchChatbotState();
       updateTwitchPreview();
       updateWelcomePreview();
@@ -18892,7 +19062,7 @@
 
         if (resp.ok) {
           updateAllSidebarDots();
-          statusSpan.innerText = "Erfolgreich gespeichert!";
+          statusSpan.innerText = "Erfolgreich gespeichert";
           statusSpan.style.color = "#4ade80";
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
@@ -18989,7 +19159,7 @@
 
         if (resp.ok) {
           currentConfig.twitch_monitors = nextMonitors;
-          statusSpan.innerText = "Erfolgreich hinzugefügt!";
+          statusSpan.innerText = "Erfolgreich hinzugefügt";
           statusSpan.style.color = "#4ade80";
           renderTwitchMonitors();
           twitchInput.value = "";
@@ -19031,7 +19201,7 @@
           currentConfig.twitch_monitors = nextMonitors;
           renderTwitchMonitors();
           if (statusSpan) {
-            statusSpan.innerText = "Überwachung entfernt!";
+            statusSpan.innerText = "Überwachung entfernt";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 3000);
           }
@@ -19061,10 +19231,10 @@
       const bannerUrl = document.getElementById('msgBannerUrl')?.value.trim() || "";
       const footerText = document.getElementById('msgFooterText')?.value.trim() || "";
 
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus");
       if (!body && !title && !thumbnailUrl && !bannerUrl && !authorIconUrl) {
-        return uiNotify("Bitte gib einen Nachrichtentext oder mindestens ein Bild ein!");
+        return uiNotify("Bitte gib einen Nachrichtentext oder mindestens ein Bild ein");
       }
 
       try {
@@ -19086,7 +19256,7 @@
         });
 
         if (resp.ok) {
-          uiNotify("Nachricht wurde erfolgreich über den Bot gesendet!");
+          uiNotify("Nachricht wurde erfolgreich über den Bot gesendet");
         } else {
           const msg = await extractApiError(resp, "Unbekannt");
           uiNotify("Fehler beim Senden: " + msg);
@@ -19108,9 +19278,9 @@
       const t3 = document.getElementById('pollT3').value.trim();
       const colorInt = parseInt(document.getElementById('pollColor').value.replace("#", ""), 16);
 
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus!");
-      if (!q) return uiNotify("Bitte gib eine Umfrage-Frage ein!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus dem Dropdown aus");
+      if (!q) return uiNotify("Bitte gib eine Umfrage-Frage ein");
 
       const options = [];
       if (t1) options.push({ emoji: e1, text: t1 });
@@ -19149,11 +19319,11 @@
       const duration = parseInt(document.getElementById('giveawayDuration').value, 10);
       const winners = parseInt(document.getElementById('giveawayWinners').value, 10);
 
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus!");
-      if (!prize) return uiNotify("Bitte gib einen Gewinn an!");
-      if (!Number.isInteger(duration) || duration < 1) return uiNotify("Bitte gib eine gültige Dauer (mindestens 1 Minute) ein!");
-      if (!Number.isInteger(winners) || winners < 1) return uiNotify("Bitte gib eine gültige Anzahl an Gewinnern (mindestens 1) ein!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle zuerst einen Zielkanal aus");
+      if (!prize) return uiNotify("Bitte gib einen Gewinn an");
+      if (!Number.isInteger(duration) || duration < 1) return uiNotify("Bitte gib eine gültige Dauer (mindestens 1 Minute) ein");
+      if (!Number.isInteger(winners) || winners < 1) return uiNotify("Bitte gib eine gültige Anzahl an Gewinnern (mindestens 1) ein");
 
       try {
         const resp = await apiFetch('/api/giveaway/start', {
@@ -19169,7 +19339,7 @@
         });
 
         if (resp.ok) {
-          uiNotify("Gewinnspiel wurde erfolgreich in Discord gestartet!");
+          uiNotify("Gewinnspiel wurde erfolgreich in Discord gestartet");
           document.getElementById('giveawayPrize').value = "";
         } else {
           const msg = await extractApiError(resp, "Fehler beim Starten des Gewinnspiels");
@@ -19302,7 +19472,7 @@
       const btn = currentTicketButtons[btnIdx];
       const sel = document.getElementById(`ticketBtnRoleSel_${btnIdx}`);
       const rid = sel ? sel.value : "";
-      if (!btn || !rid) return uiNotify("Bitte wähle zuerst eine Rolle aus dem Dropdown aus!");
+      if (!btn || !rid) return uiNotify("Bitte wähle zuerst eine Rolle aus dem Dropdown aus");
       if (!Array.isArray(btn.role_ids)) btn.role_ids = [];
       if (btn.role_ids.length >= 15) return uiNotify("Maximal 15 Rollen pro Ticket-Button erlaubt.");
       if (!btn.role_ids.includes(String(rid))) {
@@ -19405,7 +19575,7 @@
     function addTicketSupportRole() {
       const sel = document.getElementById('ticketSupportRoleSelect');
       const rid = sel ? sel.value : "";
-      if (!rid) return uiNotify("Bitte wähle zuerst eine Rolle aus dem Dropdown aus!");
+      if (!rid) return uiNotify("Bitte wähle zuerst eine Rolle aus dem Dropdown aus");
       if (currentTicketSupportRoles.length >= 15) return uiNotify("Maximal 15 Support-Rollen erlaubt.");
       if (!currentTicketSupportRoles.includes(String(rid))) {
         const optText = sel.options[sel.selectedIndex]?.text.replace(/^@\s*/, "") || rid;
@@ -19463,7 +19633,7 @@
         if (resp.ok) {
           updateAllSidebarDots();
           if (statusSpan) {
-            statusSpan.innerText = "Ticket-Einstellungen gespeichert!";
+            statusSpan.innerText = "Ticket-Einstellungen gespeichert";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 4000);
           }
@@ -19489,8 +19659,8 @@
       const openMessage = document.getElementById('ticketOpenMsg').value;
       const embedColor = document.getElementById('ticketEmbedColor').value;
 
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle zuerst einen Kanal für das Ticket-Panel aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle zuerst einen Kanal für das Ticket-Panel aus");
 
       try {
         const resp = await apiFetch('/api/tickets/post-panel', {
@@ -19521,7 +19691,7 @@
 
         if (resp.ok) {
           updateAllSidebarDots();
-          uiNotify("Ticket-Panel mit Button wurde in Discord gepostet und Ticket-Einstellungen gespeichert!");
+          uiNotify("Ticket-Panel mit Button wurde in Discord gepostet und Ticket-Einstellungen gespeichert");
         } else {
           const msg = await extractApiError(resp, "Fehler beim Senden des Ticket-Panels");
           uiNotify("Fehler beim Senden des Ticket-Panels: " + msg);
@@ -19535,8 +19705,8 @@
     async function simulateBotTwitchAlert() {
       const guildId = document.getElementById('serverSelect').value;
       const channelId = document.getElementById('twitchChannelSelect').value;
-      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus!");
-      if (!channelId) return uiNotify("Bitte wähle im Dropdown zuerst den Twitch-Alert-Kanal aus!");
+      if (!guildId) return uiNotify("Bitte wähle zuerst oben einen Server aus");
+      if (!channelId) return uiNotify("Bitte wähle im Dropdown zuerst den Twitch-Alert-Kanal aus");
       
       const streamer = document.getElementById('twitchChannelInput').value.trim() || "Streamer";
       const msgTemplate = document.getElementById('alertMessage').value.trim() || "Hey @everyone! {streamer} ist jetzt live auf Twitch!";
@@ -19556,7 +19726,7 @@
             color: colorInt
           })
         });
-        if (resp.ok) uiNotify("Test-Alert erfolgreich in deinen ausgewählten Kanal gesendet!");
+        if (resp.ok) uiNotify("Test-Alert erfolgreich in deinen ausgewählten Kanal gesendet");
         else {
           const msg = await extractApiError(resp, "Fehler beim Senden des Alerts");
           uiNotify("Fehler beim Senden des Alerts: " + msg);
@@ -19617,7 +19787,7 @@
         });
         if (resp.ok) {
           if (statusSpan) {
-            statusSpan.innerText = "Gespeichert!";
+            statusSpan.innerText = "Gespeichert";
             statusSpan.style.color = "#4ade80";
             setTimeout(() => { statusSpan.innerText = ""; }, 3000);
           }
@@ -19652,9 +19822,9 @@
       const roleId = roleSelect.value;
       const roleName = roleSelect.options[roleSelect.selectedIndex]?.text || roleId;
 
-      if (!msgId) return uiNotify("Bitte gib die Nachrichten-ID ein!");
-      if (!emoji) return uiNotify("Bitte wähle ein Emoji aus!");
-      if (!roleId) return uiNotify("Bitte wähle eine Rolle aus dem Dropdown aus!");
+      if (!msgId) return uiNotify("Bitte gib die Nachrichten-ID ein");
+      if (!emoji) return uiNotify("Bitte wähle ein Emoji aus");
+      if (!roleId) return uiNotify("Bitte wähle eine Rolle aus dem Dropdown aus");
 
       const previousRoles = currentConfig.reaction_roles.slice();
       currentConfig.reaction_roles.push({
@@ -19738,9 +19908,9 @@
         if (resp.ok) {
           updateAllSidebarDots();
           if (typeof loadGuildSecurityAudit === 'function') await loadGuildSecurityAudit();
-          statusSpan.innerText = "Moderator-Einstellungen gespeichert!";
+          statusSpan.innerText = "Moderator-Einstellungen gespeichert";
           statusSpan.style.color = "var(--success)";
-          uiNotify("Auto-Moderation gespeichert!", 'ok');
+          uiNotify("Auto-Moderation gespeichert", 'ok');
           setTimeout(() => { statusSpan.innerText = ""; }, 4000);
         } else {
           const msg = await extractApiError(resp, "Fehler beim Speichern");

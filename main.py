@@ -48,7 +48,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.58.0"
+BOT_VERSION = "2.59.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -56,6 +56,56 @@ STUDIO_COLOR_ACCENT = 0x6E7BF2
 STUDIO_COLOR_OK = 0x4CC38A
 STUDIO_COLOR_WARN = 0xE5A93C
 STUDIO_COLOR_ERROR = 0xE5484D
+
+# Gemeinsame, getimte HTTP-Session (vermeidet FD-/Pool-Leaks & hängende Tasks)
+_shared_http_session: aiohttp.ClientSession | None = None
+_DEFAULT_HTTP_TIMEOUT = aiohttp.ClientTimeout(total=15, connect=5, sock_read=10)
+
+
+def get_shared_http_session() -> aiohttp.ClientSession:
+    global _shared_http_session
+    if _shared_http_session is None or _shared_http_session.closed:
+        connector = aiohttp.TCPConnector(limit=60, ttl_dns_cache=300)
+        _shared_http_session = aiohttp.ClientSession(timeout=_DEFAULT_HTTP_TIMEOUT, connector=connector)
+    return _shared_http_session
+
+
+async def close_shared_http_session():
+    global _shared_http_session
+    sess = _shared_http_session
+    _shared_http_session = None
+    if sess is not None and not sess.closed:
+        try:
+            await sess.close()
+        except Exception:
+            pass
+
+
+def studio_embed(
+    title: str,
+    description: str = "",
+    module: str = "",
+    status: str = "neutral",
+    color: int | None = None,
+    guild_id: int | None = None,
+) -> discord.Embed:
+    status_map = {
+        "neutral": STUDIO_COLOR_NEUTRAL,
+        "accent": STUDIO_COLOR_ACCENT,
+        "ok": STUDIO_COLOR_OK,
+        "warn": STUDIO_COLOR_WARN,
+        "error": STUDIO_COLOR_ERROR,
+        "danger": STUDIO_COLOR_ERROR,
+    }
+    if color is None:
+        if status == "accent" and guild_id:
+            color = get_guild_embed_color(guild_id)
+        else:
+            color = status_map.get(status, STUDIO_COLOR_NEUTRAL)
+    emb = discord.Embed(title=title, description=description or None, color=color)
+    if module:
+        emb.set_footer(text=f"Morgens Bot · {module}")
+    return emb
 DEFAULT_TWITCH_CLIENT_ID = "hr4ep50vyo0di2i4fdpvmjmqarujjq"
 BOT_STARTED_AT = time.time()
 BOT_BOOT_ID = str(int(BOT_STARTED_AT))
@@ -3447,6 +3497,10 @@ class MorgensBot(commands.Bot):
         except Exception:
             pass
         try:
+            await close_shared_http_session()
+        except Exception:
+            pass
+        try:
             save_server_data()
             save_twitch_state()
             save_social_state()
@@ -4463,7 +4517,7 @@ async def perform_github_update_check(trigger_restart=True):
         new_html_bytes = None
 
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=6, sock_read=12)) as session:
                 # 0) Neuesten Commit-SHA holen -> umgeht den 5-Minuten-CDN-Cache von raw.githubusercontent.com sofort!
                 resolved_ref = branch
                 try:
@@ -5198,7 +5252,7 @@ async def slash_help(interaction: discord.Interaction):
     if isinstance(custom_cmds, list) and custom_cmds:
         triggers = ", ".join(f"`{prefix}{c.get('trigger')}`" for c in custom_cmds[:20] if isinstance(c, dict) and c.get("trigger"))
         if triggers:
-            embed.add_field(name=f"⚡ Custom Commands ({prefix})", value=triggers, inline=False)
+            embed.add_field(name=f"Eigene Befehle ({prefix})", value=triggers, inline=False)
 
     embed.add_field(
         name=t(gid, "help_support"),
@@ -5446,7 +5500,7 @@ async def fetch_emote_asset(source: str, custom_name: str = ""):
     if not src:
         return None, None, None, "Bitte gib ein Discord-Emoji, einen 7TV-Link, einen BetterTTV-Link oder eine Bild-URL an."
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=18, connect=6, sock_read=12)) as session:
         # 1) Discord Custom Emoji: <:name:123456> oder <a:name:123456>
         dm = re.search(r"<(?P<anim>a?):(?P<name>[a-zA-Z0-9_]+):(?P<id>\d+)>", src)
         if dm:
@@ -5888,7 +5942,7 @@ async def slash_google(interaction: discord.Interaction, suchbegriff: str):
             link_lines.append(line)
             total_len += len(line) + 1
         if link_lines:
-            embed.add_field(name="📌 Gefundene Treffer", value="\n".join(link_lines), inline=False)
+            embed.add_field(name="Gefundene Treffer", value="\n".join(link_lines), inline=False)
     embed.add_field(
         name="Direkt auf Google öffnen",
         value=f"[Web-Suche]({google_url}) • [Bilder]({google_img_url}) • [News]({google_news_url})",
@@ -5977,12 +6031,12 @@ async def slash_wetter(interaction: discord.Interaction, ort: str):
             description=f"**{w_text}**",
             color=0x38BDF8,
         )
-        embed.add_field(name="🌡️ Temperatur", value=f"**{temp} °C** (gefühlt {feels} °C)", inline=True)
+        embed.add_field(name="Temperatur", value=f"**{temp} °C** (gefühlt {feels} °C)", inline=True)
         embed.add_field(name="Heute Min / Max", value=f"{t_min} °C / {t_max} °C", inline=True)
-        embed.add_field(name="💧 Luftfeuchtigkeit", value=f"{humid} %", inline=True)
-        embed.add_field(name="💨 Wind", value=f"{wind} km/h", inline=True)
-        embed.add_field(name="☔ Niederschlag", value=f"{precip} mm", inline=True)
-        embed.add_field(name="🌅 Sonne", value=f"{sunrise} – {sunset}", inline=True)
+        embed.add_field(name="Luftfeuchtigkeit", value=f"{humid} %", inline=True)
+        embed.add_field(name="Wind", value=f"{wind} km/h", inline=True)
+        embed.add_field(name="Niederschlag", value=f"{precip} mm", inline=True)
+        embed.add_field(name="Sonne", value=f"{sunrise} – {sunset}", inline=True)
         embed.set_footer(text="Live-Wetterdaten via Open-Meteo")
         await interaction.followup.send(embed=embed)
     except Exception as e:
@@ -6663,8 +6717,9 @@ _AI_STOPWORDS = frozenset({
 })
 
 _AI_PROBLEM_RE = re.compile(
-    r"\b(funktioniert nicht|klappt nicht|geht nicht|reagiert nicht|tut nichts|macht nichts|"
-    r"passiert nichts|kaputt|problem|probleme|fehler|bug|buggt|hilfe|hilf mir|spinnt|"
+    r"\b(funktioniert(?:\s+\w+)?\s+nicht|klappt(?:\s+\w+)?\s+nicht|geht(?:\s+\w+)?\s+nicht|"
+    r"reagiert(?:\s+\w+)?\s+nicht|tut(?:\s+\w+)?\s+nichts|macht(?:\s+\w+)?\s+nichts|"
+    r"passiert(?:\s+\w+)?\s+nichts|kaputt|problem|probleme|fehler|bug|buggt|hilfe|hilf mir|spinnt|"
     r"stuerzt ab|nicht erreichbar|komme nicht weiter|weiss nicht weiter|keine ahnung|"
     r"check ich nicht|versteh ich nicht|still broken|doesn.?t work|not working)\b",
     re.IGNORECASE,
@@ -6916,31 +6971,44 @@ def _score_ai_kb(text: str):
     q_norm = _normalize_ai_query(text)
     if not q_norm:
         return [], False
+    # Einfache deutsche Negation erkennen ("kein timer", "ohne musik", "nicht verifizierung")
+    negated_tokens = set()
+    negated_stems = set()
+    for nm in re.finditer(r"\b(?:kein|keine|keinen|keinem|keiner|ohne|nicht)\s+([a-z0-9]{3,})\b", q_norm):
+        nt = nm.group(1)
+        if nt not in _AI_STOPWORDS:
+            negated_tokens.add(nt)
+            negated_stems.add(_ai_stem(nt))
     hint_texts = []
     for pat, hints in _AI_COLLOQUIAL_PATTERNS:
         if pat.search(q_norm):
             hint_texts.extend(hints)
     expanded_norm = f"{q_norm} {' '.join(hint_texts)}".strip() if hint_texts else q_norm
-    raw_tokens = _tokenize_ai_text(expanded_norm)
+    raw_tokens = [tok for tok in _tokenize_ai_text(expanded_norm) if tok not in negated_tokens]
     expanded_tokens = set(raw_tokens)
-    expanded_stems = {_ai_stem(tok) for tok in raw_tokens}
+    expanded_stems = {_ai_stem(tok) for tok in raw_tokens if _ai_stem(tok) not in negated_stems}
     fuzzy_stems = set()
     for tok in raw_tokens:
         if len(tok) >= 5 and tok not in _AI_KB_VOCAB:
             matches = difflib.get_close_matches(tok, _AI_KB_VOCAB, n=1, cutoff=0.80)
-            if matches:
+            if matches and matches[0] not in negated_tokens and _ai_stem(matches[0]) not in negated_stems:
                 expanded_tokens.add(matches[0])
                 fuzzy_stems.add(_ai_stem(matches[0]))
                 expanded_norm = f"{expanded_norm} {matches[0]}"
 
-    all_stems = expanded_stems | fuzzy_stems
+    all_stems = (expanded_stems | fuzzy_stems) - negated_stems
     scored = []
     for item in _AI_NLU_INDEX:
         score = 0.0
         for phr in item["phrases"]:
             if phr in expanded_norm:
+                phr_words = set(re.findall(r"[a-z0-9]+", phr))
+                if negated_tokens and (phr_words & negated_tokens):
+                    continue
                 score += 6.0
         for kw in item["single_tokens"]:
+            if kw in negated_tokens or _ai_stem(kw) in negated_stems:
+                continue
             if re.search(rf"\b{re.escape(kw)}\b", expanded_norm):
                 score += 3.5 if kw not in ("hilfe", "fehler", "bug", "support") else 1.0
             elif len(kw) >= 5 and kw in expanded_norm:
@@ -7055,8 +7123,32 @@ def _analyze_bot_question(question: str, history=None):
             "needs_clarification": True,
         }
 
+    # Explizite Timer-Rückfrage (Twitch Chat-Timer vs. Discord Erinnerungen / geplante Nachrichten)
+    has_timer = bool(re.search(r"\btimers?\b", q_norm))
+    has_timer_specific = bool(re.search(
+        r"\b(twitch|chat|stream|discord|nachricht|nachrichten|geplant|erinner|remind|auto|intervall)\b",
+        q_norm,
+    ))
+    if has_timer and not has_timer_specific:
+        return {
+            "answer": (
+                "Meinst du **Timer im Twitch-Chat** oder **geplante Nachrichten / Erinnerungen in Discord**?"
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": [
+                "Wie richte ich Twitch Chat-Timer ein?",
+                "Wie richte ich geplante Discord-Nachrichten ein?",
+                "Wie richte ich Erinnerungen ein?",
+            ],
+            "needs_clarification": True,
+        }
+
     has_problem_intent = bool(_AI_PROBLEM_RE.search(q_norm))
     scored, used_colloquial = _score_ai_kb(question)
+    resolved_from_history = False
+    prev_had_problem = False
 
     # Multi-Turn-Kontext: kurze Anschlussfragen mit den letzten 2 sicheren User-Turns kombinieren
     if isinstance(history, list) and history:
@@ -7069,6 +7161,7 @@ def _analyze_bot_question(question: str, history=None):
             txt = str(h.get("text") or "").strip()[:300]
             if txt and not _is_blocked_security_query(txt):
                 safe_prev_users.append(txt)
+        prev_had_problem = any(_AI_PROBLEM_RE.search(_normalize_ai_query(t)) for t in safe_prev_users)
         is_short_followup = (len(tokens) <= 6) or any(q_norm.startswith(c) for c in _AI_FOLLOWUP_CONNECTORS)
         if safe_prev_users and is_short_followup:
             best_now = scored[0][0] if scored else 0.0
@@ -7078,9 +7171,37 @@ def _analyze_bot_question(question: str, history=None):
                 if combo_scored and combo_scored[0][0] >= max(4.0, best_now + 1.0):
                     scored = combo_scored
                     used_colloquial = used_colloquial or combo_colloq
+                    resolved_from_history = True
                     # Bei gezielter Anschlussfrage (z. B. "bei den rollen") ist die Intention jetzt konkret
                     if len(tokens) >= 1 and best_now >= 2.0:
                         has_problem_intent = False
+
+    # Explizite Rollen-Rückfrage bei allgemeiner Frage ohne Modul-Kontext oder Verlaufs-Auflösung
+    has_roles = bool(re.search(r"\brollen?\b", q_norm))
+    has_roles_specific = bool(re.search(
+        r"\b(reaktion|reaction|button|dropdown|auto|willkommen|verifiz|regel|shop|coin|level|support|ticket|spotify|hierarchie|kritisch|admin|mod|berechtigung)\b",
+        q_norm,
+    ))
+    if has_roles and not has_roles_specific and not resolved_from_history and not has_problem_intent and not prev_had_problem:
+        return {
+            "answer": (
+                "Es gibt mehrere Rollen-Funktionen im Bot – **welche davon meinst du genau?**\n"
+                "• **Reaktionsrollen / Button-Rollen:** Mitglieder wählen Rollen selbst per Klick.\n"
+                "• **Auto-Rolle (Willkommen):** Automatische Rolle beim Server-Beitritt.\n"
+                "• **Klick-Verifizierung:** Mitglieder-Rolle erst nach Regel-Klick.\n"
+                "• **Coins & Rollen-Shop:** Rollen für Server-Coins freischalten."
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": [
+                "Wie richte ich Reaktionsrollen ein?",
+                "Wie richte ich die Klick-Verifizierung ein?",
+                "Wie richte ich eine Auto-Rolle ein?",
+                "Wie richte ich Coins & Rollen-Shop ein?",
+            ],
+            "needs_clarification": True,
+        }
 
     best_score = scored[0][0] if scored else 0.0
 
@@ -7312,7 +7433,7 @@ async def slash_freegames(interaction: discord.Interaction, plattform: app_comma
     await interaction.response.defer()
     mode = plattform.value if plattform else "free:all"
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=6, sock_read=12)) as session:
             games = await fetch_free_games_list(session, mode)
     except Exception as e:
         print(f"Fehler in /freegames: {e}")
@@ -10148,7 +10269,7 @@ async def check_social_alerts():
 
     state_changed = False
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25, connect=6, sock_read=15)) as session:
         for (platform, _), guild_items in grouped_targets.items():
             sample_item = guild_items[0][1]
             sample_target = str(sample_item.get("target", "") or "").strip().lower()
@@ -11522,7 +11643,7 @@ async def handle_save_social_alerts(request):
     seen_keys = set()
     seen_alert_ids = set()
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=6, sock_read=12)) as session:
         for item in raw_alerts:
             if not isinstance(item, dict):
                 continue
@@ -13396,7 +13517,7 @@ class ApplicationSubmitModal(discord.ui.Modal):
             emb.set_thumbnail(url=str(interaction.user.display_avatar.url))
         for q_text, ti in self.answer_inputs:
             ans = str(ti.value or "-").strip()[:950] or "-"
-            emb.add_field(name=f"❓ {q_text[:240]}", value=ans, inline=False)
+            emb.add_field(name=q_text[:240], value=ans, inline=False)
         emb.set_footer(text=f"Status: Offen • Bewerber-ID: {interaction.user.id}")
 
         await interaction.response.defer(ephemeral=True)
@@ -13453,7 +13574,7 @@ async def handle_application_decision_interaction(interaction: discord.Interacti
         _app_decision_in_flight.add(msg_id)
     try:
         orig_emb_chk = interaction.message.embeds[0] if (interaction.message and interaction.message.embeds) else None
-        if orig_emb_chk and any(f.name == "📌 Entscheidung" for f in orig_emb_chk.fields):
+        if orig_emb_chk and any(f.name in ("Entscheidung", "📌 Entscheidung") for f in orig_emb_chk.fields):
             await interaction.followup.send("Diese Bewerbung wurde bereits entschieden.", ephemeral=True)
             return
         if target_uid and target_uid == interaction.user.id and interaction.user.id != interaction.guild.owner_id:
@@ -13511,7 +13632,7 @@ async def handle_application_decision_interaction(interaction: discord.Interacti
                 updated_emb = orig_emb.copy()
                 updated_emb.color = discord.Color(0x4CC38A if accepted else 0xE5484D)
                 status_txt = f"Angenommen von {interaction.user.mention}" if accepted else f"Abgelehnt von {interaction.user.mention}"
-                updated_emb.add_field(name="📌 Entscheidung", value=f"{status_txt}{dm_note}{role_note}", inline=False)
+                updated_emb.add_field(name="Entscheidung", value=f"{status_txt}{dm_note}{role_note}", inline=False)
                 updated_emb.set_footer(text=f"Bearbeitet von {interaction.user.display_name}")
                 await interaction.edit_original_response(
                     embed=updated_emb,
@@ -15470,14 +15591,15 @@ async def handle_start_giveaway(request):
 
         ends_at = int(time.time()) + (duration * 60)
         embed = discord.Embed(
-            title=f"GEWINNSPIEL: {prize} 🎉",
+            title=f"Gewinnspiel · {prize}",
             description=(
-                f"Reagiere mit 🎉, um teilzunehmen!\n\n"
+                f"Reagiere mit 🎉, um teilzunehmen.\n\n"
                 f"**Endet:** <t:{ends_at}:R> (<t:{ends_at}:t>)\n"
                 f"**Gewinner:** {winners_count}"
             ),
-            color=0xE5A93C,
+            color=STUDIO_COLOR_WARN,
         )
+        embed.set_footer(text="Morgens Bot · Gewinnspiele")
         msg = await channel.send(embed=embed)
         try:
             await msg.add_reaction("🎉")
@@ -15977,16 +16099,17 @@ async def _record_antinuke_event(guild: discord.Guild, audit_action: discord.Aud
                 action_note = "Bann fehlgeschlagen (Rollen-Hierarchie prüfen)"
 
     emb = discord.Embed(
-        title="☢️ ANTI-NUKE ALARM!",
+        title="Anti-Nuke · Bedrohung blockiert",
         description=(
-            f"**Verdächtige Massen-Löschung / Bann-Welle erkannt!**\n"
+            f"Verdächtige Massen-Löschung / Bann-Welle erkannt.\n"
             f"**Auslöser:** {executor.mention} (`{executor.id}`)\n"
             f"**Anzahl:** {action_count} kritische Aktionen in {win_sec} Sek.\n"
             f"**Letzte Aktion:** {detail}\n"
             f"**Notbremse:** {action_note}"
         ),
-        color=0xE5484D,
+        color=STUDIO_COLOR_ERROR,
     )
+    emb.set_footer(text="Morgens Bot · Sicherheit")
     asyncio.create_task(_send_audit_log_embed(guild, emb))
     if guild.owner:
         try:
@@ -16803,13 +16926,16 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Morgens Bot – OBS Alert Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%;
     background: transparent !important;
     overflow: hidden;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
   #stage {
     width: 100%; height: 100%;
@@ -16902,11 +17028,11 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
   }
 
-  function renderTemplate(tpl, vals, hlColor, txtAnim) {
+  function renderTemplateInto(container, tpl, vals, hlColor, txtAnim) {
+    container.replaceChildren();
     const safeTxtAnim = ["tada", "bounce", "pulse", "wiggle"].includes(txtAnim) ? txtAnim : "none";
     const cls = safeTxtAnim !== "none" ? `hl anim-${safeTxtAnim}` : "hl";
-    const safeColor = /^#[0-9a-f]{6}$/i.test(String(hlColor || "")) ? hlColor : "#9146FF";
-    const span = (v) => `<span class="${cls}" style="color:${safeColor}">${esc(v)}</span>`;
+    const safeColor = /^#[0-9a-f]{6}$/i.test(String(hlColor || "")) ? hlColor : "#6e7bf2";
     const valMap = {
       name: vals.name || "Zuschauer",
       user: vals.name || "Zuschauer",
@@ -16916,8 +17042,24 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
       bits: vals.bits || "100",
       recipient: vals.recipient || "Community"
     };
-    const out = esc(tpl || "{name} folgt rein !");
-    return out.replace(/\\{(name|user|amount|months|viewers|bits|recipient)\\}/gi, (_, k) => span(valMap[k.toLowerCase()] || ""));
+    const rawTpl = String(tpl || "{name} folgt rein");
+    const tokenRe = /\\{(name|user|amount|months|viewers|bits|recipient)\\}/gi;
+    let lastIdx = 0;
+    let match;
+    while ((match = tokenRe.exec(rawTpl)) !== null) {
+      if (match.index > lastIdx) {
+        container.appendChild(document.createTextNode(rawTpl.slice(lastIdx, match.index)));
+      }
+      const sp = document.createElement("span");
+      sp.className = cls;
+      sp.style.color = safeColor;
+      sp.textContent = String(valMap[match[1].toLowerCase()] || "");
+      container.appendChild(sp);
+      lastIdx = tokenRe.lastIndex;
+    }
+    if (lastIdx < rawTpl.length) {
+      container.appendChild(document.createTextNode(rawTpl.slice(lastIdx)));
+    }
   }
 
   async function processQueue() {
@@ -16929,7 +17071,7 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
       const item = queue.shift();
       const cfg = item.config || {};
       const vals = item.values || {};
-      stage.innerHTML = "";
+      stage.replaceChildren();
 
       const card = document.createElement("div");
       const layout = ["image_top","image_left","text_overlay"].includes(cfg.layout) ? cfg.layout : "image_top";
@@ -16950,7 +17092,7 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
       } else {
         const badge = document.createElement("div");
         badge.className = "alert-default-badge";
-        badge.textContent = EMOJIS[item.alert_type] || "💜";
+        badge.textContent = EMOJIS[item.alert_type] || "★";
         card.appendChild(badge);
       }
 
@@ -16958,7 +17100,7 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
       txt.className = "alert-text";
       txt.style.color = /^#[0-9a-f]{6}$/i.test(String(cfg.text_color || "")) ? cfg.text_color : "#FFFFFF";
       txt.style.fontSize = Math.max(18, Math.min(72, Number(cfg.font_size || 34))) + "px";
-      txt.innerHTML = renderTemplate(cfg.message_template, vals, cfg.highlight_color, cfg.text_anim);
+      renderTemplateInto(txt, cfg.message_template, vals, cfg.highlight_color, cfg.text_anim);
       card.appendChild(txt);
       stage.appendChild(card);
 
@@ -16987,7 +17129,7 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     } catch (_) {
     } finally {
       if (audio) { try { audio.pause(); } catch (_) {} }
-      if (stage) stage.innerHTML = "";
+      if (stage) stage.replaceChildren();
       playing = false;
       if (queue.length) setTimeout(processQueue, 250);
     }
@@ -17009,7 +17151,12 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     ws.onclose = (ev) => {
       if (ev && (ev.code === 4001 || ev.code === 4002)) {
         const stage = document.getElementById("stage");
-        if (stage) stage.innerHTML = '<div style="color:#fff;background:rgba(0,0,0,0.75);padding:12px 18px;border-radius:10px;font-size:15px;">OBS Widget-URL wurde zurückgesetzt. Bitte neue URL im Dashboard kopieren.</div>';
+        if (stage) {
+          const msgDiv = document.createElement("div");
+          msgDiv.style.cssText = "color:#ededed;background:rgba(15,15,16,0.88);border:1px solid rgba(237,237,237,0.14);padding:12px 18px;border-radius:8px;font-size:14px;";
+          msgDiv.textContent = "OBS Widget-URL wurde zurückgesetzt. Bitte neue URL im Dashboard kopieren.";
+          stage.replaceChildren(msgDiv);
+        }
         return;
       }
       setTimeout(connectWs, 3000);
@@ -17472,6 +17619,7 @@ class MultiPlatformChatBridge:
 
     async def _kick_loop(self):
         backoff = 5
+        lookup_backoff = 30
         while not self.stop_event.is_set():
             cfg = get_guild_obs_chatbox_config(self.guild_id)
             plat = cfg.get("platforms") or {}
@@ -17485,7 +17633,7 @@ class MultiPlatformChatBridge:
             if not chatroom_id and slug:
                 self.status["kick"] = f"Lade Kick-Kanal {slug}..."
                 try:
-                    async with aiohttp.ClientSession() as session:
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12, connect=5, sock_read=8)) as session:
                         for api_url in (
                             f"https://kick.com/api/v2/channels/{quote(slug)}",
                             f"https://kick.com/api/v1/channels/{quote(slug)}",
@@ -17502,14 +17650,17 @@ class MultiPlatformChatBridge:
                                     kdata = await resp.json(content_type=None)
                                     chatroom_id = parse_int((kdata.get("chatroom") or {}).get("id"))
                                     if chatroom_id:
+                                        lookup_backoff = 30
                                         break
                 except Exception:
                     pass
 
             if not chatroom_id:
                 self.status["kick"] = "Kick Chatroom-ID blockiert (optional manuell eintragen)"
+                wait_s = lookup_backoff
+                lookup_backoff = min(lookup_backoff * 2, 300)
                 try:
-                    await asyncio.wait_for(self.stop_event.wait(), timeout=30)
+                    await asyncio.wait_for(self.stop_event.wait(), timeout=wait_s)
                     return
                 except asyncio.TimeoutError:
                     continue
@@ -18006,13 +18157,16 @@ OBS_CHATBOX_HTML = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Morgens Bot – OBS Chat-Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%;
     background: transparent !important;
     overflow: hidden;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
   #chatWrap {
     width: 100%; height: 100%;
@@ -18551,16 +18705,19 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Morgens Bot – Multi-Chat Dock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #111113;
-    --surface: #18181a;
-    --surface-hover: #202024;
-    --border: #26262a;
-    --border-strong: #35353c;
-    --text: #f0f0f2;
-    --text-sec: #a0a0a6;
-    --muted: #76767c;
+    --bg: #141415;
+    --surface: #19191b;
+    --surface-hover: #232325;
+    --border: rgba(237, 237, 237, 0.08);
+    --border-strong: rgba(237, 237, 237, 0.14);
+    --text: #ededed;
+    --text-sec: #a1a1a6;
+    --muted: #85858b;
     --accent: #6e7bf2;
     --ok: #4cc38a;
     --warn: #e5a93c;
@@ -18578,7 +18735,7 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
     height: 100dvh;
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: var(--font-size);
     line-height: 1.4;
     overflow: hidden;
@@ -18748,6 +18905,7 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
   }
   .msg.is-hidden { display: none; }
   .msg-ts {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 0.78em;
     color: var(--muted);
     margin-right: 5px;
@@ -20197,7 +20355,7 @@ async def handle_post_free_games_now(request):
         return json_response({"error": "Kanal nicht gefunden oder gehört nicht zu diesem Server."}, status=404)
 
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=6, sock_read=12)) as session:
             games = await fetch_free_games_list(session, mode)
             if not games:
                 return json_response({"error": "Aktuell wurden keine 0 €-Spiele-Aktionen für diese Auswahl gefunden."}, status=404)
@@ -20647,10 +20805,12 @@ async def on_voice_state_update(member, before, after):
                 await member.move_to(new_vc)
                 if tv_cfg.get("control_panel_enabled"):
                     try:
-                        tv_emb = discord.Embed(
-                            title="🎛️ Sprachkanal-Steuerung",
-                            description=f"Hey {member.mention}! Steuere deinen eigenen Sprachkanal direkt über die Buttons unten:",
-                            color=get_guild_embed_color(guild.id),
+                        tv_emb = studio_embed(
+                            title="Sprachkanal-Steuerung",
+                            description=f"{member.mention}, steuere deinen Sprachkanal über die Buttons unten.",
+                            module="Temp-Voice",
+                            status="accent",
+                            guild_id=guild.id,
                         )
                         await new_vc.send(embed=tv_emb, view=TempVoiceControlView())
                     except Exception:

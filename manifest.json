@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#111113",
-  "theme_color": "#111113",
+  "background_color": "#141415",
+  "theme_color": "#141415",
   "categories": ["productivity", "utilities"],
   "shortcuts": [
     {

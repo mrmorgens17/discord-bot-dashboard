@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#141415">
   <title>Morgens Bot — Steuerpult für Discord, Twitch und OBS</title>
   <meta name="description" content="Morgens Bot vereint Discord-Serververwaltung, Twitch-Chatbot, OBS-Overlays, Tickets, Moderation und Sicherheit in einem kostenlosen Web-Dashboard.">
   <meta property="og:type" content="website">
@@ -791,8 +792,8 @@
       <div class="feat-grid">
         <div class="feat-card clickable" onclick="openPage('obs-twitch')">
           <div class="feat-ico"><i class="fa-solid fa-tv"></i></div>
-          <h3>OBS Alert-Box &amp; Multi-Chat</h3>
-          <p>Eigene GIFs und Sounds für Stream-Alerts sowie eine Chat-Box mit 10 Designs für Twitch, Kick, YouTube, TikTok und Discord.</p>
+          <h3>OBS Alert-Box &amp; Multi-Chat Dock</h3>
+          <p>Eigene GIFs und Sounds für Stream-Alerts, Chat-Box mit 10 Designs sowie ein OBS Multi-Chat Dock für Twitch, Kick, YouTube, TikTok und Discord.</p>
           <div class="feat-more-hint">Bereich öffnen <i class="fa-solid fa-arrow-right" style="font-size:12px;"></i></div>
         </div>
         <div class="feat-card clickable" onclick="openPage('obs-twitch')">
@@ -936,6 +937,20 @@
           <div class="tag-row"><span class="mini-tag">Auto-Responder</span><span class="mini-tag">/7tv</span><span class="mini-tag">Backup</span></div>
           <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
+        <div class="feat-card" data-detail="fonts">
+          <div class="feat-ico"><i class="fa-solid fa-font"></i></div>
+          <h3>Schriftarten-Generator</h3>
+          <p>16 Unicode-Schriftarten mit Rahmen, Trennzeichen und Live-Vorschau — direkt kopieren oder Kanalnamen in Discord umbenennen.</p>
+          <div class="tag-row"><span class="mini-tag">16 Stile</span><span class="mini-tag">Kanal-Umbenennung</span></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
+        </div>
+        <div class="feat-card" data-detail="mobile_pwa">
+          <div class="feat-ico"><i class="fa-solid fa-mobile-screen-button"></i></div>
+          <h3>Handy-App (PWA) &amp; QR-Code</h3>
+          <p>Dashboard direkt per QR-Code auf Android und iPhone installieren — mit Bottom-Navigation, Offline-Hinweis und Schnellzugriffen.</p>
+          <div class="tag-row"><span class="mini-tag">Android &amp; iOS</span><span class="mini-tag">QR-Download</span></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
+        </div>
       </div>
     </section>
   </div>
@@ -969,6 +984,13 @@
           <h3>Multi-Plattform Chat-Box (10 Designs)</h3>
           <p>Vereint Twitch, Kick, YouTube, TikTok und Discord in einem Overlay — wählbar aus 10 Layouts von schlicht bis HUD.</p>
           <div class="tag-row"><span class="mini-tag">10 Designs</span><span class="mini-tag">5 Plattformen</span></div>
+          <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
+        </div>
+        <div class="feat-card" data-detail="obs_chatdock">
+          <div class="feat-ico"><i class="fa-solid fa-table-columns"></i></div>
+          <h3>OBS Multi-Chat Dock</h3>
+          <p>Ein eigenes Dock-Fenster direkt in OBS zum gleichzeitigen Lesen aller Chats von Twitch, Kick, YouTube, TikTok und Discord.</p>
+          <div class="tag-row"><span class="mini-tag">OBS Dock</span><span class="mini-tag">Multi-Plattform</span></div>
           <div class="feat-more-hint">Details anzeigen <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:11px;"></i></div>
         </div>
         <div class="feat-card" data-detail="obs_badges">
@@ -1091,8 +1113,11 @@
         <div class="feat-card">
           <div class="feat-ico"><i class="fa-solid fa-circle-question"></i></div>
           <h3>Hilfe-Assistent (/ask)</h3>
-          <p>Antwortet direkt in Discord oder im Dashboard-Chat auf Fragen zur Einrichtung, Berechtigungen und Befehlen.</p>
-          <div style="margin-top:16px;"><a class="btn btn-secondary" href="https://bot.mrmorgens.de/?login=1">Zum Dashboard</a></div>
+          <p>Versteht natürliche Fragen und Tippfehler, fragt bei offenen Themen gezielt nach und führt dich direkt zum passenden Bereich.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
+            <a class="btn btn-secondary" href="https://bot.mrmorgens.de/?login=1">Zum Dashboard</a>
+            <a class="btn btn-secondary" href="https://bot.mrmorgens.de/?install=1">Handy-App installieren</a>
+          </div>
         </div>
         <div class="feat-card">
           <div class="feat-ico"><i class="fa-solid fa-scale-balanced"></i></div>
@@ -1524,6 +1549,41 @@
           'Übernimmt die echten Twitch-Namensfarben jedes Zuschauers.'
         ],
         tip: 'Badges und Emote-Quellen sind im Dashboard einzeln schaltbar.'
+      },
+      obs_chatdock: {
+        cat: 'OBS Overlays',
+        title: 'OBS Multi-Chat Dock',
+        lead: 'Lies Twitch, Kick, YouTube, TikTok und Discord gemeinsam in einem eigenen Dock-Fenster direkt in OBS Studio.',
+        points: [
+          'Direkt über Docks → Benutzerdefinierte Browser-Docks in OBS einbindbar.',
+          'Live-Verbindungsstatus pro Plattform, Such- und Plattform-Filter sowie Nachricht-Anpinnen.',
+          'Wiederholt beim Öffnen automatisch die letzten 150 Nachrichten.',
+          'Kompaktes, augenschonendes Dark-Studio-Layout mit anpassbarer Schriftgröße.'
+        ],
+        tip: 'Die fertige Dock-URL findest du im Dashboard unter Twitch Chatbot → OBS Chat-Box & Multi-Chat.'
+      },
+      fonts: {
+        cat: 'Werkzeuge',
+        title: 'Discord Schriftarten-Generator',
+        lead: 'Gestalte auffällige Text- und Sprachkanal-Namen mit 16 sauberen Unicode-Schriftarten.',
+        points: [
+          '16 Schriftstile mit automatischer Umlaut-Konvertierung und ohne fehlende Sonderzeichen.',
+          'Optional mit Trennzeichen, Emojis und 10 fertigen Rahmen-Vorlagen.',
+          'Live-Vorschau als Discord-Text- oder Sprachkanal mit 1-Klick-Kopieren.',
+          'Auf Wunsch direkt aus dem Dashboard auf einen Kanal deines Servers anwenden.'
+        ],
+        tip: 'Im Dashboard direkt über die Seitenleiste unter „Schriftarten“ erreichbar.'
+      },
+      mobile_pwa: {
+        cat: 'Mobil & App',
+        title: 'Handy-App (PWA) & QR-Download',
+        lead: 'Nutze das gesamte Dashboard wie eine eigene App auf Android und iPhone — ohne App-Store.',
+        points: [
+          'QR-Code scannen öffnet automatisch den passenden Installations-Dialog für Android oder iPhone.',
+          '5-Slot-Bottom-Navigation, Schnellzugriffe im Menü und Offline-Hinweis für unterwegs.',
+          '4 App-Shortcuts auf dem Startbildschirm für Übersicht, Sicherheit, Statistiken und Multi-Chat.'
+        ],
+        tip: 'Direkt aufrufbar über bot.mrmorgens.de/?install=1 oder den „App installieren“-Button im Dashboard.'
       },
       tc_commands: {
         cat: 'Twitch Chatbot',
