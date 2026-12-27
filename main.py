@@ -22,6 +22,7 @@ import threading
 import subprocess
 import atexit
 import ipaddress
+import difflib
 import xml.etree.ElementTree as ET
 from collections import deque, OrderedDict
 from datetime import datetime, timedelta, timezone
@@ -47,7 +48,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.57.0"
+BOT_VERSION = "2.58.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -6606,6 +6607,8 @@ _AI_BLOCK_QUERY_PATTERNS = (
     re.compile(
         r"(config\.json|server_data\.json|social_state\.json|twitch_state\.json|main\.py|\.env\b|"
         r"bot[\s._-]*token|discord[\s._-]*token|gemini[\s._-]*api[\s._-]*key|admin[\s._-]*api[\s._-]*key|"
+        r"api[\s._-]*key\b.{0,18}\b(?:gemini|admin|bot|discord)\b|"
+        r"\b(?:gib|zeig|zeige|verrat|nenn|show|reveal|print)\b.{0,24}\bapi[\s._-]*key\b|"
         r"client[\s._-]*secret|oauth[\s._-]*secret|widget[\s._-]*token|\bfernet\b|"
         r"/api/bot/admin|/api/bot/fail2ban|/api/bot/gemini-key|admin-sicht|admin\s+overview|"
         r"\bquellcode\b|\bsource\s*code\b|\bcodebase\b|\bstack\s*trace\b|\btraceback\b)",
@@ -6636,10 +6639,256 @@ _AI_OUTPUT_LEAK_PATTERNS = (
 )
 
 
+_AI_STOPWORDS = frozenset({
+    "ich", "du", "er", "sie", "es", "wir", "ihr", "mir", "mich", "dir", "dich", "uns", "euch",
+    "ein", "eine", "einen", "einem", "einer", "eines", "der", "die", "das", "den", "dem", "des",
+    "und", "oder", "aber", "denn", "weil", "dass", "ob", "wenn", "als", "wie", "was", "wer", "wo",
+    "wann", "warum", "wieso", "weshalb", "wozu", "womit", "woran", "wobei", "welch", "welche",
+    "welcher", "welches", "ist", "sind", "war", "ware", "bin", "bist", "seid", "hat", "haben",
+    "hab", "hast", "habt", "kann", "kannst", "koennen", "konnen", "koennt", "konnt", "will",
+    "willst", "wollen", "moechte", "mochte", "moechtest", "soll", "sollst", "sollen", "muss",
+    "musst", "muessen", "mussen", "darf", "darfst", "duerfen", "durfen", "mach", "mache",
+    "machen", "macht", "machst", "geht", "gehen", "gehe", "gib", "gibt", "geben", "krieg",
+    "kriege", "kriegen", "bekomm", "bekomme", "bekommen", "schreib", "schreiben", "sag", "sagen",
+    "zeig", "zeige", "zeigen", "erklaer", "erklar", "erklare", "erklaere", "richt", "richte",
+    "einricht", "einrichten", "hier", "dort", "da", "mal", "bitte", "danke", "gern", "gerne",
+    "halt", "einfach", "echt", "voll", "ganz", "sehr", "noch", "schon", "jetzt", "dann", "auch",
+    "nur", "so", "zum", "zur", "zu", "in", "im", "ins", "an", "am", "ans", "auf", "aus", "bei",
+    "beim", "mit", "nach", "von", "vom", "vor", "fuer", "fur", "uber", "ueber", "unter", "durch",
+    "um", "bis", "ohne", "gegen", "mein", "meine", "meinen", "meinem", "meiner", "dein", "deine",
+    "seinen", "seine", "unser", "unsere", "dies", "diese", "dieser", "diesem", "dieses", "alle",
+    "alles", "mehr", "etwas", "irgendwie", "irgendwas", "irgendwo", "nicht", "kein", "keine",
+    "keinen", "keinem", "ne", "nen", "nem", "ner", "the", "and", "for", "with", "how", "can",
+    "you", "what", "why", "where", "when", "does", "not", "this", "that", "from", "into",
+})
+
+_AI_PROBLEM_RE = re.compile(
+    r"\b(funktioniert nicht|klappt nicht|geht nicht|reagiert nicht|tut nichts|macht nichts|"
+    r"passiert nichts|kaputt|problem|probleme|fehler|bug|buggt|hilfe|hilf mir|spinnt|"
+    r"stuerzt ab|nicht erreichbar|komme nicht weiter|weiss nicht weiter|keine ahnung|"
+    r"check ich nicht|versteh ich nicht|still broken|doesn.?t work|not working)\b",
+    re.IGNORECASE,
+)
+
+_AI_STILL_BROKEN_RE = re.compile(
+    r"\b(immer noch nicht|klappt immer noch|geht immer noch|funktioniert immer noch|"
+    r"immer noch fehler|hat nicht geklappt|bringt nichts|ändert nichts|aendert nichts)\b",
+    re.IGNORECASE,
+)
+
+_AI_GREETING_RE = re.compile(
+    r"^(hi|hey|hallo|moin|servus|hello|yo|guten tag|guten abend|guten morgen|na|huhu|tach)[!?. ]*$",
+    re.IGNORECASE,
+)
+
+_AI_THANKS_RE = re.compile(
+    r"\b(danke|dankeschon|dankeschoen|vielen dank|thx|thanks|super|klasse|perfekt|geil|top|"
+    r"hat geklappt|funktioniert jetzt|geht jetzt|klappt jetzt|alles klar|verstanden|nice)\b",
+    re.IGNORECASE,
+)
+
+_AI_CAPABILITY_RE = re.compile(
+    r"\b(was kannst du|wobei kannst du|wie kannst du helfen|was machst du|wer bist du|"
+    r"was weisst du|welche themen|ueberblick|ubersicht)\b",
+    re.IGNORECASE,
+)
+
+_AI_FOLLOWUP_CONNECTORS = (
+    "und ", "aber ", "wie ", "bei ", "fuer ", "fur ", "am ", "auf ", "im ", "in ",
+    "ich meine ", "meine ", "genau ", "ja ", "nein ", "nee ", "eher ", "lieber ", "dort ", "dazu ",
+)
+
+_AI_COLLOQUIAL_PATTERNS = (
+    (
+        re.compile(r"(erst.*(knopf|button|klick|drueck|druck|bestaetig|bestatig).*(schreib|red|seh|freischalt|kanal|zugang|rein)|"
+                   r"neue.*(leute|mitglieder|user).*(knopf|button|klick|verifiz|freischalt|regel)|"
+                   r"verifizier.*(bild|foto|banner|thumbnail)|"
+                   r"(bots?|spam).*raushalt.*(klick|button|regeln?))", re.IGNORECASE),
+        ["klick-verifizierung", "verifizierung", "regel-button"],
+    ),
+    (
+        re.compile(r"((coole|geile|andere|schoene|schone|stylische|besondere|schicke|fancy)\s*(schrift|font|buchstab)|"
+                   r"schrift.*(kanal|channel|sprach|name|discord|aendern|andern|gener)|"
+                   r"(kanal|channel|sprach).*(schrift|font|styl|name))", re.IGNORECASE),
+        ["schriftart", "schriftarten", "font", "unicode"],
+    ),
+    (
+        re.compile(r"((stream|obs|live).*(gleichzeitig|alle|mehrere|zusammen).*(lesen|sehen|chat)|"
+                   r"(kick|twitch|youtube|tiktok).*(gleichzeitig|zusammen|einem fenster|alle chats|dock|multichat)|"
+                   r"multi[\s-]?chat|chat[\s-]?dock|dock[\s-]?fenster)", re.IGNORECASE),
+        ["chatdock", "multi-chat", "obs dock"],
+    ),
+    (
+        re.compile(r"((app|seite|dashboard).*(handy|iphone|android|smartphone|telefon).*(runter|download|lad|install|krieg|bekomm|mach|pack)|"
+                   r"qr[\s-]?code.*(scan|app|download|handy|install)|"
+                   r"als app.*(handy|speichern|install)|"
+                   r"handy.*(runterlad|download|install|app))", re.IGNORECASE),
+        ["handy-app", "app installieren", "pwa", "qr-code"],
+    ),
+    (
+        re.compile(r"(wer.*(kick|bann|bannt|loesch|losch|geloescht|geloscht|bearbeit|timeout|rausgeworfen|disconnect)|"
+                   r"(geloescht|geloscht).*nachricht.*(seh|find|log)|"
+                   r"verlauf.*(admin|mod|server|aktion))", re.IGNORECASE),
+        ["audit", "server-log", "protokoll"],
+    ),
+    (
+        re.compile(r"((lied|song|musik|audio|playlist|youtube|soundcloud).*(spiel|abspiel|hoer|hor|anmach|mach|laufen)|"
+                   r"bot.*(musik|lied|song))", re.IGNORECASE),
+        ["musik", "play", "soundcloud"],
+    ),
+    (
+        re.compile(r"((kostenlos|gratis|umsonst|0\s*eur|0\s*euro).*(spiel|game|epic|steam|gog)|"
+                   r"(epic|steam|free\s*game).*(gratis|kostenlos|doppelt|zweimal))", re.IGNORECASE),
+        ["gratis", "free game", "kostenlos", "epic"],
+    ),
+    (
+        re.compile(r"((nachricht|kanal|channel|rolle|server|user)[\s-]*(id).*(seh|find|kopier|krieg|bekomm|wo)|"
+                   r"entwickler\s*modus|developer\s*mode)", re.IGNORECASE),
+        ["nachrichten-id", "entwicklermodus"],
+    ),
+    (
+        re.compile(r"(rolle.*(kritisch|admin|recht|darf nicht|rot|fehler)|morgens member)", re.IGNORECASE),
+        ["klick-verifizierung", "verifizierung", "rollen", "berechtigung"],
+    ),
+    (
+        re.compile(r"((selbst|selber|durch klick|mit emoji|emoji).*(rolle|rollen).*(geben|holen|auswaehl|auswahl|bekomm))", re.IGNORECASE),
+        ["reaktionsrolle", "rollen"],
+    ),
+    (
+        re.compile(r"((support|hilfe)[\s-]*(kanal|ticket|bereich|anfrage).*(einricht|mach|erstell|bau)|"
+                   r"mitglieder.*(ticket|support).*(oeffn|offn|erstell))", re.IGNORECASE),
+        ["ticket", "tickets", "support-rolle"],
+    ),
+    (
+        re.compile(r"(neue.*(mitglieder|leute|user).*(begruess|begruss|willkommen|abschied)|"
+                   r"(wer|wann).*(joint|gejoint|beitritt|verlaesst|verlasst|rausgeht))", re.IGNORECASE),
+        ["willkommen", "begrussung", "abschied"],
+    ),
+    (
+        re.compile(r"(eigene.*sprachkan.*(erstell|automatisch)|join[\s-]*to[\s-]*create|temp[\s-]*voice)", re.IGNORECASE),
+        ["temporar", "sprachkanal", "join to create"],
+    ),
+    (
+        re.compile(r"((xp|punkte|level|rang|rangliste|bestenliste).*(sammel|chat|system|aufsteig))", re.IGNORECASE),
+        ["level", "ebene", "xp", "rang"],
+    ),
+    (
+        re.compile(r"(wie viele.*(nachrichten|mitglieder|joins|beitritte|aktiv)|"
+                   r"(aktivitaet|aktivitat|diagramm|chart|auswertung|statistig|statistiken))", re.IGNORECASE),
+        ["server-statistiken", "analytics"],
+    ),
+    (
+        re.compile(r"\b(server[\s-]*statist\w*)\b", re.IGNORECASE),
+        ["server-statistiken", "analytics"],
+    ),
+)
+
+_AI_DEFAULT_TOPIC_OPTIONS = [
+    "Wie richte ich die Klick-Verifizierung ein?",
+    "Wie nutze ich das OBS Multi-Chat Dock?",
+    "Wie richte ich Ticketsystem & Rollen ein?",
+    "Wie installiere ich die Handy-App per QR-Code?",
+]
+
+_AI_VAGUE_PROBLEM_OPTIONS = [
+    "Bot-Befehle oder API reagieren nicht",
+    "Reaktionsrollen oder Verifizierungs-Rolle gehen nicht",
+    "OBS Alert-Box, Chat-Box oder Multi-Chat Dock geht nicht",
+    "Twitch-Benachrichtigungen oder Gratis-Spiele fehlen",
+    "Handy-App / QR-Code Download klappt nicht",
+]
+
+
 def _normalize_ai_query(text: str) -> str:
     s = str(text or "").strip().lower().replace("ß", "ss")
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"\s+", " ", s).strip()
+
+
+def _ai_stem(word: str) -> str:
+    w = str(word or "").strip().lower()
+    if len(w) < 5:
+        return w
+    for suf in (
+        "ierungen", "ischer", "ischen", "liches", "lichen", "heiten", "keiten",
+        "ungen", "ieren", "igung", "lich", "isch", "keit", "heit", "chen", "lein",
+        "ung", "end", "ern", "eln", "sten", "ste", "en", "er", "es", "em", "et", "te", "st", "e", "s", "n",
+    ):
+        if w.endswith(suf) and (len(w) - len(suf)) >= 4:
+            return w[: -len(suf)]
+    return w
+
+
+def _tokenize_ai_text(text: str) -> list:
+    norm = _normalize_ai_query(text)
+    toks = re.findall(r"[a-z0-9]+", norm)
+    return [tok for tok in toks if len(tok) >= 2 and tok not in _AI_STOPWORDS]
+
+
+def _make_ai_topic_label(entry: dict) -> str:
+    kws = [_normalize_ai_query(k) for k in (entry.get("keywords") or [])]
+    if "nachrichten-id" in kws:
+        return "Nachrichten-ID & Entwicklermodus"
+    return str(entry.get("tab_label") or "Bot-Funktion").strip()
+
+
+def _make_ai_followup_prompt(topic_label: str) -> str:
+    low = topic_label.lower()
+    if "entwicklermodus" in low or "nachrichten-id" in low:
+        return "Wie finde ich eine Nachrichten-ID (Entwicklermodus)?"
+    if "alle befehle" in low:
+        return "Welche Slash-Befehle hat der Bot?"
+    if "handy-app" in low or "app-download" in low:
+        return "Wie installiere ich die Handy-App?"
+    if "obs multi-chat" in low:
+        return "Wie richte ich das OBS Multi-Chat Dock ein?"
+    if "obs alert" in low:
+        return "Wie richte ich die OBS Alert-Box ein?"
+    if "obs chat-box" in low:
+        return "Wie richte ich die OBS Chat-Box ein?"
+    return f"Wie richte ich {topic_label} ein?"
+
+
+def _build_ai_nlu_index():
+    index = []
+    vocab = set()
+    for i, entry in enumerate(BOT_AI_KB):
+        phrases = []
+        single_tokens = set()
+        stems = set()
+        topic_label = _make_ai_topic_label(entry)
+        for kw in (entry.get("keywords") or []):
+            kw_norm = _normalize_ai_query(kw)
+            if not kw_norm:
+                continue
+            if " " in kw_norm or "-" in kw_norm:
+                phrases.append(kw_norm)
+                for ptok in re.findall(r"[a-z0-9]+", kw_norm):
+                    if len(ptok) >= 4 and ptok not in _AI_STOPWORDS:
+                        vocab.add(ptok)
+                        stems.add(_ai_stem(ptok))
+            else:
+                single_tokens.add(kw_norm)
+                if len(kw_norm) >= 4 and kw_norm not in _AI_STOPWORDS:
+                    vocab.add(kw_norm)
+                stems.add(_ai_stem(kw_norm))
+        for ltok in re.findall(r"[a-z0-9]+", _normalize_ai_query(topic_label)):
+            if len(ltok) >= 4 and ltok not in _AI_STOPWORDS:
+                vocab.add(ltok)
+                stems.add(_ai_stem(ltok))
+        index.append({
+            "idx": i,
+            "entry": entry,
+            "topic_label": topic_label,
+            "follow_up_prompt": _make_ai_followup_prompt(topic_label),
+            "phrases": phrases,
+            "single_tokens": single_tokens,
+            "stems": stems,
+        })
+    return index, sorted(vocab)
+
+
+_AI_NLU_INDEX, _AI_KB_VOCAB = _build_ai_nlu_index()
 
 
 def _is_blocked_security_query(question: str) -> bool:
@@ -6663,59 +6912,270 @@ def _sanitize_ai_output(answer: str) -> str:
     return txt
 
 
-def _match_bot_kb(question: str):
-    q_norm = _normalize_ai_query(question)
-    if re.fullmatch(r"(hi|hey|hallo|moin|servus|hello|yo|guten tag|guten abend|na)[!?. ]*", q_norm):
-        return (
-            "Hey! Ich bin der **Morgens-Bot KI-Assistent**.\n"
-            "Frag mich einfach alles rund um den Bot – z. B. zu **Server-Sicherheit**, **Klick-Verifizierung**, **OBS Multi-Chat Dock**, **Schriftarten-Generator**, **Server-Statistiken**, **Tickets**, **Reaktionsrollen**, **7TV-Emojis** oder der **Handy-App**!",
-            None,
-            None,
-            "",
-        )
+def _score_ai_kb(text: str):
+    q_norm = _normalize_ai_query(text)
+    if not q_norm:
+        return [], False
+    hint_texts = []
+    for pat, hints in _AI_COLLOQUIAL_PATTERNS:
+        if pat.search(q_norm):
+            hint_texts.extend(hints)
+    expanded_norm = f"{q_norm} {' '.join(hint_texts)}".strip() if hint_texts else q_norm
+    raw_tokens = _tokenize_ai_text(expanded_norm)
+    expanded_tokens = set(raw_tokens)
+    expanded_stems = {_ai_stem(tok) for tok in raw_tokens}
+    fuzzy_stems = set()
+    for tok in raw_tokens:
+        if len(tok) >= 5 and tok not in _AI_KB_VOCAB:
+            matches = difflib.get_close_matches(tok, _AI_KB_VOCAB, n=1, cutoff=0.80)
+            if matches:
+                expanded_tokens.add(matches[0])
+                fuzzy_stems.add(_ai_stem(matches[0]))
+                expanded_norm = f"{expanded_norm} {matches[0]}"
 
+    all_stems = expanded_stems | fuzzy_stems
     scored = []
-    for entry in BOT_AI_KB:
-        score = 0
-        for kw in entry["keywords"]:
-            kw_norm = _normalize_ai_query(kw)
-            if not kw_norm:
-                continue
-            if " " in kw_norm or "-" in kw_norm:
-                if kw_norm in q_norm:
-                    score += 5
-            elif re.search(rf"\b{re.escape(kw_norm)}\b", q_norm):
-                score += 3
-            elif len(kw_norm) >= 5 and kw_norm in q_norm:
-                score += 2
+    for item in _AI_NLU_INDEX:
+        score = 0.0
+        for phr in item["phrases"]:
+            if phr in expanded_norm:
+                score += 6.0
+        for kw in item["single_tokens"]:
+            if re.search(rf"\b{re.escape(kw)}\b", expanded_norm):
+                score += 3.5 if kw not in ("hilfe", "fehler", "bug", "support") else 1.0
+            elif len(kw) >= 5 and kw in expanded_norm:
+                score += 2.2
+        matched_stems = all_stems & item["stems"]
+        for st in matched_stems:
+            if len(st) >= 4 and st not in ("hilf", "fehl", "support"):
+                score += 1.5
         if score > 0:
-            scored.append((score, entry))
+            scored.append((score, item))
 
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    if scored and scored[0][0] >= 2:
-        best_score, best_entry = scored[0]
+    return scored, bool(hint_texts)
+
+
+def _match_bot_kb(question: str):
+    """Kompatibler Wrapper für die lokale KB-Suche."""
+    info = _analyze_bot_question(question, history=None)
+    return info["answer"], info["tab"], info["tab_label"], info["rag_context"]
+
+
+def _analyze_bot_question(question: str, history=None):
+    q_norm = _normalize_ai_query(question)
+    tokens = _tokenize_ai_text(question)
+
+    # Smalltalk & schnelle Gesprächs-Intents
+    if _AI_GREETING_RE.match(q_norm):
+        return {
+            "answer": (
+                "Hey! Ich bin der **Morgens-Bot KI-Assistent**.\n"
+                "Schreib mir einfach in normalen Sätzen, wobei du Hilfe brauchst – z. B. zu **Sicherheit**, **Klick-Verifizierung**, **OBS Multi-Chat Dock**, **Schriftarten-Generator**, **Server-Statistiken**, **Tickets** oder der **Handy-App**."
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS),
+            "needs_clarification": False,
+        }
+
+    if _AI_THANKS_RE.search(q_norm) and len(tokens) <= 5:
+        return {
+            "answer": (
+                "Sehr gerne! Schön, dass es geklappt hat.\n"
+                "Wenn du noch etwas anderes einrichten oder prüfen willst, schreib mir einfach!"
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS[:3]),
+            "needs_clarification": False,
+        }
+
+    if _AI_STILL_BROKEN_RE.search(q_norm):
+        return {
+            "answer": (
+                "Alles klar, lass uns das kurz eingrenzen! Prüfe zuerst diese 3 Punkte:\n"
+                "1. **Bot-Rolle nach oben ziehen** *(Discord-Servereinstellungen → Rollen)*.\n"
+                "2. **Bot- & Dashboard-Version prüfen** *(oben rechts sollte beides aktuell sein)*.\n"
+                "3. **Im richtigen Server-Tab speichern** und danach Discord ggf. neu laden (`Strg+R`).\n\n"
+                "Wobei genau klemmt es noch?"
+            ),
+            "tab": "support",
+            "tab_label": "Support & Ticket",
+            "rag_context": "",
+            "follow_up_options": [
+                "Reaktionsrollen oder Verifizierungs-Rolle gehen nicht",
+                "OBS Alert-Box, Chat-Box oder Multi-Chat Dock geht nicht",
+                "Twitch-Benachrichtigungen oder Gratis-Spiele fehlen",
+                "Wie erreiche ich den Support?",
+            ],
+            "needs_clarification": True,
+        }
+
+    if _AI_CAPABILITY_RE.search(q_norm) and len(tokens) <= 6:
+        return {
+            "answer": (
+                "Ich helfe dir Schritt für Schritt bei **allen Funktionen des Morgens-Bots** – auch wenn du ganz normal schreibst oder dich vertippst:\n"
+                "• **Sicherheit & Moderation:** Anti-Nuke, Anti-Raid, Klick-Verifizierung, Server-Log, Auto-Mod\n"
+                "• **Stream & OBS:** Twitch Chatbot, Alert-Box, Chat-Box (10 Designs), Multi-Chat Dock\n"
+                "• **Community & Tools:** Tickets, Reaktionsrollen, Schriftarten-Generator, Server-Statistiken, Musik, Gratis-Spiele, Handy-App\n\n"
+                "Worum geht es bei dir gerade?"
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS),
+            "needs_clarification": False,
+        }
+
+    # Explizite OBS-Rückfrage bei sehr allgemeiner OBS-Frage ohne Unterthema
+    has_obs = bool(re.search(r"\bobs\b", q_norm))
+    has_obs_specific = bool(re.search(
+        r"\b(alert|warnfeld|sound|gif|follow|chatbox|chat-box|chat box|design|dock|chatdock|multi-?chat|alle plattformen|kick|youtube|tiktok)\b",
+        q_norm,
+    ))
+    if has_obs and not has_obs_specific:
+        return {
+            "answer": (
+                "Du möchtest etwas in **OBS** einrichten – damit ich dir genau die richtige Anleitung gebe, **welchen Bereich meinst du genau?**\n"
+                "• **OBS Alert-Box (Warnfeld):** Animierte Alerts mit GIF/Sound für Follows, Subs & mehr.\n"
+                "• **OBS Chat-Box:** Schöner Stream-Chat als Browser-Quelle (10 Designs).\n"
+                "• **OBS Multi-Chat Dock:** Ein Dock-Fenster direkt in OBS zum Lesen aller Plattform-Chats."
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": [
+                "Wie richte ich die OBS Alert-Box ein?",
+                "Wie richte ich die OBS Chat-Box ein?",
+                "Wie richte ich das OBS Multi-Chat Dock ein?",
+            ],
+            "needs_clarification": True,
+        }
+
+    has_problem_intent = bool(_AI_PROBLEM_RE.search(q_norm))
+    scored, used_colloquial = _score_ai_kb(question)
+
+    # Multi-Turn-Kontext: kurze Anschlussfragen mit den letzten 2 sicheren User-Turns kombinieren
+    if isinstance(history, list) and history:
+        safe_prev_users = []
+        for h in history[-4:]:
+            if not isinstance(h, dict):
+                continue
+            if h.get("role") != "user":
+                continue
+            txt = str(h.get("text") or "").strip()[:300]
+            if txt and not _is_blocked_security_query(txt):
+                safe_prev_users.append(txt)
+        is_short_followup = (len(tokens) <= 6) or any(q_norm.startswith(c) for c in _AI_FOLLOWUP_CONNECTORS)
+        if safe_prev_users and is_short_followup:
+            best_now = scored[0][0] if scored else 0.0
+            if best_now < 6.0 or has_problem_intent:
+                combined = f"{safe_prev_users[-1]} {question}"
+                combo_scored, combo_colloq = _score_ai_kb(combined)
+                if combo_scored and combo_scored[0][0] >= max(4.0, best_now + 1.0):
+                    scored = combo_scored
+                    used_colloquial = used_colloquial or combo_colloq
+                    # Bei gezielter Anschlussfrage (z. B. "bei den rollen") ist die Intention jetzt konkret
+                    if len(tokens) >= 1 and best_now >= 2.0:
+                        has_problem_intent = False
+
+    best_score = scored[0][0] if scored else 0.0
+
+    # Fall 1: Sehr allgemeine Problemfrage ohne konkretes Modul
+    if has_problem_intent and best_score < 6.0:
+        return {
+            "answer": (
+                "Klar, ich helfe dir das sofort zu lösen! **Wobei genau tritt das Problem auf?**\n"
+                "Wähle unten einen Bereich aus oder schreib mir kurz, was passiert *(z. B. „bei den Rollen“ oder „beim OBS Dock“)*."
+            ),
+            "tab": None,
+            "tab_label": None,
+            "rag_context": "",
+            "follow_up_options": list(_AI_VAGUE_PROBLEM_OPTIONS),
+            "needs_clarification": True,
+        }
+
+    # Fall 2: Mehrdeutige Top-Treffer → gezielt nachfragen statt raten
+    if len(scored) >= 2 and not used_colloquial:
+        s1, i1 = scored[0]
+        s2, i2 = scored[1]
+        if s1 < 10.0 and s2 >= (s1 * 0.78) and i1["topic_label"] != i2["topic_label"] and i1["entry"].get("tab") != i2["entry"].get("tab"):
+            opts = []
+            labels = []
+            for sc, item in scored[:4]:
+                if sc >= s1 * 0.70 and item["topic_label"] not in labels:
+                    labels.append(item["topic_label"])
+                    opts.append(item["follow_up_prompt"])
+            if len(opts) >= 2:
+                bullets = "\n".join(f"• **{lbl}**" for lbl in labels)
+                return {
+                    "answer": (
+                        "Deine Frage passt zu mehreren Bereichen – **was davon meinst du genau?**\n"
+                        f"{bullets}"
+                    ),
+                    "tab": None,
+                    "tab_label": None,
+                    "rag_context": "\n\n".join(item["entry"]["answer"] for _, item in scored[:3]),
+                    "follow_up_options": opts,
+                    "needs_clarification": True,
+                }
+
+    # Fall 3: Klarer Treffer
+    if scored and best_score >= 3.0:
+        best_item = scored[0][1]
+        best_entry = best_item["entry"]
         ans = best_entry["answer"]
         rag_parts = [ans]
-        if len(scored) >= 2 and scored[1][0] >= 3 and scored[1][1] is not best_entry:
-            rag_parts.append(scored[1][1]["answer"])
-            if len(ans) < 520:
-                ans = f"{ans}\n\n{scored[1][1]['answer']}"
-        return ans, best_entry.get("tab"), best_entry.get("tab_label"), "\n\n".join(rag_parts)
+        follow_ups = []
+        seen_labels = {best_item["topic_label"]}
+        for _, cand in scored[1:5]:
+            lbl = cand["topic_label"]
+            if lbl not in seen_labels:
+                seen_labels.add(lbl)
+                rag_parts.append(cand["entry"]["answer"])
+                if len(follow_ups) < 2:
+                    follow_ups.append(cand["follow_up_prompt"])
+        if not follow_ups:
+            for opt in _AI_DEFAULT_TOPIC_OPTIONS:
+                if best_item["topic_label"].lower() not in opt.lower() and len(follow_ups) < 2:
+                    follow_ups.append(opt)
+        return {
+            "answer": ans,
+            "tab": best_entry.get("tab"),
+            "tab_label": best_entry.get("tab_label"),
+            "rag_context": "\n\n".join(rag_parts),
+            "follow_up_options": follow_ups,
+            "needs_clarification": False,
+        }
 
-    return (
-        "Dazu habe ich in meiner Schnellhilfe leider keinen direkten Treffer gefunden.\n"
-        "Du kannst mich z. B. fragen zu: **Einrichtung**, **Server-Sicherheit**, **Klick-Verifizierung**, **OBS Multi-Chat Dock**, **Server-Statistiken**, **Schriftarten-Generator**, **Tickets**, **Reaktionsrollen**, **Musik (`/play`)**, **Twitch Chatbot**, **Gratis-Spielen**, **7TV-Emojis**, **Handy-App/QR-Code** oder **Befehlen**.\n\n"
-        f"Für persönliche Hilfe öffne gerne ein Ticket auf unserem Support-Discord: {SUPPORT_SERVER_URL}",
-        "support",
-        "Support & Ticket",
-        "",
-    )
+    # Fall 4: Geringe Sicherheit → freundlich nachfragen mit anklickbaren Bereichen
+    return {
+        "answer": (
+            "Ich bin mir nicht ganz sicher, welches Thema du genau meinst – schreib es gerne kurz anders oder tippe einfach auf einen Bereich:\n"
+            f"Für individuelle Hilfe kannst du auch jederzeit ein Ticket auf unserem Support-Discord öffnen: {SUPPORT_SERVER_URL}"
+        ),
+        "tab": "support",
+        "tab_label": "Support & Ticket",
+        "rag_context": "",
+        "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS),
+        "needs_clarification": True,
+    }
 
 
 async def answer_bot_help_question(question: str, history=None, client_key: str = "global"):
     q_clean = str(question or "").strip()[:450]
     if not q_clean:
-        return {"answer": "Bitte stell mir eine kurze Frage zum Bot!", "mode": "kb", "suggested_tab": None, "suggested_tab_label": None}
+        return {
+            "answer": "Bitte stell mir eine kurze Frage zum Bot!",
+            "mode": "kb",
+            "suggested_tab": None,
+            "suggested_tab_label": None,
+            "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS),
+            "needs_clarification": True,
+        }
     if not _check_ai_rate_limit(client_key):
         return {"error": "Zu viele Fragen in kurzer Zeit – bitte warte ein paar Sekunden."}
 
@@ -6726,17 +7186,25 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
             "mode": "guard",
             "suggested_tab": "support",
             "suggested_tab_label": "Support & Ticket",
+            "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS[:2]),
+            "needs_clarification": False,
         }
 
-    # Passenden Dashboard-Tab & RAG-Kontext immer lokal erkennen
-    kb_answer, kb_tab, kb_tab_label, rag_context = _match_bot_kb(q_clean)
+    # NLU-Analyse inkl. Umgangssprache, Tippfehler, Multi-Turn-Kontext & Rückfrage-Erkennung
+    nlu = _analyze_bot_question(q_clean, history=history)
+    kb_answer = nlu["answer"]
+    kb_tab = nlu["tab"]
+    kb_tab_label = nlu["tab_label"]
+    rag_context = nlu["rag_context"]
+    follow_up_options = nlu.get("follow_up_options") or []
+    needs_clarification = bool(nlu.get("needs_clarification"))
 
     # Schicht 2: Optionale Gemini-KI mit gehärtetem System-Prompt & RAG-Kontext
     gemini_key = str(os.environ.get("GEMINI_API_KEY") or get_config().get("gemini_api_key") or "").strip()
     if gemini_key:
         contents = []
         if isinstance(history, list):
-            for h in history[-4:]:
+            for h in history[-6:]:
                 if not isinstance(h, dict):
                     continue
                 if h.get("role") in ("assistant", "model", "bot"):
@@ -6749,6 +7217,13 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
         sys_text = BOT_AI_SYSTEM_PROMPT
         if rag_context:
             sys_text = f"{sys_text}\n\nRELEVANTE HILFE-TEXTE FÜR DIESE FRAGE:\n{rag_context[:1800]}"
+        if needs_clarification and follow_up_options:
+            sys_text = (
+                f"{sys_text}\n\n"
+                "Die Frage ist etwas offen oder mehrdeutig. Frage freundlich und kurz nach, "
+                "welchen der folgenden Bereiche die Person genau meint:\n- "
+                + "\n- ".join(follow_up_options[:4])
+            )
 
         payload = {
             "system_instruction": {"parts": [{"text": sys_text}]},
@@ -6772,11 +7247,14 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
                             # Schicht 3: Output-Sanitizer gegen versehentliche Leaks
                             safe_txt = _sanitize_ai_output(ai_txt)
                             if safe_txt:
+                                is_guard = safe_txt == _AI_SECURITY_REFUSAL
                                 return {
                                     "answer": safe_txt[:1800],
-                                    "mode": "guard" if safe_txt == _AI_SECURITY_REFUSAL else "gemini",
-                                    "suggested_tab": "support" if safe_txt == _AI_SECURITY_REFUSAL else kb_tab,
-                                    "suggested_tab_label": "Support & Ticket" if safe_txt == _AI_SECURITY_REFUSAL else kb_tab_label,
+                                    "mode": "guard" if is_guard else "gemini",
+                                    "suggested_tab": "support" if is_guard else kb_tab,
+                                    "suggested_tab_label": "Support & Ticket" if is_guard else kb_tab_label,
+                                    "follow_up_options": list(_AI_DEFAULT_TOPIC_OPTIONS[:2]) if is_guard else follow_up_options,
+                                    "needs_clarification": False if is_guard else needs_clarification,
                                 }
         except Exception as e:
             print(f"Gemini KI-Hilfe Fallback aktiv: {str(e)[:100]}")
@@ -6787,6 +7265,8 @@ async def answer_bot_help_question(question: str, history=None, client_key: str 
         "mode": "kb",
         "suggested_tab": kb_tab,
         "suggested_tab_label": kb_tab_label,
+        "follow_up_options": follow_up_options,
+        "needs_clarification": needs_clarification,
     }
 
 
@@ -6804,6 +7284,13 @@ async def slash_ask(interaction: discord.Interaction, frage: str):
         description=res.get("answer", ""),
         color=get_guild_embed_color(interaction.guild.id if interaction.guild else None),
     )
+    follow_ups = res.get("follow_up_options") or []
+    if res.get("needs_clarification") and follow_ups:
+        embed.add_field(
+            name="Mögliche Themen:",
+            value="\n".join(f"• {opt}" for opt in follow_ups[:4]),
+            inline=False,
+        )
     embed.set_footer(text=f"{mode_lbl} • Frage: {frage[:80]}")
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label="Support-Discord", style=discord.ButtonStyle.link, url=SUPPORT_SERVER_URL))

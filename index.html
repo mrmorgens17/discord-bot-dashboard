@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.57.0">
+  <meta name="dashboard-version" content="2.58.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -1697,6 +1697,29 @@
     .ai-chip:hover {
       background: var(--bg-card-hover);
       border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+    .ai-followup-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 9px;
+    }
+    .ai-followup-btn {
+      background: var(--bg-dark);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 0.75rem;
+      line-height: 1.25;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+    .ai-followup-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--primary);
       color: var(--text-main);
     }
     .ai-chat-input-row {
@@ -4046,7 +4069,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.57.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.58.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -12166,7 +12189,7 @@
         .replace(/(https?:\/\/(?:(?!&quot;|&#39;|&lt;|&gt;)[^\s<>])+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color: #93c5fd; text-decoration: underline;">$1</a>');
     }
 
-    function appendAiHelpMessage(role, text, suggestedTab, suggestedTabLabel) {
+    function appendAiHelpMessage(role, text, suggestedTab, suggestedTabLabel, followUpOptions) {
       const box = document.getElementById('aiChatMessages');
       if (!box) return null;
       const msg = document.createElement('div');
@@ -12188,10 +12211,30 @@
               openSocialTab('game_updates');
             } else {
               switchTab(suggestedTab);
+              if (suggestedTab === 'analytics' && typeof loadGuildAnalytics === 'function') {
+                loadGuildAnalytics();
+              } else if (suggestedTab === 'fonts' && typeof initFontGenerator === 'function') {
+                initFontGenerator();
+              }
             }
           };
           jumpWrap.appendChild(jumpBtn);
           msg.appendChild(jumpWrap);
+        }
+        if (Array.isArray(followUpOptions) && followUpOptions.length > 0) {
+          const fRow = document.createElement('div');
+          fRow.className = 'ai-followup-row';
+          followUpOptions.slice(0, 5).forEach((opt) => {
+            const label = String(opt || '').trim();
+            if (!label) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ai-followup-btn';
+            btn.textContent = label;
+            btn.onclick = () => sendAiHelpQuestion(label);
+            fRow.appendChild(btn);
+          });
+          if (fRow.children.length > 0) msg.appendChild(fRow);
         }
       }
       box.appendChild(msg);
@@ -12216,7 +12259,7 @@
         const resp = await fetch(`${getApiBase()}/api/ai-assistant`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q, history: aiChatHistory.slice(-4) })
+          body: JSON.stringify({ question: q, history: aiChatHistory.slice(-6) })
         });
         const data = await resp.json();
         if (typingEl) typingEl.remove();
@@ -12224,9 +12267,9 @@
           appendAiHelpMessage('bot', `${data.error || 'KI-Antwort konnte gerade nicht geladen werden.'}`);
         } else {
           const ans = data.answer || "Ich konnte leider keine Antwort finden.";
-          appendAiHelpMessage('bot', ans, data.suggested_tab, data.suggested_tab_label);
+          appendAiHelpMessage('bot', ans, data.suggested_tab, data.suggested_tab_label, data.follow_up_options);
           aiChatHistory.push({ role: 'user', text: q }, { role: 'assistant', text: ans });
-          if (aiChatHistory.length > 8) aiChatHistory = aiChatHistory.slice(-8);
+          if (aiChatHistory.length > 10) aiChatHistory = aiChatHistory.slice(-10);
         }
       } catch (e) {
         if (typingEl) typingEl.remove();
