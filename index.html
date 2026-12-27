@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.59.0">
+  <meta name="dashboard-version" content="2.61.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -26,8 +26,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet" crossorigin="anonymous">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer crossorigin="anonymous"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <style>
     :root {
       --bg-dark: #141415;
@@ -3335,7 +3335,7 @@
     (function () {
       try {
         var h = window.location.hash || "";
-        var hasDc = Boolean(sessionStorage.getItem("discord_token")) || (h.indexOf("access_token=") !== -1 && h.indexOf("state=dc_") !== -1);
+        var hasDc = Boolean(sessionStorage.getItem("discord_token")) || document.cookie.indexOf("morgens_csrf=") !== -1 || (h.indexOf("access_token=") !== -1 && h.indexOf("state=dc_") !== -1);
         if (!hasDc) document.body.classList.add("logged-out");
       } catch (_) {}
     })();
@@ -4134,7 +4134,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.59.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.61.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -9968,18 +9968,78 @@
       warnEl.style.display = (isHttpsPage && apiBase.startsWith('http://')) ? 'block' : 'none';
     }
 
+    let dashboardCsrfToken = "";
+    function getCsrfToken() {
+      if (dashboardCsrfToken) return dashboardCsrfToken;
+      try {
+        const stored = sessionStorage.getItem("morgens_csrf_token") || "";
+        if (stored) {
+          dashboardCsrfToken = stored;
+          return stored;
+        }
+      } catch (_) {}
+      try {
+        const m = document.cookie.match(/(?:^|;\s*)morgens_csrf=([^;]+)/);
+        if (m && m[1]) {
+          dashboardCsrfToken = decodeURIComponent(m[1]);
+          return dashboardCsrfToken;
+        }
+      } catch (_) {}
+      return "";
+    }
+
+    async function establishBotSessionCookie(accessToken, userData, guildsList) {
+      if (!accessToken) return false;
+      try {
+        const resp = await fetch(`${getApiBase()}/api/auth/session`, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'Dashboard'
+          },
+          body: JSON.stringify({
+            user: userData ? { id: userData.id, username: userData.username, global_name: userData.global_name || "", avatar: userData.avatar || "" } : null,
+            guilds: Array.isArray(guildsList) ? guildsList.slice(0, 100).map(g => ({
+              id: g.id, name: g.name, icon: g.icon || "", owner: Boolean(g.owner), permissions: String(g.permissions || "0")
+            })) : null
+          })
+        });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        if (data && data.csrf_token) {
+          dashboardCsrfToken = String(data.csrf_token);
+          try { sessionStorage.setItem("morgens_csrf_token", dashboardCsrfToken); } catch (_) {}
+          // Sobald das HttpOnly-Session-Cookie steht, den Discord-Token aus sessionStorage entfernen!
+          try { sessionStorage.removeItem("discord_token"); } catch (_) {}
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
     async function apiFetch(path, options = {}) {
       const headers = Object.assign({}, options.headers || {});
+      const method = String(options.method || 'GET').toUpperCase();
       headers["X-Requested-With"] = "Dashboard";
       const discordToken = sessionStorage.getItem("discord_token");
       if (discordToken) {
         headers["Authorization"] = `Bearer ${discordToken}`;
       }
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+        const csrfTok = getCsrfToken();
+        if (csrfTok) {
+          headers["X-CSRF-Token"] = csrfTok;
+        }
+      }
       const apiKey = getApiKey();
       if (apiKey) {
         headers["X-API-Key"] = apiKey;
       }
-      return fetch(`${getApiBase()}${path}`, Object.assign({ cache: 'no-store' }, options, { headers }));
+      return fetch(`${getApiBase()}${path}`, Object.assign({ cache: 'no-store', credentials: 'include' }, options, { headers }));
     }
 
     async function extractApiError(resp, fallback = "Unbekannter Fehler") {
@@ -10508,7 +10568,7 @@
 
       try {
         // 0) Falls eingeloggt, Owner-Status sicherheitshalber aktualisieren
-        if (!isCurrentUserBotOwner() && sessionStorage.getItem("discord_token")) {
+        if (!isCurrentUserBotOwner() && (Boolean(connectedDiscordUserId) || Boolean(sessionStorage.getItem("discord_token")))) {
           await loadBotInfo();
         }
         // 1) Wenn Bot-Betreiber angemeldet ist: GitHub-Update direkt auf dem Bot-Server anstoßen (wie /update)
@@ -13222,7 +13282,7 @@
         switchTab('tc-obs-chatbox');
         return uiNotify("Bitte wähle zuerst oben einen Server aus.", 'warn');
       }
-      window.open(url, 'MorgensMultiChatDock', 'width=420,height=720,resizable=yes,scrollbars=yes');
+      window.open(url, 'MorgensMultiChatDock', 'width=420,height=720,resizable=yes,scrollbars=yes,noopener,noreferrer');
     }
 
     function syncMobileBottomNav(tabId) {
@@ -13429,7 +13489,7 @@
       // Wenn Google OAuth Client-ID konfiguriert ist -> echter 1-Klick-Google-Login!
       if (botGoogleClientId) {
         const nonce = generateOAuthNonce();
-        sessionStorage.setItem("yt_oauth_pending", JSON.stringify({ nonce, guildId }));
+        sessionStorage.setItem("yt_oauth_pending", JSON.stringify({ nonce, guildId, exp: Date.now() + 10 * 60 * 1000 }));
         sessionStorage.setItem("last_selected_guild_id", guildId);
 
         const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -14114,7 +14174,7 @@
       items.push({ group: 'Aktionen', title: 'Nach Update suchen', hint: 'GitHub', icon: 'fa-arrows-rotate', run: () => manualCheckForUpdates() });
       items.push({ group: 'Aktionen', title: 'Server-Backup exportieren', hint: 'JSON', icon: 'fa-download', run: () => exportConfig() });
       items.push({ group: 'Aktionen', title: 'App installieren', hint: 'PWA', icon: 'fa-mobile-screen-button', run: () => openInstallAppModal() });
-      if (sessionStorage.getItem('discord_token')) {
+      if (Boolean(connectedDiscordUserId) || Boolean(sessionStorage.getItem('discord_token'))) {
         items.push({ group: 'Aktionen', title: 'Abmelden', hint: 'Logout', icon: 'fa-right-from-bracket', run: () => logoutDiscord() });
       }
       return items;
@@ -17634,7 +17694,7 @@
       }
 
       const nonce = generateOAuthNonce();
-      sessionStorage.setItem("twitch_oauth_pending", JSON.stringify({ nonce, guildId }));
+      sessionStorage.setItem("twitch_oauth_pending", JSON.stringify({ nonce, guildId, exp: Date.now() + 10 * 60 * 1000 }));
       sessionStorage.setItem("last_selected_guild_id", guildId);
 
       const isHttpsOrLocal = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -17719,14 +17779,20 @@
       if (msg.type === 'TWITCH_OAUTH_TOKEN') {
         let pending = null;
         try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
-        if (!pending || pending.nonce !== msg.nonce) return;
+        if (!pending || pending.nonce !== msg.nonce || (pending.exp && Date.now() > pending.exp)) {
+          sessionStorage.removeItem("twitch_oauth_pending");
+          return;
+        }
         sessionStorage.removeItem("twitch_oauth_pending");
         activeOAuthPopup = null;
         completeTwitchOAuthConnection(msg.access_token, pending.guildId);
       } else if (msg.type === 'YOUTUBE_OAUTH_TOKEN') {
         let pending = null;
         try { pending = JSON.parse(sessionStorage.getItem("yt_oauth_pending") || "null"); } catch (_) {}
-        if (!pending || pending.nonce !== msg.nonce) return;
+        if (!pending || pending.nonce !== msg.nonce || (pending.exp && Date.now() > pending.exp)) {
+          sessionStorage.removeItem("yt_oauth_pending");
+          return;
+        }
         sessionStorage.removeItem("yt_oauth_pending");
         activeOAuthPopup = null;
         completeYouTubeOAuthConnection(msg.access_token, pending.guildId);
@@ -17798,7 +17864,7 @@
       } catch (_) {
         nonce = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
       }
-      try { sessionStorage.setItem("discord_oauth_state", nonce); } catch (_) {}
+      try { sessionStorage.setItem("discord_oauth_state", JSON.stringify({ nonce, exp: Date.now() + 10 * 60 * 1000 })); } catch (_) {}
 
       const redirectUri = window.location.origin + window.location.pathname;
       const scope = "identify guilds";
@@ -17912,28 +17978,42 @@
         const nonce = oauthState.slice('twitch_direct_'.length);
         let pending = null;
         try { pending = JSON.parse(sessionStorage.getItem("twitch_oauth_pending") || "null"); } catch (_) {}
-        if (pending && pending.nonce === nonce) {
+        if (pending && pending.nonce === nonce && (!pending.exp || Date.now() <= pending.exp)) {
           sessionStorage.removeItem("twitch_oauth_pending");
           pendingDirectTwitchToken = { token: hashAccessToken, guildId: pending.guildId };
+        } else {
+          sessionStorage.removeItem("twitch_oauth_pending");
         }
       } else if (hashAccessToken && oauthState.startsWith('yt_direct_')) {
         window.history.replaceState(null, null, window.location.pathname);
         const nonce = oauthState.slice('yt_direct_'.length);
         let pending = null;
         try { pending = JSON.parse(sessionStorage.getItem("yt_oauth_pending") || "null"); } catch (_) {}
-        if (pending && pending.nonce === nonce) {
+        if (pending && pending.nonce === nonce && (!pending.exp || Date.now() <= pending.exp)) {
           sessionStorage.removeItem("yt_oauth_pending");
           pendingDirectYtToken = { token: hashAccessToken, guildId: pending.guildId };
+        } else {
+          sessionStorage.removeItem("yt_oauth_pending");
         }
       }
 
-      // 3) Discord OAuth Login (nur wenn es kein Twitch/YouTube-Callback war & CSRF-State gültig ist)
+      // 3) Discord OAuth Login (nur wenn es kein Twitch/YouTube-Callback war & CSRF-State gültig/nicht abgelaufen ist)
       let accessToken = null;
       if (!oauthState.startsWith('twitch_') && !oauthState.startsWith('yt_') && hashAccessToken) {
         let expectedDcState = "";
-        try { expectedDcState = sessionStorage.getItem("discord_oauth_state") || ""; } catch (_) {}
+        let stateExpired = false;
+        try {
+          const rawState = sessionStorage.getItem("discord_oauth_state") || "";
+          if (rawState.startsWith("{")) {
+            const parsed = JSON.parse(rawState);
+            expectedDcState = String(parsed.nonce || "");
+            stateExpired = Boolean(parsed.exp && Date.now() > parsed.exp);
+          } else {
+            expectedDcState = rawState;
+          }
+        } catch (_) {}
         try { sessionStorage.removeItem("discord_oauth_state"); } catch (_) {}
-        if (expectedDcState && oauthState === `dc_${expectedDcState}`) {
+        if (expectedDcState && !stateExpired && oauthState === `dc_${expectedDcState}`) {
           accessToken = hashAccessToken;
         } else {
           console.warn("Discord OAuth-State ungültig oder abgelaufen – Login abgebrochen.");
@@ -17990,10 +18070,41 @@
           initPublicLandingView();
         }
       } else {
-        document.body.classList.add("logged-out");
-        initPublicLandingView();
-        if (new URLSearchParams(window.location.search).get('login') === '1') {
-          connectDiscord();
+        let restoredFromCookie = false;
+        try {
+          const meResp = await fetch(`${getApiBase()}/api/auth/me`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: { 'X-Requested-With': 'Dashboard' }
+          });
+          if (meResp.ok) {
+            const meData = await meResp.json();
+            if (meData && meData.authenticated && meData.user) {
+              restoredFromCookie = true;
+              if (meData.csrf_token) {
+                dashboardCsrfToken = String(meData.csrf_token);
+                try { sessionStorage.setItem("morgens_csrf_token", dashboardCsrfToken); } catch (_) {}
+              }
+              const guildsReady = setDiscordConnected(meData.user, null, Array.isArray(meData.guilds) ? meData.guilds : []);
+              const reqTab = new URLSearchParams(window.location.search).get('tab');
+              const allowedShortcutTabs = ['discord', 'security', 'analytics', 'tc-obs-chatbox', 'fonts'];
+              if (reqTab && allowedShortcutTabs.includes(reqTab)) {
+                guildsReady.then(() => {
+                  switchTab(reqTab);
+                  if (reqTab === 'analytics' && typeof loadGuildAnalytics === 'function') loadGuildAnalytics();
+                  if (reqTab === 'fonts' && typeof initFontGenerator === 'function') initFontGenerator();
+                });
+              }
+            }
+          }
+        } catch (_) {}
+        if (!restoredFromCookie) {
+          document.body.classList.add("logged-out");
+          initPublicLandingView();
+          if (new URLSearchParams(window.location.search).get('login') === '1') {
+            connectDiscord();
+          }
         }
       }
     });
@@ -18086,7 +18197,7 @@
       }
     });
 
-    function setDiscordConnected(user, token) {
+    function setDiscordConnected(user, token, preloadedGuilds) {
       document.body.classList.remove("logged-out");
       connectedDiscordUserId = user && user.id ? String(user.id) : null;
       updateBotOwnerVisibility();
@@ -18110,20 +18221,23 @@
         avatarEl.appendChild(img);
       }
 
-      const guildsPromise = fetch('https://discord.com/api/users/@me/guilds', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      .then(async res => {
-        if (!res.ok) {
-          const msg = res.status === 429
-            ? 'Discord Rate-Limit (HTTP 429) – bitte kurz warten & Seite neu laden'
-            : (res.status === 401
-              ? 'Discord-Sitzung abgelaufen – bitte neu anmelden'
-              : `Server konnten nicht geladen werden (HTTP ${res.status}) – bitte Seite neu laden`);
-          throw new Error(msg);
-        }
-        return res.json();
-      })
+      const fetchGuilds = Array.isArray(preloadedGuilds)
+        ? Promise.resolve(preloadedGuilds)
+        : fetch('https://discord.com/api/users/@me/guilds', {
+            headers: { 'Authorization': `Bearer ${token}` }
+          }).then(async res => {
+            if (!res.ok) {
+              const msg = res.status === 429
+                ? 'Discord Rate-Limit (HTTP 429) – bitte kurz warten & Seite neu laden'
+                : (res.status === 401
+                  ? 'Discord-Sitzung abgelaufen – bitte neu anmelden'
+                  : `Server konnten nicht geladen werden (HTTP ${res.status}) – bitte Seite neu laden`);
+              throw new Error(msg);
+            }
+            return res.json();
+          });
+
+      const guildsPromise = fetchGuilds
       .then(guilds => {
         const select = document.getElementById('serverSelect');
         if (!Array.isArray(guilds)) {
@@ -18132,6 +18246,9 @@
             select.disabled = true;
           }
           return false;
+        }
+        if (token) {
+          establishBotSessionCookie(token, user, guilds);
         }
         userGuilds = guilds.filter(g => g.owner || (BigInt(g.permissions) & 0x8n) === 0x8n || (BigInt(g.permissions) & 0x20n) === 0x20n);
         if (select) {
@@ -18180,10 +18297,23 @@
       return guildsPromise;
     }
 
-    function logoutDiscord() {
+    async function logoutDiscord() {
+      try {
+        const csrfTok = getCsrfToken();
+        const hdrs = { 'X-Requested-With': 'Dashboard' };
+        if (csrfTok) hdrs['X-CSRF-Token'] = csrfTok;
+        await fetch(`${getApiBase()}/api/auth/logout`, {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+          headers: hdrs
+        });
+      } catch (_) {}
+      dashboardCsrfToken = "";
       try {
         sessionStorage.removeItem("discord_token");
         sessionStorage.removeItem("discord_oauth_state");
+        sessionStorage.removeItem("morgens_csrf_token");
         sessionStorage.removeItem("twitch_oauth_pending");
         sessionStorage.removeItem("twitch_oauth_return_tab");
         sessionStorage.removeItem("yt_oauth_pending");

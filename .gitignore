@@ -27,3 +27,7 @@ __pycache__/
 *$py.class
 venv/
 .venv/
+.pytest_cache/
+
+# Separates lokales Nebenprojekt (nicht Teil dieses Bot-Repos)
+instagram-ai-bot/

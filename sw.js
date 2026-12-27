@@ -1,4 +1,4 @@
-const CACHE_NAME = "morgens-bot-pwa-v22";
+const CACHE_NAME = "morgens-bot-pwa-v24";
 const STATIC_ASSETS = [
   "./manifest.json",
   "./icon-192.png",

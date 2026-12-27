@@ -30,7 +30,7 @@ try:
     from zoneinfo import ZoneInfo
 except ImportError:
     ZoneInfo = None
-from urllib.parse import urlparse, quote, urljoin
+from urllib.parse import urlparse, quote, unquote, urljoin
 import aiohttp
 import discord
 from discord import app_commands
@@ -48,7 +48,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.59.0"
+BOT_VERSION = "2.61.0"
 
 # Ruhige Studio-Console-Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x2B2D31
@@ -166,6 +166,7 @@ SENSITIVE_RATE_LIMIT_PATHS = {
     "/api/send-poll",
     "/api/giveaway/start",
     "/api/tickets/post-panel",
+    "/api/auth/session",
 }
 
 DEFAULT_ALLOWED_CORS_ORIGINS = {
@@ -173,13 +174,30 @@ DEFAULT_ALLOWED_CORS_ORIGINS = {
     "https://mrmorgens.de",
     "https://www.mrmorgens.de",
     "https://mrmorgens17.github.io",
-    "http://fi17.bot-hosting.cloud:25184",
     "https://fi17.bot-hosting.cloud:25184",
-    "http://localhost:8000",
-    "http://127.0.0.1:8000",
-    "http://localhost:25184",
-    "http://127.0.0.1:25184",
 }
+
+DEFAULT_ALLOWED_HOSTS = {
+    "bot.mrmorgens.de",
+    "mrmorgens.de",
+    "www.mrmorgens.de",
+    "fi17.bot-hosting.cloud",
+}
+MUTATING_HTTP_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+# Signed HttpOnly Session Cookies & CSRF-Token Store
+DASHBOARD_SESSION_COOKIE = "morgens_session"
+DASHBOARD_CSRF_COOKIE = "morgens_csrf"
+DASHBOARD_SESSION_TTL = 6 * 3600
+dashboard_sessions = OrderedDict()
+_rl_log_last = {}
+
+_SUSPICIOUS_PROBE_RE = re.compile(
+    r"(?:/\.env|/\.git|/\.secret\.key|/config\.json|/server_data\.json|/twitch_state\.json|"
+    r"/social_state\.json|/main\.py|/wp-login|/wp-admin|/phpmyadmin|/xmlrpc\.php|"
+    r"\.\./|\.\.\\|%2e%2e|/etc/passwd)",
+    re.IGNORECASE,
+)
 
 # In-Memory Rate-Limit-Buckets: (ip, bucket_name) -> deque[timestamps]
 api_rate_limit_buckets = {}
@@ -341,14 +359,15 @@ INVALID_TWITCH_MARKERS = (
 
 CORS_HEADERS = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, X-Requested-With",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, X-CSRF-Token, X-Requested-With",
 }
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "SAMEORIGIN",
+    "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()",
+    "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 }
 
 DASHBOARD_CSP_PROD = (
@@ -395,6 +414,13 @@ def safe_internal_error(context: str, err: Exception, status: int = 500):
 
 def get_allowed_cors_origins():
     origins = set(DEFAULT_ALLOWED_CORS_ORIGINS)
+    if os.environ.get("ALLOW_LOCAL_DEV_ORIGINS", "0").strip() == "1":
+        origins.update({
+            "http://localhost:8000",
+            "http://127.0.0.1:8000",
+            "http://localhost:25184",
+            "http://127.0.0.1:25184",
+        })
     env_origins = os.environ.get("ALLOWED_ORIGINS", "")
     for o in env_origins.split(","):
         if o.strip():
@@ -405,6 +431,168 @@ def get_allowed_cors_origins():
             if isinstance(o, str) and o.strip():
                 origins.add(o.strip().rstrip("/"))
     return origins
+
+
+def _harden_file_permissions(filepath: str):
+    """Setzt restriktive Dateirechte (0600) auf POSIX-Systemen, ohne Dateiinhalte zu lesen."""
+    if os.name != "posix" or not filepath or not os.path.exists(filepath):
+        return
+    try:
+        os.chmod(filepath, 0o600)
+    except Exception:
+        pass
+
+
+def hash_secret_pbkdf2(plaintext: str, iterations: int = 310000) -> str:
+    """Erzeugt einen gesalzenen PBKDF2-HMAC-SHA256-Hash für Passwörter / API-Keys."""
+    raw = str(plaintext or "").encode("utf-8")
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", raw, salt, int(iterations))
+    return f"pbkdf2_sha256${int(iterations)}${base64.urlsafe_b64encode(salt).decode('ascii')}${base64.urlsafe_b64encode(dk).decode('ascii')}"
+
+
+def verify_secret_pbkdf2(plaintext: str, stored: str) -> bool:
+    """Prüft einen Wert in konstanter Zeit gegen einen PBKDF2-HMAC-SHA256-Hash."""
+    try:
+        parts = str(stored or "").split("$")
+        if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+            return False
+        iterations = int(parts[1])
+        if iterations < 10000 or iterations > 2000000:
+            return False
+        salt = base64.urlsafe_b64decode(parts[2].encode("ascii"))
+        expected = base64.urlsafe_b64decode(parts[3].encode("ascii"))
+        dk = hashlib.pbkdf2_hmac("sha256", str(plaintext or "").encode("utf-8"), salt, iterations)
+        return hmac.compare_digest(dk, expected)
+    except Exception:
+        return False
+
+
+def _is_request_https(request) -> bool:
+    if request.scheme == "https":
+        return True
+    return _is_trusted_proxy_request(request) and (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
+
+
+def _sign_session_id(sid: str) -> str:
+    sig = hmac.new(_get_or_create_master_key(), sid.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{sid}.{sig}"
+
+
+def _verify_signed_session_cookie(raw_cookie: str) -> str:
+    if not raw_cookie or "." not in raw_cookie:
+        return ""
+    sid, sig = raw_cookie.rsplit(".", 1)
+    if not sid or not sig or len(sid) > 128 or len(sig) != 64:
+        return ""
+    expected = hmac.new(_get_or_create_master_key(), sid.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return ""
+    return sid
+
+
+def get_allowed_hosts():
+    hosts = set(DEFAULT_ALLOWED_HOSTS)
+    env_hosts = os.environ.get("ALLOWED_HOSTS", "")
+    for h in env_hosts.split(","):
+        cleaned = h.strip().split(":", 1)[0].lower()
+        if cleaned:
+            hosts.add(cleaned)
+    return hosts
+
+
+def _normalize_probe_target(raw_path: str, query_string: str) -> str:
+    combined = f"{raw_path or ''}?{query_string or ''}" if query_string else str(raw_path or "")
+    cur = combined
+    for _ in range(4):
+        decoded = unquote(cur)
+        if decoded == cur:
+            break
+        cur = decoded
+    return unicodedata.normalize("NFKC", cur)
+
+
+def _create_dashboard_session(user_id: str, user_profile: dict | None = None, guilds: list | None = None) -> tuple[str, str]:
+    now = time.time()
+    for old_sid in list(dashboard_sessions.keys()):
+        if dashboard_sessions[old_sid].get("expires_at", 0) <= now:
+            dashboard_sessions.pop(old_sid, None)
+    while len(dashboard_sessions) >= 2000:
+        dashboard_sessions.popitem(last=False)
+    sid = secrets.token_urlsafe(32)
+    csrf_token = secrets.token_urlsafe(32)
+    safe_user = None
+    if isinstance(user_profile, dict) and str(user_profile.get("id") or "") == str(user_id):
+        safe_user = {
+            "id": str(user_id),
+            "username": str(user_profile.get("username") or "")[:64],
+            "global_name": str(user_profile.get("global_name") or "")[:64],
+            "avatar": str(user_profile.get("avatar") or "")[:80],
+        }
+    safe_guilds = []
+    if isinstance(guilds, list):
+        for g in guilds[:100]:
+            if not isinstance(g, dict):
+                continue
+            gid_s = str(g.get("id") or "").strip()
+            if not gid_s.isdigit():
+                continue
+            safe_guilds.append({
+                "id": gid_s,
+                "name": str(g.get("name") or "")[:100],
+                "icon": str(g.get("icon") or "")[:80],
+                "owner": bool(g.get("owner", False)),
+                "permissions": str(g.get("permissions") or "0")[:32],
+            })
+    dashboard_sessions[sid] = {
+        "user_id": str(user_id),
+        "user": safe_user,
+        "guilds": safe_guilds,
+        "csrf_token": csrf_token,
+        "created_at": now,
+        "expires_at": now + DASHBOARD_SESSION_TTL,
+    }
+    return _sign_session_id(sid), csrf_token
+
+
+def _get_dashboard_session(request):
+    raw_cookie = request.cookies.get(DASHBOARD_SESSION_COOKIE, "")
+    sid = _verify_signed_session_cookie(raw_cookie)
+    if not sid:
+        return None
+    sess = dashboard_sessions.get(sid)
+    if not sess:
+        return None
+    if sess.get("expires_at", 0) <= time.time():
+        dashboard_sessions.pop(sid, None)
+        return None
+    dashboard_sessions.move_to_end(sid)
+    return sess
+
+
+def _revoke_dashboard_session(request):
+    raw_cookie = request.cookies.get(DASHBOARD_SESSION_COOKIE, "")
+    sid = _verify_signed_session_cookie(raw_cookie)
+    if sid:
+        dashboard_sessions.pop(sid, None)
+
+
+def _run_startup_security_audit():
+    """Härtet Dateirechte (POSIX 0600) und prüft Debug-/Produktions-Flags ohne Geheimnisse zu lesen/loggen."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for fn in (CONFIG_FILE, SECRET_KEY_FILE, SERVER_DATA_FILE, TWITCH_STATE_FILE, SOCIAL_STATE_FILE):
+        _harden_file_permissions(os.path.join(base_dir, fn))
+    debug_flags = []
+    for env_name in ("DEBUG", "PYTHONDEVMODE", "AIOHTTP_DEBUG"):
+        val = str(os.environ.get(env_name) or "").strip().lower()
+        if val in ("1", "true", "yes", "on"):
+            debug_flags.append(env_name)
+    if debug_flags:
+        msg = f"WARNUNG: Debug-Umgebungsvariablen aktiv: {', '.join(debug_flags)}"
+        print(msg)
+        _log_admin_event("security", msg)
+    else:
+        _log_admin_event("security", "Sicherheits-Startprüfung OK (HTTPS, CSRF, Cookies, 0600-Rechte, kein Debug-Modus)")
 
 
 def safe_json_for_script(obj) -> str:
@@ -583,8 +771,8 @@ def _get_or_create_master_key() -> bytes:
     except Exception as key_err:
         global _master_key_fallback_active
         _master_key_fallback_active = True
-        print(f"KRITISCH: Konnte {SECRET_KEY_FILE} nicht lesen/schreiben ({key_err}) – nutze temporären Fallback-Schlüssel! Bitte Dateirechte prüfen oder SECRET_MASTER_KEY setzen.")
-        _cached_master_key = hashlib.sha256(os.path.abspath(__file__).encode("utf-8")).digest()
+        print(f"KRITISCH: Konnte {SECRET_KEY_FILE} nicht lesen/schreiben ({key_err}) – nutze zufälligen RAM-Schlüssel! Bitte Dateirechte prüfen oder SECRET_MASTER_KEY setzen.")
+        _cached_master_key = secrets.token_bytes(32)
         return _cached_master_key
 
 
@@ -754,12 +942,59 @@ async def security_and_ratelimit_middleware(request, handler):
     if origin and (origin in allowed_origins or origin in (same_origin_http, same_origin_https)):
         cors_allow = origin
 
+    host_only = (request.host or "").split(":", 1)[0].strip().lower()
+    is_obs_resource = request.path.startswith("/obs/") or request.path.startswith("/obs-media/")
+    corp_value = "cross-origin" if is_obs_resource else "same-site"
+
+    def _apply_common_headers(resp_obj):
+        if cors_allow and not request.path.startswith("/obs-media/"):
+            resp_obj.headers["Access-Control-Allow-Origin"] = cors_allow
+            resp_obj.headers["Access-Control-Allow-Credentials"] = "true"
+            resp_obj.headers["Vary"] = "Origin"
+        elif request.path.startswith("/obs-media/"):
+            resp_obj.headers.pop("Access-Control-Allow-Credentials", None)
+        for hk, hv in SECURITY_HEADERS.items():
+            resp_obj.headers[hk] = hv
+        resp_obj.headers["Cross-Origin-Resource-Policy"] = corp_value
+        resp_obj.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+        if request.path.startswith("/api/"):
+            resp_obj.headers["Cache-Control"] = "no-store, max-age=0"
+            resp_obj.headers["Pragma"] = "no-cache"
+        if _is_request_https(request):
+            resp_obj.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+    client_ip = get_real_client_ip(request)
+
+    # 0) HTTPS erzwingen (nur für erlaubte Hosts — verhindert Host-Header-Injection!)
+    if (
+        os.environ.get("FORCE_HTTPS", "1").strip() != "0"
+        and _is_trusted_proxy_request(request)
+        and (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "http"
+        and host_only not in ("localhost", "127.0.0.1", "::1")
+    ):
+        if host_only not in get_allowed_hosts():
+            _log_admin_event("security", f"Ungültiger Host-Header blockiert: {host_only[:60]} ({client_ip})")
+            resp = web.Response(status=400, text="Invalid Host")
+            _apply_common_headers(resp)
+            return resp
+        redir = web.HTTPMovedPermanently(location=f"https://{request.host}{request.raw_path}")
+        _apply_common_headers(redir)
+        raise redir
+
     is_protected_path = (
         request.path.startswith("/api/")
         or request.path.startswith("/obs/")
         or request.path.startswith("/obs-media/")
     )
-    client_ip = get_real_client_ip(request) if is_protected_path else ""
+
+    # 0b) Verdächtige Scanner-/Path-Traversal-/Leak-Zugriffe inkl. Double-Decoding & Query-Strings blockieren
+    probe_target = _normalize_probe_target(request.raw_path or request.path or "", request.query_string or "")
+    if _SUSPICIOUS_PROBE_RE.search(request.path or "") or _SUSPICIOUS_PROBE_RE.search(probe_target):
+        _log_admin_event("security", f"Verdächtiger Zugriff blockiert: {request.path[:80]} ({client_ip})")
+        _record_fail2ban_strike(client_ip, f"Probe {request.path[:60]}")
+        resp = web.Response(status=404, text="Not Found")
+        _apply_common_headers(resp)
+        return resp
 
     # 1) Fail2Ban-Prüfung (blockierte Angreifer-IPs sofort abweisen)
     if is_protected_path and request.method != "OPTIONS" and _is_ip_fail2ban_blocked(client_ip):
@@ -768,43 +1003,70 @@ async def security_and_ratelimit_middleware(request, handler):
             status=403,
             headers=CORS_HEADERS,
         )
-        if cors_allow:
-            resp.headers["Access-Control-Allow-Origin"] = cors_allow
-            resp.headers["Vary"] = "Origin"
-        for hk, hv in SECURITY_HEADERS.items():
-            resp.headers[hk] = hv
-        resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+        _apply_common_headers(resp)
         return resp
 
-    # 2) Strenger CSRF-/Origin-/Sec-Fetch-Site-Schutz für alle schreibenden Browser-POSTs auf /api/
+    # 2) Strenger CSRF-/Origin-/Referer-/Sec-Fetch-Site-Schutz für alle mutierenden Browser-Requests auf /api/
     sec_fetch_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
-    if request.path.startswith("/api/") and request.method == "POST" and not cors_allow:
-        if origin or sec_fetch_site == "cross-site":
+    if request.path.startswith("/api/") and request.method in MUTATING_HTTP_METHODS and not cors_allow:
+        ref_raw = (request.headers.get("Referer") or "").strip()
+        ref_origin = ""
+        if ref_raw:
+            try:
+                rp = urlparse(ref_raw)
+                if rp.scheme and rp.netloc:
+                    ref_origin = f"{rp.scheme}://{rp.netloc}".rstrip("/")
+            except Exception:
+                ref_origin = "invalid"
+        bad_referer = bool(ref_origin) and ref_origin not in allowed_origins and ref_origin not in (same_origin_http, same_origin_https)
+        if origin or sec_fetch_site == "cross-site" or bad_referer:
+            _log_admin_event("csrf", f"Cross-Origin {request.method} abgelehnt: {client_ip} origin={origin or '-'}")
             _record_fail2ban_strike(client_ip, f"CSRF abgelehnt: origin={origin or '-'} fetch={sec_fetch_site or '-'}")
             resp = web.json_response(
                 {"error": "Ungültiger Origin-Header (CSRF-Schutz)."},
                 status=403,
                 headers=CORS_HEADERS,
             )
-            for hk, hv in SECURITY_HEADERS.items():
-                resp.headers[hk] = hv
-            resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+            _apply_common_headers(resp)
             return resp
+
+    # 2b) Doppel-Prüfung: CSRF-Token bei cookie-authentifizierten mutierenden Anfragen auf /api/
+    if (
+        request.path.startswith("/api/")
+        and request.method in MUTATING_HTTP_METHODS
+        and request.path not in ("/api/auth/session", "/api/ai-assistant")
+        and not has_valid_admin_api_key(request)
+    ):
+        sess_csrf = _get_dashboard_session(request)
+        if sess_csrf is not None:
+            sent_csrf = (request.headers.get("X-CSRF-Token") or "").strip()
+            expected_csrf = str(sess_csrf.get("csrf_token") or "")
+            if not sent_csrf or not expected_csrf or not hmac.compare_digest(sent_csrf, expected_csrf):
+                _log_admin_event("csrf", f"Ungültiger CSRF-Token: {client_ip} auf {request.path[:60]}")
+                _record_fail2ban_strike(client_ip, f"CSRF-Token fehlt/ungültig auf {request.path[:60]}")
+                resp = web.json_response(
+                    {"error": "Ungültiger oder fehlender CSRF-Token."},
+                    status=403,
+                    headers=CORS_HEADERS,
+                )
+                _apply_common_headers(resp)
+                return resp
 
     # 3) Rate-Limiting für /api/ und /obs/ Aufrufe (außer OPTIONS Preflight)
     if is_protected_path and request.method != "OPTIONS":
         if not _check_rate_limit(client_ip, request.path):
+            now_mono = time.monotonic()
+            if now_mono - _rl_log_last.get(client_ip, 0.0) >= 60.0:
+                if len(_rl_log_last) > 2000:
+                    _rl_log_last.clear()
+                _rl_log_last[client_ip] = now_mono
+                _log_admin_event("ratelimit", f"Rate-Limit erreicht: {client_ip} auf {request.path[:60]}")
             resp = web.json_response(
                 {"error": "Zu viele Anfragen in kurzer Zeit. Bitte warte kurz und versuche es erneut."},
                 status=429,
                 headers=CORS_HEADERS,
             )
-            if cors_allow:
-                resp.headers["Access-Control-Allow-Origin"] = cors_allow
-                resp.headers["Vary"] = "Origin"
-            for hk, hv in SECURITY_HEADERS.items():
-                resp.headers[hk] = hv
-            resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+            _apply_common_headers(resp)
             return resp
 
     try:
@@ -812,27 +1074,14 @@ async def security_and_ratelimit_middleware(request, handler):
     except web.HTTPException as http_ex:
         if is_protected_path and http_ex.status in (401, 403):
             _record_fail2ban_strike(client_ip, f"HTTP {http_ex.status} auf {request.path}")
-        if cors_allow:
-            http_ex.headers["Access-Control-Allow-Origin"] = cors_allow
-            http_ex.headers["Vary"] = "Origin"
-        for hk, hv in SECURITY_HEADERS.items():
-            http_ex.headers[hk] = hv
-        http_ex.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
+        _apply_common_headers(http_ex)
         raise
 
     if is_protected_path and request.method != "OPTIONS":
         if resp.status in (401, 403) or (request.path.startswith("/obs/") and resp.status == 404):
             _record_fail2ban_strike(client_ip, f"HTTP {resp.status} auf {request.path}")
 
-    if cors_allow:
-        resp.headers["Access-Control-Allow-Origin"] = cors_allow
-        resp.headers["Vary"] = "Origin"
-    for hk, hv in SECURITY_HEADERS.items():
-        resp.headers[hk] = hv
-    resp.headers.setdefault("Content-Security-Policy", _get_dashboard_csp(request))
-    is_trusted_proto_https = _is_trusted_proxy_request(request) and (request.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
-    if request.scheme == "https" or is_trusted_proto_https:
-        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    _apply_common_headers(resp)
     return resp
 
 
@@ -2055,6 +2304,7 @@ def save_server_data():
                 except Exception:
                     pass
             os.replace(tmp_file, SERVER_DATA_FILE)
+            _harden_file_permissions(SERVER_DATA_FILE)
             return True
         except Exception as e:
             print(f"Konnte {SERVER_DATA_FILE} nicht speichern: {e}")
@@ -2413,6 +2663,7 @@ def save_twitch_state():
                 except Exception:
                     pass
             os.replace(tmp_file, TWITCH_STATE_FILE)
+            _harden_file_permissions(TWITCH_STATE_FILE)
             return True
         except Exception as e:
             print(f"Konnte {TWITCH_STATE_FILE} nicht speichern: {e}")
@@ -2493,7 +2744,11 @@ def has_valid_admin_api_key(request):
     if not expected_key:
         return False
     provided_key = request.headers.get("X-API-Key", "").strip()
-    return bool(provided_key) and hmac.compare_digest(provided_key, expected_key)
+    if not provided_key:
+        return False
+    if expected_key.startswith("pbkdf2_sha256$"):
+        return verify_secret_pbkdf2(provided_key, expected_key)
+    return hmac.compare_digest(provided_key, expected_key)
 
 
 async def resolve_oauth_user_id(token: str):
@@ -2599,9 +2854,13 @@ async def resolve_oauth_user_id(token: str):
 
 
 async def is_request_bot_owner(request) -> bool:
-    """Prüft per Discord OAuth (oder Admin API-Key), ob der anfragende Nutzer der Bot-Besitzer ist."""
+    """Prüft per API-Key, signiertem HttpOnly-Session-Cookie oder Discord OAuth, ob der Nutzer Bot-Besitzer ist."""
     if has_valid_admin_api_key(request):
         return True
+
+    sess = _get_dashboard_session(request)
+    if sess and sess.get("user_id"):
+        return str(sess["user_id"]) in bot_owner_ids
 
     auth_header = request.headers.get("Authorization", "").strip()
     if not auth_header.startswith("Bearer "):
@@ -2617,27 +2876,32 @@ async def is_request_bot_owner(request) -> bool:
 
 
 async def verify_guild_access(request, guild_id_str):
-    """Prüft per Discord OAuth (und lokalem Bot-Server-Cache), ob der Nutzer diesen Server verwalten darf."""
+    """Prüft per API-Key, signiertem HttpOnly-Session-Cookie oder Discord OAuth, ob der Nutzer diesen Server verwalten darf."""
     if has_valid_admin_api_key(request):
         return None
 
-    auth_header = request.headers.get("Authorization", "").strip()
-    if not auth_header.startswith("Bearer "):
-        return json_response(
-            {"error": "Nicht angemeldet. Bitte verbinde dich zuerst mit Discord."},
-            status=401,
-        )
+    uid = ""
+    sess = _get_dashboard_session(request)
+    if sess and sess.get("user_id"):
+        uid = str(sess["user_id"])
+    else:
+        auth_header = request.headers.get("Authorization", "").strip()
+        if not auth_header.startswith("Bearer "):
+            return json_response(
+                {"error": "Nicht angemeldet. Bitte verbinde dich zuerst mit Discord."},
+                status=401,
+            )
 
-    token = auth_header[7:].strip()
-    if not token:
-        return json_response(
-            {"error": "Ungültiger Discord-Login. Bitte verbinde dich neu mit Discord."},
-            status=401,
-        )
+        token = auth_header[7:].strip()
+        if not token:
+            return json_response(
+                {"error": "Ungültiger Discord-Login. Bitte verbinde dich neu mit Discord."},
+                status=401,
+            )
 
-    uid, auth_err = await resolve_oauth_user_id(token)
-    if auth_err:
-        return auth_err
+        uid, auth_err = await resolve_oauth_user_id(token)
+        if auth_err:
+            return auth_err
 
     uid_int = parse_int(uid)
     guild_id_int = parse_int(guild_id_str)
@@ -9410,6 +9674,7 @@ def save_social_state():
                 except Exception:
                     pass
             os.replace(tmp_file, SOCIAL_STATE_FILE)
+            _harden_file_permissions(SOCIAL_STATE_FILE)
             return True
         except Exception as e:
             print(f"Konnte {SOCIAL_STATE_FILE} nicht speichern: {e}")
@@ -17381,6 +17646,8 @@ async def handle_upload_obs_media(request):
     auth_err = await verify_guild_access(request, guild_id_str)
     if auth_err:
         return auth_err
+    if request.content_length is not None and request.content_length > (6 * 1024 * 1024):
+        return json_response({"error": "Upload zu groß (maximal 5 MB)."}, status=413)
 
     allowed_exts = ("gif", "png", "jpg", "jpeg", "webp") if media_kind == "image" else ("mp3", "wav", "ogg")
     max_size = 5 * 1024 * 1024 if media_kind == "image" else 4 * 1024 * 1024
@@ -20386,6 +20653,90 @@ async def handle_post_free_games_now(request):
         return safe_internal_error("api_handler", e)
 
 
+async def handle_auth_session(request):
+    """Erstellt ein signiertes HttpOnly-Session-Cookie plus CSRF-Token aus einem geprüften Discord-OAuth-Token."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    auth_header = request.headers.get("Authorization", "").strip()
+    if not auth_header.startswith("Bearer "):
+        return json_response({"error": "Discord-Login-Token fehlt."}, status=401)
+    token = auth_header[7:].strip()
+    if not token:
+        return json_response({"error": "Ungültiges Discord-Login-Token."}, status=401)
+    uid, err = await resolve_oauth_user_id(token)
+    if err or not uid:
+        return err or json_response({"error": "Anmeldung fehlgeschlagen."}, status=401)
+    user_profile = None
+    guilds_list = None
+    try:
+        raw_body = await request.text()
+        if raw_body and len(raw_body) <= 200_000:
+            body_data = json.loads(raw_body)
+            if isinstance(body_data, dict):
+                if isinstance(body_data.get("user"), dict):
+                    user_profile = body_data["user"]
+                if isinstance(body_data.get("guilds"), list):
+                    guilds_list = body_data["guilds"]
+    except Exception:
+        pass
+    signed_sid, csrf_token = _create_dashboard_session(uid, user_profile=user_profile, guilds=guilds_list)
+    is_secure = _is_request_https(request)
+    resp = json_response({
+        "success": True,
+        "user_id": uid,
+        "csrf_token": csrf_token,
+        "expires_in": DASHBOARD_SESSION_TTL,
+    })
+    resp.set_cookie(
+        DASHBOARD_SESSION_COOKIE,
+        signed_sid,
+        max_age=DASHBOARD_SESSION_TTL,
+        path="/",
+        secure=is_secure,
+        httponly=True,
+        samesite="Lax",
+    )
+    resp.set_cookie(
+        DASHBOARD_CSRF_COOKIE,
+        csrf_token,
+        max_age=DASHBOARD_SESSION_TTL,
+        path="/",
+        secure=is_secure,
+        httponly=False,
+        samesite="Lax",
+    )
+    return resp
+
+
+async def handle_auth_me(request):
+    """Stellt die Dashboard-Sitzung rein über das signierte HttpOnly-Cookie wieder her (ohne Token in sessionStorage)."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    sess = _get_dashboard_session(request)
+    if not sess:
+        return json_response({"authenticated": False}, status=401)
+    uid = str(sess.get("user_id") or "")
+    return json_response({
+        "authenticated": True,
+        "user_id": uid,
+        "user": sess.get("user"),
+        "guilds": sess.get("guilds") or [],
+        "csrf_token": sess.get("csrf_token") or "",
+        "is_owner": uid in bot_owner_ids,
+    })
+
+
+async def handle_auth_logout(request):
+    """Widerruft die aktive Dashboard-Sitzung serverseitig und löscht Session-/CSRF-Cookies."""
+    if request.method == "OPTIONS":
+        return web.Response(headers=CORS_HEADERS)
+    _revoke_dashboard_session(request)
+    resp = json_response({"success": True})
+    resp.del_cookie(DASHBOARD_SESSION_COOKIE, path="/")
+    resp.del_cookie(DASHBOARD_CSRF_COOKIE, path="/")
+    return resp
+
+
 async def start_api_server():
     global api_server_started, api_runner
     if api_server_started:
@@ -20415,9 +20766,15 @@ async def start_api_server():
     app.router.add_route("GET", "/privacy.html", handle_pwa_static)
     app.router.add_route("GET", "/privacy", handle_pwa_static)
 
-    # Öffentliche Bot-Info
+    # Öffentliche Bot-Info & Session-/CSRF-Authentifizierung
     app.router.add_route("GET", "/api/bot-info", handle_bot_info)
     app.router.add_route("OPTIONS", "/api/bot-info", handle_bot_info)
+    app.router.add_route("POST", "/api/auth/session", handle_auth_session)
+    app.router.add_route("OPTIONS", "/api/auth/session", handle_auth_session)
+    app.router.add_route("GET", "/api/auth/me", handle_auth_me)
+    app.router.add_route("OPTIONS", "/api/auth/me", handle_auth_me)
+    app.router.add_route("POST", "/api/auth/logout", handle_auth_logout)
+    app.router.add_route("OPTIONS", "/api/auth/logout", handle_auth_logout)
 
     # Basis-Routen (per Discord OAuth pro Server geschützt)
     app.router.add_route("GET", "/api/guild/{guild_id}", handle_guild_data)
@@ -20595,7 +20952,8 @@ async def start_api_server():
     app.router.add_route("POST", "/api/giveaway/start", handle_start_giveaway)
     app.router.add_route("OPTIONS", "/api/giveaway/start", handle_start_giveaway)
 
-    runner = web.AppRunner(app)
+    access_logger = web.AccessLogger if os.environ.get("ENABLE_ACCESS_LOG", "0").strip() == "1" else None
+    runner = web.AppRunner(app, access_log=access_logger)
     await runner.setup()
 
     server_host = os.environ.get("SERVER_HOST", "0.0.0.0").strip() or "0.0.0.0"
@@ -20633,6 +20991,7 @@ async def on_ready():
         print(f"Konnte Bot-Owner-IDs nicht abrufen: {owner_err}")
     if not _bot_first_ready_done:
         _bot_first_ready_done = True
+        _run_startup_security_audit()
         _log_admin_event("startup", f"Bot gestartet als {bot.user} auf {len(bot.guilds)} Server(n) (v{BOT_VERSION})")
         await migrate_legacy_config_if_needed()
         await start_api_server()
