@@ -48,7 +48,7 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.62.0"
+BOT_VERSION = "2.62.1"
 
 # Obsidian · Chromsilber · Laserrot Farbpalette für Discord-Embeds
 STUDIO_COLOR_NEUTRAL = 0x111116
@@ -18984,11 +18984,11 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
     --border-strong: rgba(218, 226, 242, 0.20);
     --text: #ECEFF4;
     --text-sec: #A6AEBE;
-    --muted: #747C8C;
+    --muted: #8A92A3;
     --accent: #E61E3B;
     --ok: #3DD68C;
     --warn: #E8B03C;
-    --err: #FF3B53;
+    --err: #FF4D63;
     --p-twitch: #9146ff;
     --p-kick: #53fc18;
     --p-youtube: #ff4e45;
@@ -19146,8 +19146,9 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
     flex-direction: column;
     gap: 4px;
   }
-  .feed::-webkit-scrollbar { width: 6px; }
-  .feed::-webkit-scrollbar-thumb { background: #2c2c32; border-radius: 4px; }
+  .feed::-webkit-scrollbar { width: 8px; }
+  .feed::-webkit-scrollbar-track { background: #060608; }
+  .feed::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #D0D8E4 0%, #A8B2C4 100%); border: 2px solid #060608; border-radius: 4px; }
   .empty-state {
     margin: auto;
     text-align: center;

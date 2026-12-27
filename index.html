@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.62.0">
+  <meta name="dashboard-version" content="2.62.1">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -43,11 +43,13 @@
       --twitch: #8e5ef5;
       --twitch-hover: #7c4be6;
       --success: #3DD68C;
-      --danger: #FF3B53;
+      --danger: #FF4D63;
       --warning: #E8B03C;
       --text-main: #ECEFF4;
       --text-secondary: #A6AEBE;
-      --text-muted: #747C8C;
+      --text-muted: #8A92A3;
+      --focus-ring: 0 0 0 2px var(--bg-dark), 0 0 0 4px var(--primary);
+      --focus-ring-danger: 0 0 0 2px var(--bg-dark), 0 0 0 4px var(--danger);
       --chat-bg: #121318;
       --chat-embed-bg: #0D0E12;
       --sidebar-bg: #060608;
@@ -120,10 +122,15 @@
       pointer-events: none;
     }
 
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(237, 237, 237, 0.12); border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(237, 237, 237, 0.22); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--sidebar-bg); }
+    ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #D0D8E4 0%, #A8B2C4 100%);
+      border: 2px solid var(--sidebar-bg);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: #E8EDF5; }
+    ::-webkit-scrollbar-corner { background: var(--sidebar-bg); }
 
     .sidebar-search-wrap {
       padding: 12px 12px 8px 12px;
@@ -962,7 +969,8 @@
 
     .topbar {
       min-height: 56px;
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-strong);
+      box-shadow: 0 1px 0 var(--border-strong), 0 4px 12px -4px rgba(0, 0, 0, 0.65);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1090,17 +1098,19 @@
 
     input, textarea, select {
       background: var(--bg-dark);
-      border: 1px solid var(--border-color);
+      border: 1px solid var(--border-strong);
       color: var(--text-main);
       padding: 8px 12px;
       border-radius: 6px;
       font-size: 14px;
       outline: none;
-      transition: border-color 150ms var(--ease);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+      transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease);
     }
 
     input:focus, textarea:focus, select:focus {
-      border-color: var(--primary);
+      border-color: var(--laser-line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), inset 0 -1px 0 rgba(0, 0, 0, 0.45), 0 0 0 1px var(--laser-line);
     }
 
     .btn {
@@ -1119,16 +1129,16 @@
       text-decoration: none;
     }
     .btn:active { transform: scale(0.98); }
-    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
     .btn-primary {
-      background: linear-gradient(180deg, #F2F5FA 0%, #CFD6E4 100%);
+      background: linear-gradient(180deg, #E8EDF5 0%, #CBD3E1 100%);
       color: #060608;
-      border-color: rgba(255, 255, 255, 0.30);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      border-color: rgba(218, 226, 242, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     .btn-primary:hover {
-      background: linear-gradient(180deg, #FFFFFF 0%, #DEE4F0 100%);
+      background: linear-gradient(180deg, #F4F7FC 0%, #D9E0EC 100%);
     }
 
     .btn-subtle {
@@ -1140,21 +1150,23 @@
     .btn-subtle:hover { background: #22242E; border-color: rgba(218, 226, 242, 0.30); }
 
     .btn-discord {
-      background: linear-gradient(180deg, #F2F5FA 0%, #CFD6E4 100%);
+      background: linear-gradient(180deg, #E8EDF5 0%, #CBD3E1 100%);
       color: #060608;
-      border-color: rgba(255, 255, 255, 0.30);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      border-color: rgba(218, 226, 242, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     .btn-discord:hover {
-      background: linear-gradient(180deg, #FFFFFF 0%, #DEE4F0 100%);
+      background: linear-gradient(180deg, #F4F7FC 0%, #D9E0EC 100%);
     }
 
     .btn-danger {
-      background: rgba(229, 72, 77, 0.1);
+      background: rgba(255, 77, 99, 0.10);
       color: var(--danger);
-      border: 1px solid rgba(229, 72, 77, 0.28);
+      border: 1px solid rgba(255, 77, 99, 0.32);
+      border-left: 3px solid var(--danger);
     }
     .btn-danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn-danger:focus-visible { outline: none; box-shadow: var(--focus-ring-danger); }
 
     .status-box {
       border: 1px solid var(--border-color);
@@ -2390,7 +2402,7 @@
       border-right: 1px solid rgba(210,218,234,0.09);
     }
     .lp-dc-ch {
-      padding: 6px 10px; border-radius: 7px; font-size: 0.8rem; color: #747C8C;
+      padding: 6px 10px; border-radius: 7px; font-size: 0.8rem; color: #8A92A3;
       cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       transition: background-color 140ms var(--ease), color 140ms var(--ease);
     }
@@ -2402,10 +2414,10 @@
     .lp-dc-msg { display: flex; gap: 12px; align-items: flex-start; }
     .lp-dc-av { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; object-fit: cover; border: 1px solid rgba(210,218,234,0.12); }
     .lp-dc-emb { background: #0D0E12; border: 1px solid rgba(210,218,234,0.09); border-left: 3px solid #E61E3B; border-radius: 8px; padding: 12px 14px; font-size: 0.82rem; color: #A6AEBE; margin-top: 6px; }
-    .lp-dc-in { background: #0A0A0D; border: 1px solid rgba(210,218,234,0.09); border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #747C8C; display: flex; align-items: center; gap: 8px; }
+    .lp-dc-in { background: #0A0A0D; border: 1px solid rgba(210,218,234,0.09); border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #8A92A3; display: flex; align-items: center; gap: 8px; }
     .lp-m-tabs { display: flex; gap: 4px; overflow-x: auto; padding-top: 12px; scrollbar-width: none; }
     .lp-m-tab {
-      background: transparent; border: 1px solid transparent; color: #747C8C; font-size: 0.8rem; font-weight: 400;
+      background: transparent; border: 1px solid transparent; color: #8A92A3; font-size: 0.8rem; font-weight: 400;
       cursor: pointer; height: 32px; padding: 0 12px; border-radius: 8px; white-space: nowrap;
       transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
@@ -4147,7 +4159,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.62.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.62.1</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
