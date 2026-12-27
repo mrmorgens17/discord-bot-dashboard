@@ -48,14 +48,14 @@ SOCIAL_STATE_FILE = "social_state.json"
 SERVER_DATA_FILE = "server_data.json"
 
 # Versionsnummer, Start-ID & automatischer GitHub-Updater
-BOT_VERSION = "2.61.0"
+BOT_VERSION = "2.62.0"
 
-# Ruhige Studio-Console-Farbpalette für Discord-Embeds
-STUDIO_COLOR_NEUTRAL = 0x2B2D31
-STUDIO_COLOR_ACCENT = 0x6E7BF2
-STUDIO_COLOR_OK = 0x4CC38A
-STUDIO_COLOR_WARN = 0xE5A93C
-STUDIO_COLOR_ERROR = 0xE5484D
+# Obsidian · Chromsilber · Laserrot Farbpalette für Discord-Embeds
+STUDIO_COLOR_NEUTRAL = 0x111116
+STUDIO_COLOR_ACCENT = 0xE61E3B
+STUDIO_COLOR_OK = 0x3DD68C
+STUDIO_COLOR_WARN = 0xE8B03C
+STUDIO_COLOR_ERROR = 0xFF3B53
 
 # Gemeinsame, getimte HTTP-Session (vermeidet FD-/Pool-Leaks & hängende Tasks)
 _shared_http_session: aiohttp.ClientSession | None = None
@@ -17230,9 +17230,9 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     width: 120px; height: 120px; border-radius: 22px;
     display: flex; align-items: center; justify-content: center;
     font-size: 54px;
-    background: #18181A;
-    border: 1px solid rgba(255,255,255,0.12);
-    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+    background: #111116;
+    border: 1px solid rgba(218,226,242,0.20);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55);
   }
   .alert-text {
     font-weight: 800; line-height: 1.25;
@@ -17297,7 +17297,7 @@ OBS_ALERTBOX_HTML = """<!DOCTYPE html>
     container.replaceChildren();
     const safeTxtAnim = ["tada", "bounce", "pulse", "wiggle"].includes(txtAnim) ? txtAnim : "none";
     const cls = safeTxtAnim !== "none" ? `hl anim-${safeTxtAnim}` : "hl";
-    const safeColor = /^#[0-9a-f]{6}$/i.test(String(hlColor || "")) ? hlColor : "#6e7bf2";
+    const safeColor = /^#[0-9a-f]{6}$/i.test(String(hlColor || "")) ? hlColor : "#E61E3B";
     const valMap = {
       name: vals.name || "Zuschauer",
       user: vals.name || "Zuschauer",
@@ -18977,18 +18977,18 @@ OBS_CHATDOCK_HTML = r"""<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #141415;
-    --surface: #19191b;
-    --surface-hover: #232325;
-    --border: rgba(237, 237, 237, 0.08);
-    --border-strong: rgba(237, 237, 237, 0.14);
-    --text: #ededed;
-    --text-sec: #a1a1a6;
-    --muted: #85858b;
-    --accent: #6e7bf2;
-    --ok: #4cc38a;
-    --warn: #e5a93c;
-    --err: #e5484d;
+    --bg: #0A0A0D;
+    --surface: #111116;
+    --surface-hover: #191A21;
+    --border: rgba(210, 218, 234, 0.09);
+    --border-strong: rgba(218, 226, 242, 0.20);
+    --text: #ECEFF4;
+    --text-sec: #A6AEBE;
+    --muted: #747C8C;
+    --accent: #E61E3B;
+    --ok: #3DD68C;
+    --warn: #E8B03C;
+    --err: #FF3B53;
     --p-twitch: #9146ff;
     --p-kick: #53fc18;
     --p-youtube: #ff4e45;

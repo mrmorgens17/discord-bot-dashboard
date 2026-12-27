@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#141415">
+  <meta name="theme-color" content="#0A0A0D">
   <title>Morgens Bot — Steuerpult für Discord, Twitch und OBS</title>
   <meta name="description" content="Morgens Bot vereint Discord-Serververwaltung, Twitch-Chatbot, OBS-Overlays, Tickets, Moderation und Sicherheit in einem kostenlosen Web-Dashboard.">
   <meta property="og:type" content="website">
@@ -18,18 +18,21 @@
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" rel="stylesheet" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer">
   <style>
     :root {
-      --bg-deep: #0f0f10;
-      --bg: #141415;
-      --surface: #19191b;
-      --raised: #232325;
-      --border: rgba(237, 237, 237, 0.08);
-      --border-strong: rgba(237, 237, 237, 0.14);
-      --text: #ededed;
-      --text-secondary: #a1a1a6;
-      --text-muted: #85858b;
-      --accent: #6e7bf2;
-      --ok: #4cc38a;
-      --bad: #e5484d;
+      --bg-deep: #060608;
+      --bg: #0A0A0D;
+      --surface: #111116;
+      --raised: #191A21;
+      --border: rgba(210, 218, 234, 0.09);
+      --border-strong: rgba(218, 226, 242, 0.20);
+      --text: #ECEFF4;
+      --chrome: #C8CEDB;
+      --text-secondary: #A6AEBE;
+      --text-muted: #747C8C;
+      --accent: #E61E3B;
+      --laser-soft: rgba(230, 30, 59, 0.12);
+      --laser-line: rgba(230, 30, 59, 0.45);
+      --ok: #3DD68C;
+      --bad: #FF3B53;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
       --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -66,7 +69,7 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(20, 20, 21, 0.9);
+      background: rgba(10, 10, 13, 0.90);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
@@ -148,18 +151,19 @@
     .btn:active { transform: scale(0.98); }
     .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn-primary {
-      background: var(--text);
-      color: var(--bg-deep);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      background: linear-gradient(180deg, #F2F5FA 0%, #CFD6E4 100%);
+      color: #060608;
+      border-color: rgba(255, 255, 255, 0.30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
     }
-    .btn-primary:hover { background: #ffffff; }
+    .btn-primary:hover { background: linear-gradient(180deg, #FFFFFF 0%, #DEE4F0 100%); }
     .btn-secondary {
       background: var(--raised);
       color: var(--text);
       border-color: var(--border-strong);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
-    .btn-secondary:hover { background: #2c2c30; }
+    .btn-secondary:hover { background: #22242E; border-color: rgba(218, 226, 242, 0.30); }
     .btn-lg { height: 44px; padding: 0 20px; font-size: 14px; }
 
     /* TALLY SIGNATURE DOT (only on live signals) */
@@ -282,7 +286,7 @@
       background: var(--raised);
       color: var(--text);
       font-weight: 500;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: inset 2px 0 0 var(--accent);
     }
     .dc-main {
       background: var(--surface);
@@ -449,7 +453,7 @@
       flex-direction: column;
       transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
     }
-    .feat-card:hover { background: var(--raised); border-color: var(--border-strong); }
+    .feat-card:hover { background: var(--raised); border-color: var(--laser-line); }
     .feat-card[data-detail], .feat-card.clickable { cursor: pointer; }
     .feat-ico {
       width: 32px;
@@ -642,6 +646,7 @@
       border-radius: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
+      border-top-color: var(--laser-line);
       display: flex;
       align-items: center;
       justify-content: space-between;

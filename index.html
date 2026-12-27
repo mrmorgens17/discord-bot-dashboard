@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="dashboard-version" content="2.61.0">
+  <meta name="dashboard-version" content="2.62.0">
   <meta name="description" content="Morgens Bot — Steuerpult für Discord, Twitch und OBS: Moderation, Tickets, Twitch-Chatbot, OBS Overlays, Social Alerts, Musik und Server-Sicherheit.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bot.mrmorgens.de/">
@@ -14,7 +14,7 @@
   <meta name="twitter:title" content="Morgens Bot – Discord, Twitch &amp; OBS Dashboard">
   <meta name="twitter:description" content="Discord-Verwaltung, Twitch-Chatbot, OBS-Overlays, Tickets und Server-Sicherheit im Web-Dashboard.">
   <meta name="twitter:image" content="https://bot.mrmorgens.de/icon-512.png">
-  <meta name="theme-color" content="#141415">
+  <meta name="theme-color" content="#0A0A0D">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,26 +30,29 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <style>
     :root {
-      --bg-dark: #141415;
-      --bg-card: #19191b;
-      --bg-card-hover: #232325;
-      --border-color: rgba(237, 237, 237, 0.08);
-      --border-strong: rgba(237, 237, 237, 0.14);
-      --primary: #6e7bf2;
-      --primary-hover: #5b69e4;
+      --bg-dark: #0A0A0D;
+      --bg-card: #111116;
+      --bg-card-hover: #191A21;
+      --border-color: rgba(210, 218, 234, 0.09);
+      --border-strong: rgba(218, 226, 242, 0.20);
+      --primary: #E61E3B;
+      --primary-hover: #C81631;
+      --laser-soft: rgba(230, 30, 59, 0.12);
+      --laser-line: rgba(230, 30, 59, 0.45);
+      --chrome: #C8CEDB;
       --twitch: #8e5ef5;
       --twitch-hover: #7c4be6;
-      --success: #4cc38a;
-      --danger: #e5484d;
-      --warning: #e5a93c;
-      --text-main: #ededed;
-      --text-secondary: #a1a1a6;
-      --text-muted: #85858b;
-      --chat-bg: #1c1c1e;
-      --chat-embed-bg: #161618;
-      --sidebar-bg: #0f0f10;
-      --card-surface: #19191b;
-      --active-surface: #232325;
+      --success: #3DD68C;
+      --danger: #FF3B53;
+      --warning: #E8B03C;
+      --text-main: #ECEFF4;
+      --text-secondary: #A6AEBE;
+      --text-muted: #747C8C;
+      --chat-bg: #121318;
+      --chat-embed-bg: #0D0E12;
+      --sidebar-bg: #060608;
+      --card-surface: #111116;
+      --active-surface: #191A21;
       --ease: cubic-bezier(0.2, 0, 0, 1);
       --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -74,8 +77,8 @@
       --bg-card-hover: #18181b;
       --border-color: #1f1f24;
       --border-strong: #2f2f36;
-      --primary: #6e7bf2;
-      --primary-hover: #5b69e4;
+      --primary: #E61E3B;
+      --primary-hover: #C81631;
       --sidebar-bg: #000000;
       --card-surface: #0e0e10;
       --active-surface: #1c1c20;
@@ -1041,6 +1044,7 @@
     .card {
       background: var(--card-surface);
       border: 1px solid var(--border-color);
+      border-top-color: rgba(218, 226, 242, 0.15);
       border-radius: 8px;
       padding: 20px 24px;
     }
@@ -1118,23 +1122,32 @@
     .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
     .btn-primary {
-      background: var(--text-main);
-      color: var(--sidebar-bg);
+      background: linear-gradient(180deg, #F2F5FA 0%, #CFD6E4 100%);
+      color: #060608;
+      border-color: rgba(255, 255, 255, 0.30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
     }
-    .btn-primary:hover { background: #ffffff; }
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #FFFFFF 0%, #DEE4F0 100%);
+    }
 
     .btn-subtle {
       background: var(--bg-card-hover);
       color: var(--text-main);
       border-color: var(--border-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
-    .btn-subtle:hover { background: #2c2c30; }
+    .btn-subtle:hover { background: #22242E; border-color: rgba(218, 226, 242, 0.30); }
 
     .btn-discord {
-      background: var(--text-main);
-      color: var(--sidebar-bg);
+      background: linear-gradient(180deg, #F2F5FA 0%, #CFD6E4 100%);
+      color: #060608;
+      border-color: rgba(255, 255, 255, 0.30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
     }
-    .btn-discord:hover { background: #ffffff; }
+    .btn-discord:hover {
+      background: linear-gradient(180deg, #FFFFFF 0%, #DEE4F0 100%);
+    }
 
     .btn-danger {
       background: rgba(229, 72, 77, 0.1);
@@ -2296,13 +2309,13 @@
     .cb-theme-cozy_pastel .cb-p-user { margin-right: 7px; }
 
     /* ==================== PUBLIC LANDING PAGE (LOGGED-OUT GATE) ==================== */
-    #publicLandingView { display: none; min-height: 100vh; background: #141415; color: #ededed; }
+    #publicLandingView { display: none; min-height: 100vh; background: #0A0A0D; color: #ECEFF4; }
     body.logged-out {
       display: block !important;
       height: auto !important;
       overflow-y: auto !important;
       overflow-x: hidden !important;
-      background: #141415 !important;
+      background: #0A0A0D !important;
     }
     body.logged-out #mainSidebar,
     body.logged-out .main-content,
@@ -2318,9 +2331,9 @@
 
     .lp-topbar-wrap {
       position: sticky; top: 0; z-index: 200;
-      background: rgba(20, 20, 21, 0.9);
+      background: rgba(10, 10, 13, 0.90);
       backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      border-bottom: 1px solid rgba(237, 237, 237, 0.08);
+      border-bottom: 1px solid rgba(210, 218, 234, 0.09);
     }
     .lp-topbar {
       max-width: 1200px; margin: 0 auto; height: 60px; padding: 0 24px;
@@ -2338,8 +2351,8 @@
       text-decoration: none; color: inherit; cursor: pointer;
       transition: color 150ms var(--ease), background-color 150ms var(--ease);
     }
-    .lp-nav-menu a:hover { color: #ededed; background: #19191b; }
-    .lp-nav-menu a.active { color: #ededed; background: #232325; }
+    .lp-nav-menu a:hover { color: #ECEFF4; background: #111116; }
+    .lp-nav-menu a.active { color: #ECEFF4; background: #191A21; }
     .lp-nav-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
     .lp-page { display: none; animation: lpFade 0.18s ease; }
@@ -2354,9 +2367,9 @@
       display: inline-flex; align-items: center; gap: 8px;
       font-size: 0.78rem; font-weight: 500; color: #a1a1a6;
       padding: 4px 10px; border-radius: 999px;
-      background: #19191b; border: 1px solid rgba(237,237,237,0.08); margin-bottom: 18px;
+      background: #111116; border: 1px solid rgba(210, 218, 234, 0.09); margin-bottom: 18px;
     }
-    .lp-eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: #4cc38a; }
+    .lp-eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: #E61E3B; }
     .lp-hero h1 {
       font-size: clamp(2.05rem, 3.5vw, 3.05rem); font-weight: 500; line-height: 1.08;
       letter-spacing: -0.03em; margin-bottom: 16px; color: #ededed;
@@ -2368,50 +2381,50 @@
     .lp-hero-meta i { color: #a1a1a6; font-size: 0.78rem; }
 
     .lp-dc-win {
-      background: #0f0f10; border: 1px solid rgba(237,237,237,0.14); border-radius: 16px;
+      background: #060608; border: 1px solid rgba(218,226,242,0.20); border-radius: 16px;
       overflow: hidden;
       display: grid; grid-template-columns: 156px 1fr; min-height: 348px;
     }
     .lp-dc-chs {
-      background: #0f0f10; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px;
-      border-right: 1px solid rgba(237,237,237,0.08);
+      background: #060608; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px;
+      border-right: 1px solid rgba(210,218,234,0.09);
     }
     .lp-dc-ch {
-      padding: 6px 10px; border-radius: 7px; font-size: 0.8rem; color: #85858b;
+      padding: 6px 10px; border-radius: 7px; font-size: 0.8rem; color: #747C8C;
       cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       transition: background-color 140ms var(--ease), color 140ms var(--ease);
     }
-    .lp-dc-ch:hover { background: #19191b; color: #a1a1a6; }
-    .lp-dc-ch.active { background: #232325; color: #ededed; font-weight: 500; }
-    .lp-dc-main { background: #19191b; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 20px; min-width: 0; }
-    .lp-dc-head { font-size: 0.84rem; font-weight: 500; color: #ededed; padding-bottom: 12px; border-bottom: 1px solid rgba(237,237,237,0.08); }
+    .lp-dc-ch:hover { background: #111116; color: #A6AEBE; }
+    .lp-dc-ch.active { background: #191A21; color: #ECEFF4; font-weight: 500; box-shadow: inset 2px 0 0 #E61E3B; }
+    .lp-dc-main { background: #111116; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 20px; min-width: 0; }
+    .lp-dc-head { font-size: 0.84rem; font-weight: 500; color: #ECEFF4; padding-bottom: 12px; border-bottom: 1px solid rgba(210,218,234,0.09); }
     .lp-dc-chat { flex: 1; padding: 16px 0; display: flex; flex-direction: column; gap: 12px; }
     .lp-dc-msg { display: flex; gap: 12px; align-items: flex-start; }
-    .lp-dc-av { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; object-fit: cover; border: 1px solid rgba(237,237,237,0.08); }
-    .lp-dc-emb { background: #141415; border: 1px solid rgba(237,237,237,0.08); border-left: 3px solid #6e7bf2; border-radius: 8px; padding: 12px 14px; font-size: 0.82rem; color: #a1a1a6; margin-top: 6px; }
-    .lp-dc-in { background: #141415; border: 1px solid rgba(237,237,237,0.08); border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #85858b; display: flex; align-items: center; gap: 8px; }
+    .lp-dc-av { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; object-fit: cover; border: 1px solid rgba(210,218,234,0.12); }
+    .lp-dc-emb { background: #0D0E12; border: 1px solid rgba(210,218,234,0.09); border-left: 3px solid #E61E3B; border-radius: 8px; padding: 12px 14px; font-size: 0.82rem; color: #A6AEBE; margin-top: 6px; }
+    .lp-dc-in { background: #0A0A0D; border: 1px solid rgba(210,218,234,0.09); border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #747C8C; display: flex; align-items: center; gap: 8px; }
     .lp-m-tabs { display: flex; gap: 4px; overflow-x: auto; padding-top: 12px; scrollbar-width: none; }
     .lp-m-tab {
-      background: transparent; border: 1px solid transparent; color: #85858b; font-size: 0.8rem; font-weight: 400;
+      background: transparent; border: 1px solid transparent; color: #747C8C; font-size: 0.8rem; font-weight: 400;
       cursor: pointer; height: 32px; padding: 0 12px; border-radius: 8px; white-space: nowrap;
       transition: color 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
-    .lp-m-tab:hover { color: #ededed; background: #19191b; }
-    .lp-m-tab.active { color: #ededed; background: #19191b; border-color: rgba(237,237,237,0.14); font-weight: 500; }
+    .lp-m-tab:hover { color: #ECEFF4; background: #111116; }
+    .lp-m-tab.active { color: #ECEFF4; background: #191A21; border-color: rgba(230,30,59,0.45); font-weight: 500; }
 
     .lp-strip {
       max-width: 1200px; margin: 0 auto 64px; padding: 20px 24px;
-      border-top: 1px solid rgba(237,237,237,0.08); border-bottom: 1px solid rgba(237,237,237,0.08);
+      border-top: 1px solid rgba(210,218,234,0.09); border-bottom: 1px solid rgba(210,218,234,0.09);
       display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
     }
     .lp-section { max-width: 1200px; margin: 0 auto 64px; padding: 0 24px; }
     .lp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
     .lp-card {
-      background: #19191b; border: 1px solid rgba(237,237,237,0.08); border-radius: 12px; padding: 24px;
+      background: #111116; border: 1px solid rgba(210,218,234,0.09); border-top-color: rgba(218,226,242,0.16); border-radius: 12px; padding: 24px;
       display: flex; flex-direction: column; cursor: pointer;
       transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
     }
-    .lp-card:hover { background: #232325; border-color: rgba(237,237,237,0.14); }
+    .lp-card:hover { background: #191A21; border-color: rgba(230,30,59,0.40); }
     .lp-ico {
       width: 36px; height: 36px; border-radius: 8px; background: rgba(237,237,237,0.05);
       border: 1px solid rgba(237,237,237,0.08); color: #a1a1a6;
@@ -2640,8 +2653,8 @@
       border-color: var(--border-color);
     }
     .an-bar-col.is-selected {
-      background: rgba(110, 123, 242, 0.1);
-      border-color: var(--border-strong);
+      background: var(--laser-soft);
+      border-color: var(--laser-line);
     }
     .an-bar-fill {
       width: 100%;
@@ -3960,7 +3973,7 @@
  <div class="topbar-menu-row">
  <span>Farbschema</span>
  <select id="dashboardThemeSelect" onchange="applyDashboardTheme(this.value)" title="Farbschema wählen" style="padding: 4px 8px; font-size: 12px; border-radius: 6px; min-width: 118px; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border-strong);">
- <option value="midnight">Midnight</option>
+ <option value="midnight">Obsidian Laser</option>
  <option value="twitch">Twitch Purple</option>
  <option value="amoled">AMOLED</option>
  <option value="ocean">Ocean Blue</option>
@@ -4134,7 +4147,7 @@
  <button type="button" class="btn btn-primary" onclick="manualCheckForUpdates()">
  <i class="fa-solid fa-cloud-arrow-down"></i> Jetzt auf GitHub nach Update suchen
  </button>
- <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.61.0</span>
+ <span id="ownerUpdateStatus" style="font-size: 0.85rem; color: var(--text-muted);">Dashboard: v2.62.0</span>
  </div>
  <small style="color: var(--text-muted);">Entspricht dem Discord-Befehl <code>/update</code> – lädt neue <code>main.py</code> &amp; <code>index.html</code> von GitHub und lädt das Dashboard danach automatisch neu.</small>
  </div>
@@ -14164,7 +14177,7 @@
         });
       }
       [
-        ['Midnight', 'midnight'],
+        ['Obsidian Laser', 'midnight'],
         ['Twitch Purple', 'twitch'],
         ['AMOLED', 'amoled'],
         ['Ocean Blue', 'ocean']
